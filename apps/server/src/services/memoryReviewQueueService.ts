@@ -598,20 +598,33 @@ Identity-affecting claims include:
     }
   }
 
-  async approveProposalsBatch(userId: string, proposalIds: string[]): Promise<MemoryDecision[]> {
+  async approveProposalsBatch(
+    userId: string,
+    proposalIds: string[],
+  ): Promise<{ decisions: MemoryDecision[]; failed: Array<{ proposalId: string; error: string }> }> {
     const uniqueIds = [...new Set(proposalIds.filter((id) => typeof id === 'string' && id.length > 0))];
-    if (uniqueIds.length === 0) return [];
+    if (uniqueIds.length === 0) return { decisions: [], failed: [] };
 
     const decisions: MemoryDecision[] = [];
+    const failed: Array<{ proposalId: string; error: string }> = [];
     let autoCreateReady = false;
     let affectsSwimlanes = false;
 
+    // One bad/already-decided id must not lose the approvals already
+    // committed earlier in the batch, or the caller's whole request, and a
+    // retry after a partial failure must not re-approve ids that already
+    // succeeded — each item is isolated and reported individually.
     for (const proposalId of uniqueIds) {
-      const proposal = await this.getProposal(proposalId, userId);
-      const metadata = (proposal?.metadata ?? {}) as Record<string, unknown>;
-      if (proposalMetadataAffectsSwimlanes(metadata)) affectsSwimlanes = true;
-      if (shouldAutoCreateReadyAfterApproval(metadata)) autoCreateReady = true;
-      decisions.push(await this.approveProposal(userId, proposalId, { scheduleSwimlaneRefresh: false }));
+      try {
+        const proposal = await this.getProposal(proposalId, userId);
+        const metadata = (proposal?.metadata ?? {}) as Record<string, unknown>;
+        if (proposalMetadataAffectsSwimlanes(metadata)) affectsSwimlanes = true;
+        if (shouldAutoCreateReadyAfterApproval(metadata)) autoCreateReady = true;
+        decisions.push(await this.approveProposal(userId, proposalId, { scheduleSwimlaneRefresh: false }));
+      } catch (err) {
+        logger.error({ err, proposalId, userId }, 'Batch approve: one proposal failed, continuing with the rest');
+        failed.push({ proposalId, error: err instanceof Error ? err.message : String(err) });
+      }
     }
 
     if (affectsSwimlanes) {
@@ -621,7 +634,7 @@ Identity-affecting claims include:
       });
     }
 
-    return decisions;
+    return { decisions, failed };
   }
 
   /**

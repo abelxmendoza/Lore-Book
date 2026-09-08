@@ -589,13 +589,20 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({ event, onClo
   const [postingStory, setPostingStory] = useState(false);
   const [postingVenue, setPostingVenue] = useState(false);
   const [editingTemporal, setEditingTemporal] = useState(false);
-  const [temporalDraft, setTemporalDraft] = useState({ date: '', endDate: '', precision: 'date' as TemporalPrecision });
+  const [temporalDraft, setTemporalDraft] = useState({ date: '', endDate: '', time: '', precision: 'date' as TemporalPrecision });
   const [savingTemporal, setSavingTemporal] = useState(false);
 
   const openTemporalEdit = () => {
     setTemporalDraft({
       date: eventData.start_time ? eventData.start_time.slice(0, 10) : '',
       endDate: eventData.end_time ? eventData.end_time.slice(0, 10) : '',
+      // Only prefill a clock time when the stored precision already claims
+      // one — a "date"-precision event's noon-UTC placeholder is not a real
+      // time and must not be presented back to the user as one.
+      time:
+        eventData.start_time && eventData.temporal_precision === 'exact'
+          ? eventData.start_time.slice(11, 16)
+          : '',
       precision: (eventData.temporal_precision as TemporalPrecision) || 'date',
     });
     setEditingTemporal(true);
@@ -603,10 +610,20 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({ event, onClo
 
   const handleSaveTemporal = async () => {
     if (!temporalDraft.date || savingTemporal) return;
+    // "Exact date & time" is a claim of real clock-time precision — it must
+    // be backed by an actual time, never the noon-UTC placeholder used for
+    // date-only precision. Without this guard, picking "Exact date & time"
+    // with no time filled in silently fabricated 12:00:00 UTC and saved it
+    // under temporal_source: 'user_corrected', the system's highest-trust,
+    // never-silently-overwritten evidence class.
+    if (temporalDraft.precision === 'exact' && !temporalDraft.time) return;
     setSavingTemporal(true);
     try {
-      const start_time = `${temporalDraft.date}T12:00:00.000Z`;
-      const end_time = temporalDraft.endDate ? `${temporalDraft.endDate}T12:00:00.000Z` : null;
+      const timePart = temporalDraft.precision === 'exact' && temporalDraft.time
+        ? `${temporalDraft.time}:00.000Z`
+        : '12:00:00.000Z';
+      const start_time = `${temporalDraft.date}T${timePart}`;
+      const end_time = temporalDraft.endDate ? `${temporalDraft.endDate}T${timePart}` : null;
       if (eventData.id.startsWith('demo-posted-event-')) {
         setEventData((prev) => ({
           ...prev,
@@ -1537,17 +1554,30 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({ event, onClo
                           value={temporalDraft.precision}
                           onChange={(e) => setTemporalDraft((d) => ({ ...d, precision: e.target.value as TemporalPrecision }))}
                           className="w-full h-8 rounded-md border border-border/60 bg-black/40 px-2 text-sm text-white"
+                          data-testid="event-temporal-precision"
                         >
                           {(Object.keys(TEMPORAL_PRECISION_LABELS) as TemporalPrecision[]).map((p) => (
                             <option key={p} value={p}>{TEMPORAL_PRECISION_LABELS[p]}</option>
                           ))}
                         </select>
                       </div>
+                      {temporalDraft.precision === 'exact' && (
+                        <div>
+                          <label className="block text-[10px] uppercase tracking-wide text-white/40 mb-1">Time</label>
+                          <Input
+                            type="time"
+                            value={temporalDraft.time}
+                            onChange={(e) => setTemporalDraft((d) => ({ ...d, time: e.target.value }))}
+                            className="h-8 text-sm"
+                            data-testid="event-temporal-time"
+                          />
+                        </div>
+                      )}
                       <div className="flex gap-2 pt-1">
                         <Button
                           size="sm"
                           onClick={() => void handleSaveTemporal()}
-                          disabled={!temporalDraft.date || savingTemporal}
+                          disabled={!temporalDraft.date || (temporalDraft.precision === 'exact' && !temporalDraft.time) || savingTemporal}
                           data-testid="event-temporal-save"
                         >
                           {savingTemporal ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save'}

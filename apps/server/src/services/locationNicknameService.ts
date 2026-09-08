@@ -54,7 +54,7 @@ export function isFigurativeHouseReference(context: string | undefined, type: st
 
 /**
  * A generated possessive label ("Jordan's House") is only trustworthy when the
- * source text itself uses the possessive ("genni's ..."). A person who is
+ * source text itself uses the possessive ("Jordan's ..."). A person who is
  * merely mentioned elsewhere in the same message is NOT the owner — the model
  * fabricates that link from proximity. Returns null when ownership was
  * fabricated so the caller can fall back to an owner-free label.

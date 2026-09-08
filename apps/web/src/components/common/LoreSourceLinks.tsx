@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { Link2, MessageSquare, FileText, ImageIcon, Calendar, PenLine, Plug } from 'lucide-react';
 
 import type { LoreEntityRef, LoreIntakeChannel, LoreSourceRef } from '../../lib/api-contracts';
@@ -68,9 +69,9 @@ export function LoreSourceLinks({
             return (
               <li key={`${source.kind}:${source.id}`} className="text-[11px] leading-snug">
                 {route ? (
-                  <a href={route} className="rounded px-0.5 hover:text-violet-200 hover:underline">
+                  <Link to={route} className="rounded px-0.5 hover:text-violet-200 hover:underline">
                     {content}
-                  </a>
+                  </Link>
                 ) : (
                   <span>{content}</span>
                 )}
@@ -86,13 +87,13 @@ export function LoreSourceLinks({
             const route = loreEntityRoute(entity);
             const label = entity.name ?? `${entity.kind} ${entity.id.slice(0, 8)}`;
             return route ? (
-              <a
+              <Link
                 key={`${entity.kind}:${entity.id}`}
-                href={route}
+                to={route}
                 className="rounded-full border border-violet-400/20 bg-violet-500/10 px-2 py-0.5 text-[10px] text-violet-100 hover:bg-violet-500/20"
               >
                 {label}
-              </a>
+              </Link>
             ) : (
               <span
                 key={`${entity.kind}:${entity.id}`}

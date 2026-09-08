@@ -79,7 +79,7 @@ npm run test:trust-floor   # includes memory quality suite
 
 1. Apply `20260711150000_autobiographical_meaning_artifacts.sql` on staging  
 2. Deploy server with durable MQ stage  
-3. Smoke e2e-genni-catch fixture + later “handled better this time” retrieval  
+3. Smoke e2e-jordan-catch fixture + later “handled better this time” retrieval  
 
 **NO-GO production** until staging smoke of durable table + meaning GET + correction path.
 

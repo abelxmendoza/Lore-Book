@@ -262,3 +262,50 @@ describe('LifeArcProposalService audit', () => {
     expect(result.drafts).toHaveLength(1);
   });
 });
+
+describe('LifeArcProposalService build — autoCreateReady', () => {
+  it('still auto-creates ready arcs when there are zero fresh drafts this pass', async () => {
+    // Regression: build() previously had two "nothing new to persist" early
+    // returns — drafts.length === 0 (this one) and rows.length === 0 (all
+    // drafts already decided) — and only the second one honored
+    // opts.autoCreateReady. A caller like scheduleLifeArcProposalRefresh
+    // relies on autoCreateReady materializing already-pending ready
+    // proposals regardless of which no-new-drafts path was taken.
+    vi.spyOn(stitchedTimelineService, 'getStitchedTimeline').mockResolvedValue({
+      items: [],
+      unresolved_items: [],
+      data_errors: [],
+    } as never);
+    vi.spyOn(arcService, 'listForUser').mockResolvedValue([]);
+
+    const service = new LifeArcProposalService();
+    vi.spyOn(service, 'list').mockResolvedValue([]);
+    const createReadyArcsSpy = vi
+      .spyOn(service, 'createReadyArcs')
+      .mockResolvedValue({ created: [], skipped: 0 });
+
+    const result = await service.build('synthetic-user', true, { autoCreateReady: true });
+
+    expect(result.audit.canonicalItems).toBe(0);
+    expect(createReadyArcsSpy).toHaveBeenCalledWith('synthetic-user');
+    expect(result.autoCreated).toEqual([]);
+  });
+
+  it('does not auto-create when autoCreateReady is not requested', async () => {
+    vi.spyOn(stitchedTimelineService, 'getStitchedTimeline').mockResolvedValue({
+      items: [],
+      unresolved_items: [],
+      data_errors: [],
+    } as never);
+    vi.spyOn(arcService, 'listForUser').mockResolvedValue([]);
+
+    const service = new LifeArcProposalService();
+    vi.spyOn(service, 'list').mockResolvedValue([]);
+    const createReadyArcsSpy = vi.spyOn(service, 'createReadyArcs');
+
+    const result = await service.build('synthetic-user', true, {});
+
+    expect(createReadyArcsSpy).not.toHaveBeenCalled();
+    expect(result.autoCreated).toBeUndefined();
+  });
+});

@@ -175,4 +175,57 @@ describe('EventDetailModal', () => {
     expect(handoff.detail.autoSubmit).toBeUndefined();
     expect(mockOnClose).toHaveBeenCalled();
   });
+
+  describe('date correction — "Exact date & time" must not fabricate a time', () => {
+    it('disables Save until a time is entered when precision is Exact date & time', async () => {
+      const user = userEvent.setup();
+      render(<EventDetailModal event={mockEvent} onClose={mockOnClose} />);
+
+      await user.click(screen.getByTestId('event-edit-temporal'));
+      await user.selectOptions(screen.getByTestId('event-temporal-precision'), 'exact');
+
+      expect(screen.getByTestId('event-temporal-time')).toBeInTheDocument();
+      expect(screen.getByTestId('event-temporal-save')).toBeDisabled();
+    });
+
+    it('sends the user-entered time, never a fabricated noon-UTC default, for Exact date & time', async () => {
+      const user = userEvent.setup();
+      const { fetchJson } = await import('../../lib/api');
+      vi.mocked(fetchJson).mockResolvedValue({ success: true, event: mockEvent });
+
+      render(<EventDetailModal event={mockEvent} onClose={mockOnClose} />);
+
+      await user.click(screen.getByTestId('event-edit-temporal'));
+      await user.selectOptions(screen.getByTestId('event-temporal-precision'), 'exact');
+      await user.type(screen.getByTestId('event-temporal-time'), '14:37');
+      await user.click(screen.getByTestId('event-temporal-save'));
+
+      expect(fetchJson).toHaveBeenCalledWith(
+        '/api/conversation/events/event-1/temporal',
+        expect.objectContaining({
+          body: expect.stringContaining('"start_time":"2024-01-01T14:37:00.000Z"'),
+        }),
+      );
+    });
+
+    it('still saves date-only precision with the noon-UTC placeholder (no time claimed)', async () => {
+      const user = userEvent.setup();
+      const { fetchJson } = await import('../../lib/api');
+      vi.mocked(fetchJson).mockResolvedValue({ success: true, event: mockEvent });
+
+      render(<EventDetailModal event={mockEvent} onClose={mockOnClose} />);
+
+      await user.click(screen.getByTestId('event-edit-temporal'));
+      // Default precision is 'date' — no time field, Save enabled once a date exists.
+      expect(screen.queryByTestId('event-temporal-time')).not.toBeInTheDocument();
+      await user.click(screen.getByTestId('event-temporal-save'));
+
+      expect(fetchJson).toHaveBeenCalledWith(
+        '/api/conversation/events/event-1/temporal',
+        expect.objectContaining({
+          body: expect.stringContaining('"start_time":"2024-01-01T12:00:00.000Z"'),
+        }),
+      );
+    });
+  });
 });

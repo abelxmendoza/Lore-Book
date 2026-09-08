@@ -339,6 +339,34 @@ describe('MemoryReviewQueueService', () => {
     });
   });
 
+  describe('approveProposalsBatch', () => {
+    it('isolates a per-item failure — earlier successes are kept, not lost, and the batch does not throw', async () => {
+      const decisionFor = (id: string) => ({
+        id: `decision-${id}`,
+        proposal_id: id,
+        decision: 'APPROVE' as const,
+        decided_by: 'USER' as const,
+        timestamp: new Date().toISOString(),
+      });
+
+      vi.spyOn(memoryReviewQueueService, 'getProposal').mockImplementation(async (id: string) =>
+        ({ id, user_id: 'user-123', metadata: {} }) as any,
+      );
+      vi.spyOn(memoryReviewQueueService, 'approveProposal').mockImplementation(async (_userId: string, id: string) => {
+        if (id === 'proposal-bad') throw new Error('Proposal not found');
+        return decisionFor(id) as any;
+      });
+
+      const result = await memoryReviewQueueService.approveProposalsBatch(
+        'user-123',
+        ['proposal-good-1', 'proposal-bad', 'proposal-good-2'],
+      );
+
+      expect(result.decisions.map((d) => d.proposal_id)).toEqual(['proposal-good-1', 'proposal-good-2']);
+      expect(result.failed).toEqual([{ proposalId: 'proposal-bad', error: 'Proposal not found' }]);
+    });
+  });
+
   describe('rejectProposal', () => {
     it('should reject a proposal', async () => {
       const mockProposal = {

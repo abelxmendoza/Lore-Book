@@ -386,7 +386,17 @@ export class LifeArcProposalService {
     autoCreated?: LifeArc[];
   }> {
     const { audit, drafts } = await this.audit(userId);
-    if (!persist || drafts.length === 0) return { audit, proposals: drafts };
+    if (!persist) return { audit, proposals: drafts };
+    // No fresh drafts this pass must not skip autoCreateReady — a caller
+    // like scheduleLifeArcProposalRefresh asks for it specifically to
+    // materialize already-pending proposals that satisfy the ready
+    // threshold, independent of whether anything new was drafted this time.
+    // Mirrors the `rows.length === 0` fast-path below.
+    if (drafts.length === 0) {
+      const pending = await this.list(userId, 'pending');
+      const autoCreated = opts.autoCreateReady ? (await this.createReadyArcs(userId)).created : undefined;
+      return { audit, proposals: pending, autoCreated };
+    }
 
     const prior = await this.list(userId);
     const reviewable = drafts.filter((draft) => !prior.some((row) => proposalMatchesPriorDecision(draft, row)));

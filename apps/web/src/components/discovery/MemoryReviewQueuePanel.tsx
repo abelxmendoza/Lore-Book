@@ -280,6 +280,7 @@ export function MemoryReviewQueuePanel() {
   const { proposals, loading, error, refetch, approveProposal, approveProposalsBatch, rejectProposal, deferProposal } = useMemoryReviewQueue();
   const [copied, setCopied] = useState(false);
   const [batchBusyKey, setBatchBusyKey] = useState<string | null>(null);
+  const [batchError, setBatchError] = useState<string | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -413,7 +414,11 @@ export function MemoryReviewQueuePanel() {
                     disabled={batchBusyKey === group.key}
                     onClick={() => {
                       setBatchBusyKey(group.key);
-                      void approveProposalsBatch(group.proposals.map((proposal) => proposal.id))
+                      setBatchError(null);
+                      approveProposalsBatch(group.proposals.map((proposal) => proposal.id))
+                        .catch((error) => {
+                          setBatchError(error instanceof Error ? error.message : 'The group approval failed. Please try again.');
+                        })
                         .finally(() => setBatchBusyKey(null));
                     }}
                     className="border-emerald-400/30 bg-emerald-500/10 text-emerald-100 hover:bg-emerald-500/15"
@@ -424,6 +429,9 @@ export function MemoryReviewQueuePanel() {
                 <p className="text-xs text-white/40">
                   {group.proposals.length} {group.proposals.length === 1 ? 'belief' : 'beliefs'} · {group.evidenceCount} evidence passages
                 </p>
+                {batchBusyKey === null && batchError && (
+                  <p className="text-xs text-red-400/80">{batchError}</p>
+                )}
               </div>
             </div>
             <div className="space-y-3">

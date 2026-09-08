@@ -45,7 +45,10 @@ function extractCharacterName(message: string): string | null {
   const forMatch = text.match(/\bfor\s+(?:my\s+character\s+)?([A-Za-z][\w' .-]{1,40}?)(?:'s)?$/i);
   if (forMatch) return cleanPhrase(forMatch[1]);
 
-  const helpMatch = text.match(/\bhelp\s+me\s+(?:title|retitle)\s+([A-Za-z][\w' .-]{1,40}?)(?:'s)?\s*(?:card\s+)?title\b/i);
+  // The trailing "title"/"card" are both optional — "help me title Jordan's
+  // card" (the natural phrasing, and the platform's own documented example)
+  // has no second "title" token, so it must not be required to match.
+  const helpMatch = text.match(/\bhelp\s+me\s+(?:title|retitle)\s+([A-Za-z][\w' .-]{1,40}?)(?:'s)?\s*(?:card)?(?:\s+title)?\s*$/i);
   if (helpMatch) return cleanPhrase(helpMatch[1]);
 
   return null;
