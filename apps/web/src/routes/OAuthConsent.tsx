@@ -5,6 +5,7 @@ import { useAuth } from '../lib/supabase';
 import { fetchJson } from '../lib/api';
 import { saveAuthReturnPath } from '../lib/authReturnPath';
 import { CONSENT_SCOPE_DESCRIPTIONS, decodePendingConsent } from '../lib/oauthConsent';
+import { isSafeAppRedirect } from '../lib/mcpConnect';
 import { Logo } from '../components/Logo';
 
 /**
@@ -42,10 +43,11 @@ export default function OAuthConsent() {
         method: 'POST',
         body: JSON.stringify({ pending }),
       });
-      if (!body.redirectUrl?.startsWith('https://')) {
+      // Desktop and command-line AIs return to http://localhost, so https-only is too strict.
+      if (!body.redirectUrl || !isSafeAppRedirect(body.redirectUrl)) {
         throw new Error('Approval returned an invalid redirect.');
       }
-      window.location.href = body.redirectUrl;
+      window.location.assign(body.redirectUrl);
     } catch (err: any) {
       setStatus(err?.message || 'Approval failed. Please try again.');
       setApproving(false);
