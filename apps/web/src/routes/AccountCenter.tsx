@@ -16,6 +16,7 @@ import { SubscriptionManagement } from '../components/subscription/SubscriptionM
 import { XConnectionPanel } from '../features/integrations/XConnectionPanel';
 import { GithubPanel } from '../features/integrations/GithubPanel';
 import { InstagramPanel } from '../features/integrations/InstagramPanel';
+import { ConnectAiGuide } from '../features/integrations/ConnectAiGuide';
 import { ConnectedAppsPanel } from '../features/integrations/ConnectedAppsPanel';
 import { useAccountAuthority } from '../hooks/useAccountAuthority';
 import {
@@ -595,6 +596,7 @@ export default function AccountCenter() {
                     </div>
 
                     <div className="space-y-4">
+                      <ConnectAiGuide />
                       <ConnectedAppsPanel />
                       <XConnectionPanel />
                       <GithubPanel />

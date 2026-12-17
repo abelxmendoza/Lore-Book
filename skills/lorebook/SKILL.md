@@ -31,7 +31,7 @@ Connect recipes (give the user the one for the AI you are running in):
 | AI | How to connect |
 |---|---|
 | Muse | Add LoreBook as a custom MCP connector and approve the OAuth consent. |
-| Claude | Customize → Connectors → Add custom connector → paste the MCP endpoint → Connect. In Claude Code: `claude mcp add --transport http lorebook https://lore-book-production.up.railway.app/mcp`, then `/mcp` to sign in. |
+| Claude | Customize → Connectors (claude.ai/customize/connectors) → Add custom connector → paste the MCP endpoint → Add → Connect, then turn LoreBook on under + → Connectors in a chat. Team/Enterprise: an owner adds it under Organization settings → Connectors first. The same steps are in LoreBook under Account → Integrations → Connect an AI. In Claude Code: `claude mcp add --transport http lorebook https://lore-book-production.up.railway.app/mcp`, then `/mcp` to sign in. |
 | ChatGPT | Plugins → + → Add custom MCP server → enter the endpoint and choose OAuth. If the option is unavailable, check the account or workspace's app permissions. |
 | Grok | Connectors → New Connector → Custom (Bring Your Own MCP) → paste the endpoint → sign in. |
 | Codex / other MCP clients | Add a remote HTTP MCP server with the endpoint and complete the OAuth flow. |

@@ -1,0 +1,182 @@
+import { Check, Copy, ExternalLink, Plug } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+
+import { API_URL } from '../../config/env';
+
+const DEFAULT_MCP_ORIGIN = 'https://lore-book-production.up.railway.app';
+
+/** The public MCP endpoint every AI connects to. */
+export function lorebookMcpUrl(apiUrl: string = API_URL): string {
+  const origin = /^https?:\/\//.test(apiUrl) && !/localhost|127\.0\.0\.1/.test(apiUrl)
+    ? apiUrl.replace(/\/+$/, '').replace(/\/api$/, '')
+    : DEFAULT_MCP_ORIGIN;
+  return `${origin}/mcp`;
+}
+
+type Recipe = {
+  id: string;
+  label: string;
+  steps: ReactNode[];
+  link?: { href: string; text: string };
+  command?: (url: string) => string;
+  note?: string;
+};
+
+const RECIPES: Recipe[] = [
+  {
+    id: 'claude',
+    label: 'Claude',
+    link: { href: 'https://claude.ai/customize/connectors', text: 'Open Claude connectors' },
+    steps: [
+      <>Open Claude connectors (button below), or go to <strong>Customize → Connectors</strong>.</>,
+      <>Click <strong>Add custom connector</strong>, name it <strong>LoreBook</strong>, and paste the address above.</>,
+      <>Click <strong>Add</strong>, then <strong>Connect</strong> and approve LoreBook's sign-in screen.</>,
+      <>In a chat, open <strong>+ → Connectors</strong> and make sure LoreBook is on.</>,
+    ],
+    note: 'Works on claude.ai and the Claude desktop app, and your connection follows you to mobile. On Team or Enterprise plans an owner adds it first under Organization settings → Connectors.',
+  },
+  {
+    id: 'claude-code',
+    label: 'Claude Code',
+    steps: [
+      <>Run this command in your terminal:</>,
+      <>Inside Claude Code, type <strong>/mcp</strong>, pick <strong>lorebook</strong>, and sign in.</>,
+    ],
+    command: (url) => `claude mcp add --transport http lorebook ${url}`,
+  },
+  {
+    id: 'chatgpt',
+    label: 'ChatGPT',
+    steps: [
+      <>In ChatGPT, open the apps or connectors settings and choose to add a custom MCP server.</>,
+      <>Paste the address above and choose <strong>OAuth</strong> sign-in.</>,
+      <>Approve LoreBook's sign-in screen.</>,
+    ],
+    note: 'If the option is missing, your ChatGPT plan or workspace may not allow custom connectors yet.',
+  },
+  {
+    id: 'muse',
+    label: 'Muse',
+    steps: [
+      <>Add LoreBook as a custom MCP connector and paste the address above.</>,
+      <>Approve LoreBook's sign-in screen.</>,
+    ],
+  },
+  {
+    id: 'other',
+    label: 'Other AIs',
+    steps: [
+      <>Add a remote (HTTP) MCP server and paste the address above.</>,
+      <>Sign in with OAuth when asked. Each AI gets its own connection you can revoke.</>,
+    ],
+  },
+];
+
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={() => void copy()}
+      aria-label={label}
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs font-medium text-white/80 transition hover:border-white/30 hover:text-white"
+    >
+      {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+      {copied ? 'Copied' : 'Copy'}
+    </button>
+  );
+}
+
+/**
+ * "Connect an AI": one address to copy plus short, per-AI steps. Pairs with
+ * ConnectedAppsPanel, which confirms the connection landed.
+ */
+export function ConnectAiGuide() {
+  const [activeId, setActiveId] = useState(RECIPES[0].id);
+  const url = lorebookMcpUrl();
+  const recipe = RECIPES.find((r) => r.id === activeId) ?? RECIPES[0];
+
+  return (
+    <div className="rounded-xl border border-white/10 bg-white/[0.02] p-5 shadow-sm">
+      <div className="flex items-start gap-4">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/5 ring-1 ring-white/10">
+          <Plug className="h-5 w-5 text-white/90" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-base font-semibold text-white">Connect an AI to your lore</h3>
+          <p className="mt-1.5 text-sm leading-relaxed text-white/55">
+            Copy this address into any AI that supports MCP connectors, then approve the sign-in.
+          </p>
+
+          <div className="mt-3 flex items-center gap-2 rounded-lg border border-white/10 bg-black/30 px-3 py-2">
+            <code className="min-w-0 flex-1 truncate text-sm text-white/85" data-testid="mcp-url">
+              {url}
+            </code>
+            <CopyButton value={url} label="Copy LoreBook connector address" />
+          </div>
+
+          <div className="mt-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Choose your AI">
+            {RECIPES.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                role="tab"
+                aria-selected={r.id === activeId}
+                onClick={() => setActiveId(r.id)}
+                className={
+                  r.id === activeId
+                    ? 'rounded-full bg-white px-3 py-1 text-xs font-semibold text-black'
+                    : 'rounded-full border border-white/15 px-3 py-1 text-xs text-white/70 transition hover:text-white'
+                }
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+
+          <div role="tabpanel" className="mt-3">
+            <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-white/75">
+              {recipe.steps.map((step, i) => (
+                <li key={i}>
+                  {step}
+                  {i === 0 && recipe.command ? (
+                    <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-white/10 bg-black/30 px-3 py-2">
+                      <code className="min-w-0 flex-1 truncate text-xs text-white/85">
+                        {recipe.command(url)}
+                      </code>
+                      <CopyButton value={recipe.command(url)} label="Copy Claude Code command" />
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+            {recipe.link ? (
+              <a
+                href={recipe.link.href}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-black transition hover:bg-white/90"
+              >
+                {recipe.link.text}
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            ) : null}
+            {recipe.note ? <p className="mt-3 text-xs leading-relaxed text-white/45">{recipe.note}</p> : null}
+            <p className="mt-3 text-xs text-white/45">
+              Once connected, the AI shows up under Connected AI apps below.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -102,7 +102,7 @@ export function ConnectedAppsPanel() {
           ) : apps.length === 0 ? (
             <p className="mt-4 text-sm text-white/45">
               No AI apps connected yet. When you approve a connection (for example from
-              Muse or ChatGPT), it will appear here with its permissions.
+              Claude, ChatGPT, or Muse), it will appear here with its permissions.
             </p>
           ) : (
             <ul className="mt-4 space-y-3">
