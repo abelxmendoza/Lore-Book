@@ -31,6 +31,7 @@ const PrivacyPolicy = lazy(() => import('../routes/PrivacyPolicy'));
 const WhatAIKnows = lazy(() => import('../routes/WhatAIKnows'));
 const Hivemind = lazy(() => import('../routes/Hivemind'));
 const OntologyExplorerPage = lazy(() => import('../routes/OntologyExplorer'));
+const OAuthConsent = lazy(() => import('../routes/OAuthConsent'));
 
 // Lazy load landing pages
 const Landing = lazy(() => import('../routes/Landing'));
@@ -434,6 +435,14 @@ export const Router = () => {
             <AuthCallback />
           </LazyRoute>
         } 
+      />
+      <Route
+        path="/oauth/consent"
+        element={
+          <LazyRoute>
+            <OAuthConsent />
+          </LazyRoute>
+        }
       />
       <Route 
         path="/terms" 
