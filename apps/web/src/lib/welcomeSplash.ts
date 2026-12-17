@@ -96,6 +96,7 @@ const PUBLIC_ROUTES = new Set([
   '/terms',
   '/privacy-policy',
   '/auth/callback',
+  '/connect',
   '/upgrade',
   '/404',
 ]);

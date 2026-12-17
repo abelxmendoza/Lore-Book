@@ -27,3 +27,12 @@ export async function revokeConnectedApp(
     { cache: false }
   );
 }
+
+/** Approve an AI's pending connection request for the signed-in account. */
+export async function approveConnection(pending: string): Promise<{ redirectUrl: string }> {
+  return fetchJson<{ redirectUrl: string }>(
+    '/api/mcp/oauth/approve',
+    { method: 'POST', body: JSON.stringify({ pending }) },
+    { cache: false }
+  );
+}
