@@ -7,6 +7,7 @@ import {
   hashToken,
   signMcpAccessToken,
   signPendingAuthorize,
+  verifyMcpAccessToken,
   verifyPkceS256,
   verifyPendingAuthorize,
 } from './mcpOAuthJwt';
@@ -365,4 +366,245 @@ export async function approvePendingAuthorization(params: {
   return {
     redirectUrl: buildAuthorizationRedirect(pending.redirectUri, code, pending.state),
   };
+}
+
+// ── Revocation (RFC 7009) + Connected Apps (audit P1-4 / P2-1) ─────────────
+//
+// Refresh tokens are rows, so revoking one is an UPDATE. Access tokens are
+// stateless JWTs, so revoking one writes a denylist row in
+// mcp_oauth_token_revocations that the MCP auth path checks:
+//   * token_hash row  -> that exact access token is dead.
+//   * token_hash null -> grant revocation: access tokens for
+//     (user_id, client_id) issued at or before revoked_before are dead.
+// Grant revocation also revokes every live refresh token for the grant, so
+// the client cannot mint fresh access tokens afterwards. Re-authorizing
+// afterwards works: new tokens are issued after revoked_before.
+
+const REVOCATIONS_TABLE = 'mcp_oauth_token_revocations';
+/** Grant-revocation rows must outlive every access token they cover. */
+const GRANT_REVOCATION_RETENTION_MS = 24 * 60 * 60 * 1000;
+
+function isMissingTableError(error: PostgrestErrorLike | null | undefined): boolean {
+  // PGRST205 = table absent from PostgREST schema cache; 42P01 = undefined_table.
+  return error?.code === 'PGRST205' || error?.code === '42P01';
+}
+
+async function insertRevocationRow(row: {
+  userId: string;
+  clientId: string;
+  tokenHash: string | null;
+  expiresAt: Date;
+}): Promise<void> {
+  const { error } = await supabaseAdmin.from(REVOCATIONS_TABLE).insert({
+    user_id: row.userId,
+    client_id: row.clientId,
+    token_hash: row.tokenHash,
+    revoked_before: new Date().toISOString(),
+    expires_at: row.expiresAt.toISOString(),
+  });
+  // Duplicate token_hash = already revoked; RFC 7009 wants success either way.
+  if (error && error.code !== '23505') {
+    logOAuthStoreError('insert_token_revocation', error, { clientId: row.clientId });
+    throw new Error(`token_revocation_failed:${oauthStoreErrorCode(error)}`);
+  }
+}
+
+/**
+ * RFC 7009 token revocation. Unknown/invalid tokens are a silent success
+ * (the RFC forbids leaking whether a token existed). `clientId`, when
+ * supplied, must match the token's grant — a client cannot revoke another
+ * client's tokens.
+ */
+export async function revokeOAuthToken(params: {
+  token: string;
+  tokenTypeHint?: string;
+  clientId?: string;
+}): Promise<void> {
+  const token = params.token.trim();
+  if (!token) return;
+
+  const tryAccessToken = async (): Promise<boolean> => {
+    const verified = verifyMcpAccessToken(token);
+    if (!verified) return false;
+    if (params.clientId && params.clientId !== verified.clientId) return true;
+    await insertRevocationRow({
+      userId: verified.sub,
+      clientId: verified.clientId,
+      tokenHash: hashToken(token),
+      expiresAt: new Date(verified.exp * 1000),
+    });
+    return true;
+  };
+
+  const tryRefreshToken = async (): Promise<boolean> => {
+    const { data, error } = await supabaseAdmin
+      .from('mcp_oauth_refresh_tokens')
+      .select('id, user_id, client_id, revoked_at')
+      .eq('token_hash', hashToken(token))
+      .maybeSingle();
+    if (error || !data) return false;
+    if (params.clientId && params.clientId !== data.client_id) return true;
+    if (!data.revoked_at) {
+      const { error: updateError } = await supabaseAdmin
+        .from('mcp_oauth_refresh_tokens')
+        .update({ revoked_at: new Date().toISOString() })
+        .eq('id', data.id);
+      if (updateError) {
+        logOAuthStoreError('revoke_refresh_token', updateError, { clientId: data.client_id });
+        throw new Error(`token_revocation_failed:${oauthStoreErrorCode(updateError)}`);
+      }
+    }
+    return true;
+  };
+
+  // token_type_hint is advisory (RFC 7009 §2.1): try the hinted kind first,
+  // then the other.
+  const order =
+    params.tokenTypeHint === 'refresh_token'
+      ? [tryRefreshToken, tryAccessToken]
+      : [tryAccessToken, tryRefreshToken];
+  for (const attempt of order) {
+    if (await attempt()) return;
+  }
+}
+
+/**
+ * Denylist check for the MCP auth path. Fails closed on store errors —
+ * except a missing revocations table (migration not yet applied), which
+ * logs loudly and lets the token through so deploying code before the
+ * migration cannot lock out every connected agent.
+ */
+export async function isAccessTokenRevoked(params: {
+  token: string;
+  userId: string;
+  clientId: string;
+  issuedAtSec: number | null;
+}): Promise<boolean> {
+  const { data, error } = await supabaseAdmin
+    .from(REVOCATIONS_TABLE)
+    .select('token_hash, revoked_before')
+    .eq('user_id', params.userId)
+    .eq('client_id', params.clientId)
+    .gt('expires_at', new Date().toISOString());
+
+  if (error) {
+    if (isMissingTableError(error)) {
+      logger.warn(
+        { postgrestCode: error.code },
+        'MCP revocations table missing — apply migration 20261216213000; access-token revocation not enforced'
+      );
+      return false;
+    }
+    logOAuthStoreError('check_token_revocation', error, { clientId: params.clientId });
+    return true;
+  }
+
+  const tokenHash = hashToken(params.token);
+  for (const row of data ?? []) {
+    if (row.token_hash) {
+      if (row.token_hash === tokenHash) return true;
+    } else if (params.issuedAtSec !== null) {
+      // Grant revocation covers tokens issued at or before the instant.
+      if (params.issuedAtSec * 1000 <= new Date(row.revoked_before).getTime()) return true;
+    } else {
+      // No iat to compare: a grant revocation must still win.
+      return true;
+    }
+  }
+  return false;
+}
+
+export type ConnectedApp = {
+  clientId: string;
+  clientName: string;
+  scopes: string[];
+  /** Earliest live grant (refresh token) creation for this client. */
+  grantedAt: string;
+  /** Latest live grant activity we can see (newest refresh token). */
+  lastGrantedAt: string;
+  activeSessions: number;
+};
+
+/**
+ * Connected Apps list for a user: one entry per client with a live
+ * (unrevoked, unexpired) refresh-token grant. This is the surface that
+ * confirms an agent connection actually landed.
+ */
+export async function listConnectedApps(userId: string): Promise<ConnectedApp[]> {
+  const { data, error } = await supabaseAdmin
+    .from('mcp_oauth_refresh_tokens')
+    .select('client_id, scopes, created_at, expires_at')
+    .eq('user_id', userId)
+    .is('revoked_at', null)
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    logOAuthStoreError('list_connected_apps', error, {});
+    throw new Error(`connected_apps_failed:${oauthStoreErrorCode(error)}`);
+  }
+
+  const byClient = new Map<string, ConnectedApp>();
+  for (const row of data ?? []) {
+    const existing = byClient.get(row.client_id);
+    if (existing) {
+      existing.activeSessions += 1;
+      existing.lastGrantedAt = row.created_at;
+      for (const scope of row.scopes ?? []) {
+        if (!existing.scopes.includes(scope)) existing.scopes.push(scope);
+      }
+    } else {
+      byClient.set(row.client_id, {
+        clientId: row.client_id,
+        clientName: row.client_id,
+        scopes: [...(row.scopes ?? [])],
+        grantedAt: row.created_at,
+        lastGrantedAt: row.created_at,
+        activeSessions: 1,
+      });
+    }
+  }
+
+  // Resolve display names; a deleted/revoked client row keeps its id.
+  await Promise.all(
+    [...byClient.values()].map(async (app) => {
+      const client = await getOAuthClient(app.clientId).catch(() => null);
+      if (client?.clientName) app.clientName = client.clientName;
+    })
+  );
+
+  return [...byClient.values()].sort((a, b) => a.grantedAt.localeCompare(b.grantedAt));
+}
+
+/**
+ * Revoke a whole grant (Connected Apps button): every live refresh token
+ * for (user, client) dies, and already-issued access tokens are denylisted
+ * via a grant-revocation row. Returns how many refresh tokens were revoked.
+ */
+export async function revokeConnectedApp(params: {
+  userId: string;
+  clientId: string;
+}): Promise<{ revokedSessions: number }> {
+  const now = new Date();
+  const { data, error } = await supabaseAdmin
+    .from('mcp_oauth_refresh_tokens')
+    .update({ revoked_at: now.toISOString() })
+    .eq('user_id', params.userId)
+    .eq('client_id', params.clientId)
+    .is('revoked_at', null)
+    .select('id');
+
+  if (error) {
+    logOAuthStoreError('revoke_connected_app', error, { clientId: params.clientId });
+    throw new Error(`connected_app_revoke_failed:${oauthStoreErrorCode(error)}`);
+  }
+
+  await insertRevocationRow({
+    userId: params.userId,
+    clientId: params.clientId,
+    tokenHash: null,
+    expiresAt: new Date(now.getTime() + GRANT_REVOCATION_RETENTION_MS),
+  });
+
+  return { revokedSessions: data?.length ?? 0 };
 }

@@ -16,6 +16,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { config } from '../config';
+import { isProductionRuntime } from '../config/runtimePolicy';
 import { createServerSupabaseClient } from '../lib/createServerSupabaseClient';
 import { getActiveSupabaseUrl } from '../lib/supabaseUrlResolution';
 import { createSupabaseMock } from './supabaseMock';
@@ -39,6 +40,16 @@ function getSupabaseAdminClient(): SupabaseClient {
   const url = resolveSupabaseUrl();
   const key = config.supabaseServiceRoleKey;
   if (!url || !key) {
+    // Fail loud in production (audit P1-5): the in-memory mock
+    // always-succeeds, so a missing env var in prod silently fakes
+    // persistence — writes "succeed" and vanish. The mock is for
+    // tests and local dev only.
+    if (isProductionRuntime()) {
+      throw new Error(
+        'Supabase config missing in production runtime: set SUPABASE_URL and ' +
+          'SUPABASE_SERVICE_ROLE_KEY. Refusing to fall back to the in-memory mock.'
+      );
+    }
     return createSupabaseMock() as unknown as SupabaseClient;
   }
 

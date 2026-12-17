@@ -13,8 +13,11 @@ import {
   exchangeAuthorizationCode,
   exchangeRefreshToken,
   getOAuthClient,
+  listConnectedApps,
   parsePendingAuthorizeToken,
   registerOAuthClient,
+  revokeConnectedApp,
+  revokeOAuthToken,
   validateAuthorizeRequest,
 } from '../mcp/oauth/mcpOAuthService';
 import {
@@ -321,6 +324,34 @@ mcpOAuthRouter.post('/oauth/register', mcpOAuthLimit, async (req, res) => {
   }
 });
 
+/**
+ * RFC 7009 token revocation. Advertised in the authorization-server
+ * metadata since launch; implemented now (audit P1-4). Always 200 for a
+ * well-formed request — including unknown tokens — so the endpoint does
+ * not leak whether a token existed.
+ */
+mcpOAuthRouter.post('/oauth/revoke', mcpOAuthLimit, async (req, res) => {
+  try {
+    const token = String(req.body?.token ?? '');
+    if (!token) {
+      oauthError(res, 'invalid_request', 'token parameter required');
+      return;
+    }
+    await revokeOAuthToken({
+      token,
+      tokenTypeHint: req.body?.token_type_hint ? String(req.body.token_type_hint) : undefined,
+      clientId: req.body?.client_id ? String(req.body.client_id) : undefined,
+    });
+    res.status(200).json({});
+  } catch (error) {
+    logger.error(
+      { error, errorMessage: error instanceof Error ? error.message : String(error) },
+      'OAuth token revocation failed'
+    );
+    oauthError(res, 'server_error', undefined, 500);
+  }
+});
+
 export const mcpOAuthApproveRouter = Router();
 
 mcpOAuthApproveRouter.post(
@@ -344,5 +375,34 @@ mcpOAuthApproveRouter.post(
     }
 
     res.json({ redirectUrl: result.redirectUrl });
+  })
+);
+
+/**
+ * Connected Apps (audit P2-1): the signed-in user's view of which agent
+ * clients hold a live grant, with what scopes, since when — and the
+ * revoke button. Mounted under /api/mcp/oauth alongside /approve, behind
+ * the same Supabase-session auth.
+ */
+mcpOAuthApproveRouter.get(
+  '/connected-apps',
+  authMiddleware,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const apps = await listConnectedApps(req.user!.id);
+    res.json({ apps });
+  })
+);
+
+mcpOAuthApproveRouter.post(
+  '/connected-apps/:clientId/revoke',
+  authMiddleware,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const clientId = String(req.params.clientId ?? '');
+    if (!clientId) {
+      res.status(400).json({ error: 'clientId required' });
+      return;
+    }
+    const result = await revokeConnectedApp({ userId: req.user!.id, clientId });
+    res.json({ revoked: true, clientId, revokedSessions: result.revokedSessions });
   })
 );

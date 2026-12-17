@@ -59,6 +59,9 @@ export type VerifiedMcpAccessToken = {
   clientId: string;
   scopes: string[];
   exp: number;
+  /** Issued-at (seconds). Grant revocation rejects tokens issued at or
+   *  before the revocation instant; absent on malformed payloads. */
+  iat: number | null;
 };
 
 export function verifyMcpAccessToken(token: string): VerifiedMcpAccessToken | null {
@@ -104,7 +107,10 @@ export function verifyMcpAccessToken(token: string): VerifiedMcpAccessToken | nu
   const scopeRaw = String(payload.scope ?? 'memory:read');
   const scopes = scopeRaw.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
 
-  return { sub, clientId, scopes, exp };
+  const iatRaw = Number(payload.iat);
+  const iat = Number.isFinite(iatRaw) && iatRaw > 0 ? iatRaw : null;
+
+  return { sub, clientId, scopes, exp, iat };
 }
 
 export function signPendingAuthorize(payload: Record<string, unknown>, ttlSeconds = 600): string {
