@@ -24,7 +24,6 @@ const Demo = lazy(() => import('../routes/Demo'));
 // Lazy load public routes
 const Login = lazy(() => import('../routes/Login'));
 const AuthCallback = lazy(() => import('../routes/AuthCallback'));
-const OAuthConsent = lazy(() => import('../routes/OAuthConsent'));
 const ConnectApp = lazy(() => import('../routes/ConnectApp'));
 const NotFound = lazy(() => import('../routes/NotFound'));
 const Terms = lazy(() => import('../routes/Terms'));
@@ -32,6 +31,7 @@ const PrivacyPolicy = lazy(() => import('../routes/PrivacyPolicy'));
 const WhatAIKnows = lazy(() => import('../routes/WhatAIKnows'));
 const Hivemind = lazy(() => import('../routes/Hivemind'));
 const OntologyExplorerPage = lazy(() => import('../routes/OntologyExplorer'));
+const OAuthConsent = lazy(() => import('../routes/OAuthConsent'));
 
 // Lazy load landing pages
 const Landing = lazy(() => import('../routes/Landing'));
