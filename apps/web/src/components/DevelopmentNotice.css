@@ -117,47 +117,6 @@
   line-height: 1.55;
 }
 
-.whats-new-alpha {
-  margin: 0 0 1.25rem;
-  padding: 0.85rem 0.95rem;
-  border-radius: 0.9rem;
-  border: 1px solid rgba(251, 191, 36, 0.4);
-  background: rgba(251, 191, 36, 0.12);
-  color: rgba(255, 236, 179, 0.95);
-  font-size: 0.82rem;
-  line-height: 1.5;
-}
-
-.whats-new-alpha strong {
-  color: #fde68a;
-}
-
-.whats-new-chips {
-  display: grid;
-  gap: 0.6rem;
-  margin-bottom: 1.25rem;
-}
-
-.whats-new-chip {
-  padding: 0.7rem 0.85rem;
-  border-radius: 0.9rem;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.whats-new-chip strong {
-  display: block;
-  margin-bottom: 0.15rem;
-  color: white;
-  font-size: 0.78rem;
-}
-
-.whats-new-chip span {
-  color: rgba(255, 255, 255, 0.62);
-  font-size: 0.75rem;
-  line-height: 1.45;
-}
-
 .whats-new-section-label {
   margin: 0 0 0.7rem;
   color: rgba(232, 176, 92, 0.9);
@@ -233,7 +192,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 0.75rem;
   padding: 1rem 1.25rem 1.25rem;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -270,10 +229,6 @@
 @media (min-width: 640px) {
   .whats-new-body {
     padding: 2rem 1.75rem 0.75rem;
-  }
-
-  .whats-new-chips {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .whats-new-footer {

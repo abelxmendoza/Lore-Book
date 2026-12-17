@@ -33,9 +33,9 @@ describe('DevelopmentNotice', () => {
   it('shows a welcome for first-time visitors', () => {
     render(<DevelopmentNotice />);
     expect(screen.getByRole('heading', { name: /Welcome to LoreBook/i })).toBeInTheDocument();
-    expect(screen.getByText(/Alpha · Not ready for beta/i)).toBeInTheDocument();
-    expect(screen.getByText(/not ready for beta testers yet/i)).toBeInTheDocument();
-    expect(screen.getByText(/Your life, on a real calendar/i)).toBeInTheDocument();
+    expect(screen.getByText(/early alpha/i)).toBeInTheDocument();
+    expect(screen.getByText(/Hivemind is open to everyone/i)).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem').length).toBeLessThanOrEqual(3);
   });
 
   it('does not show when disabled in config', () => {
@@ -53,15 +53,15 @@ describe('DevelopmentNotice', () => {
   it('reopens for returning users who only dismissed the old notice', () => {
     localStorage.setItem(WHATS_NEW_LEGACY_DISMISS_KEY, 'true');
     render(<DevelopmentNotice />);
-    expect(screen.getByRole('heading', { name: /LoreBook has grown/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /What's new in LoreBook/i })).toBeInTheDocument();
     expect(screen.getByText(/New since your last visit/i)).toBeInTheDocument();
-    expect(screen.getByText(/Alpha, not beta/i)).toBeInTheDocument();
+    expect(screen.getByText(/early alpha/i)).toBeInTheDocument();
   });
 
   it('reopens when a newer update ships', () => {
     localStorage.setItem(WHATS_NEW_SEEN_KEY, WHATS_NEW[1]?.id ?? '');
     render(<DevelopmentNotice />);
-    expect(screen.getByRole('heading', { name: /LoreBook has grown/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /What's new in LoreBook/i })).toBeInTheDocument();
     expect(screen.getByText('NEW')).toBeInTheDocument();
   });
 

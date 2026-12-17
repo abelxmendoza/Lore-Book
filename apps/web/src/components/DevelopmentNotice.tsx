@@ -1,7 +1,6 @@
 /**
- * First-open LoreBook window: alpha disclaimer plus welcome for new visitors,
- * "what's new" for returning ones. Reappears whenever a newer product update
- * id ships — including this alpha warning so it is not easy to miss.
+ * First-open LoreBook window: a one-line alpha note plus the latest few
+ * product updates. Reappears whenever a newer product update ships.
  */
 import { useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
@@ -46,11 +45,8 @@ export function DevelopmentNotice() {
 
   if (!config.dev.showDevNotice || !open) return null;
 
-  const latestDate = formatWhatsNewDate(WHATS_NEW[0]?.date ?? '');
-  const title = returning ? 'LoreBook has grown' : 'Welcome to LoreBook';
-  const lede = returning
-    ? 'Since you were last here, the life record got sharper — time, people, and conversation now stay on the story you actually lived. It is still alpha: expect breakage and visual change.'
-    : 'LoreBook is still in active development. It is not ready for beta testers yet. Chat is the front door, but layouts, styling, and features are changing constantly — and things will break.';
+  const title = returning ? "What's new in LoreBook" : 'Welcome to LoreBook';
+  const lede = 'LoreBook is in early alpha. Things will change and sometimes break.';
 
   return (
     <div
@@ -71,9 +67,9 @@ export function DevelopmentNotice() {
         </button>
 
         <div className="whats-new-body">
-          <div className={`whats-new-kicker${returning ? ' whats-new-kicker--pulse' : ' whats-new-kicker--alpha'}`}>
+          <div className="whats-new-kicker whats-new-kicker--alpha">
             <Sparkles className="h-3 w-3" aria-hidden="true" />
-            {returning ? `Still alpha · ${latestDate}` : 'Alpha · Not ready for beta'}
+            Alpha
           </div>
 
           <h2 id="dev-notice-title" className="whats-new-title">
@@ -83,33 +79,8 @@ export function DevelopmentNotice() {
             {lede}
           </p>
 
-          <div className="whats-new-alpha" role="note">
-            <strong>Alpha, not beta.</strong>
-            {' '}
-            This app is still being built. Expect it to break. Styling, layout, labels, and
-            features will keep changing — sometimes overnight. If you need something stable
-            enough to share with beta testers, it is not there yet.
-          </div>
-
-          {!returning && (
-            <div className="whats-new-chips">
-              <div className="whats-new-chip">
-                <strong>Still in development</strong>
-                <span>Chat and memory work, but this is an unfinished product — not a beta.</span>
-              </div>
-              <div className="whats-new-chip">
-                <strong>Looks will change</strong>
-                <span>Styling, layout, and labels get rewritten as we learn. Nothing visual is final.</span>
-              </div>
-              <div className="whats-new-chip">
-                <strong>Expect breakage</strong>
-                <span>Flows can fail, reset, or disappear without warning. That is alpha.</span>
-              </div>
-            </div>
-          )}
-
           <p className="whats-new-section-label">
-            {returning ? 'New since your last visit' : 'Latest in LoreBook'}
+            {returning ? 'New since your last visit' : 'Latest updates'}
           </p>
           <ul className="whats-new-list">
             {WHATS_NEW.map((entry) => {
@@ -132,9 +103,8 @@ export function DevelopmentNotice() {
         </div>
 
         <div className="whats-new-footer">
-          <p>Not a beta. Dismissing only hides this window until the next update.</p>
           <Button onClick={handleDismiss} aria-label="Got it, continue to app">
-            {returning ? 'Catch me up' : "Got it, let's go"}
+            Got it
           </Button>
         </div>
       </div>

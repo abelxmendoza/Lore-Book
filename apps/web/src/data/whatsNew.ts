@@ -20,61 +20,40 @@ export const WHATS_NEW_LEGACY_DISMISS_KEY = 'dev-notice-dismissed';
 
 export const CURATED_WHATS_NEW: WhatsNewEntry[] = [
   {
-    id: '2026-08-21-still-alpha',
-    date: '2026-08-21',
-    theme: 'alpha',
-    title: 'Still alpha — not beta',
+    id: '2026-11-27-hivemind-for-everyone',
+    date: '2026-11-27',
+    theme: 'hivemind',
+    title: 'Hivemind is open to everyone',
     summary:
-      'Layouts, styling, and features are still shifting and can break. This is not a beta-testing build.',
+      'Every signed-in account can now give its AI agents one shared workspace inside LoreBook. Secrets are refused on the way in.',
   },
   {
-    id: '2026-08-20-life-on-a-calendar',
-    date: '2026-08-20',
-    theme: 'calendar',
-    title: 'Your life, on a real calendar',
+    id: '2026-11-13-bring-your-ai',
+    date: '2026-11-13',
+    theme: 'connect',
+    title: 'Bring the AI you already use',
     summary:
-      'The timeline now sits beside a calendar, so years of memory read like a life — not a stack of chats.',
+      'Connect Claude, ChatGPT, or another MCP-ready assistant so it can read and add to your story.',
   },
   {
-    id: '2026-08-20-time-when-it-happened',
-    date: '2026-08-20',
-    theme: 'time',
-    title: 'Time means when it happened',
+    id: '2026-09-01-shape-your-life-arcs',
+    date: '2026-09-01',
+    theme: 'arcs',
+    title: 'Shape your life arcs from chat',
     summary:
-      '“Last week” is your week, in your timezone. Character history shows when a moment occurred — not when it was typed.',
-  },
-  {
-    id: '2026-08-18-people-as-they-are',
-    date: '2026-08-18',
-    theme: 'people',
-    title: 'People, as they actually are to you',
-    summary:
-      'Names, titles, and family ties stay consistent across Character pages, Family Tree, and chat — including how they change.',
-  },
-  {
-    id: '2026-08-16-chat-follows-the-story',
-    date: '2026-08-16',
-    theme: 'story',
-    title: 'Chat that stays with the story',
-    summary:
-      'Change the subject and LoreBook follows. People, places, and groups keep their own timelines instead of collapsing into one thread.',
-  },
-  {
-    id: '2026-08-12-replies-that-finish',
-    date: '2026-08-12',
-    theme: 'chat',
-    title: 'Replies that finish',
-    summary:
-      'Conversations no longer vanish mid-thought. Chat stays in sync across devices, and the thread you left is the one you return to.',
+      'Ask chat to rename, re-date, or name your life arcs, and fix any event\'s date right from the timeline.',
   },
 ];
+
+/** The welcome window stays short: only this many updates are shown. */
+export const WHATS_NEW_LIMIT = 3;
 
 function gitWhatsNew(): WhatsNewEntry[] {
   if (import.meta.env.MODE === 'test') return [];
   return typeof __LOREBOOK_WHATS_NEW_GIT__ === 'undefined' ? [] : __LOREBOOK_WHATS_NEW_GIT__;
 }
 
-export const WHATS_NEW: WhatsNewEntry[] = mergeWhatsNewFeeds(CURATED_WHATS_NEW, gitWhatsNew());
+export const WHATS_NEW: WhatsNewEntry[] = mergeWhatsNewFeeds(CURATED_WHATS_NEW, gitWhatsNew(), WHATS_NEW_LIMIT);
 
 export function latestWhatsNewId(entries: WhatsNewEntry[] = WHATS_NEW): string {
   return whatsNewDigest(entries);
