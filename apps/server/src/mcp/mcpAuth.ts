@@ -11,6 +11,7 @@ import { MCP_SESSION_CLIENT_ID, MCP_SESSION_TOKEN_SCOPES } from './mcpScopes';
 import type { McpAuthContext } from './types';
 import { mcpPublicOrigin, mcpResourceMetadataPath } from './oauth/mcpOAuthMetadata';
 import { verifyMcpAccessToken } from './oauth/mcpOAuthJwt';
+import { isAccessTokenRevoked } from './oauth/mcpOAuthService';
 
 declare global {
   namespace Express {
@@ -62,6 +63,16 @@ export async function authenticateMcpBearer(token: string): Promise<McpBearerAut
 
   const oauth = verifyMcpAccessToken(token);
   if (oauth) {
+    // Access tokens are stateless JWTs; revocation lives in a denylist
+    // (POST /oauth/revoke + Connected Apps). A revoked grant must stop
+    // working immediately, not at token expiry.
+    const revoked = await isAccessTokenRevoked({
+      token,
+      userId: oauth.sub,
+      clientId: oauth.clientId,
+      issuedAtSec: oauth.iat,
+    });
+    if (revoked) return null;
     return {
       user: { id: oauth.sub },
       clientId: oauth.clientId,
