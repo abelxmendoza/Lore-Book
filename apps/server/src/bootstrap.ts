@@ -1,6 +1,6 @@
 // Load .env before Supabase URL resolution — resolveSupabaseUrlAtBoot reads process.env
 // and must not run with an empty SUPABASE_URL (dotenv lives in config.ts side effects).
-import './config';
+import { config } from './config';
 import { initErrorTracking } from './lib/monitoring';
 import { resolveSupabaseUrlAtBoot } from './lib/supabaseUrlResolution';
 
@@ -9,7 +9,12 @@ import { resolveSupabaseUrlAtBoot } from './lib/supabaseUrlResolution';
 initErrorTracking();
 
 void resolveSupabaseUrlAtBoot()
-  .then(() => import('./index'))
+  .then((activeUrl) => {
+    // config was read before the fallback was chosen. Auth, avatars and other modules build
+    // clients from it, so without this they keep calling an unreachable custom domain.
+    if (activeUrl) config.supabaseUrl = activeUrl;
+    return import('./index');
+  })
   .catch((error) => {
     console.error('Failed to resolve Supabase URL at boot:', error);
     process.exit(1);
