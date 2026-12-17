@@ -16,6 +16,7 @@ export const PUBLIC_ROUTE_PREFIXES = [
   '/lore',
   '/login',
   '/auth/callback',
+  '/connect',
   '/terms',
   '/privacy-policy',
   '/demo',

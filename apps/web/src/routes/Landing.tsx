@@ -11,15 +11,12 @@ import { CTASection } from '../components/landing/CTASection';
 import { FounderContact } from '../components/landing/FounderContact';
 import { useShouldUseMockData } from '../hooks/useShouldUseMockData';
 import {
-  BookOpen,
   Users,
-  TrendingUp,
   Lock,
   Layers,
   MapPin,
   FolderOpen,
   RefreshCw,
-  Heart,
   ScanSearch,
   Twitter,
 } from 'lucide-react';
@@ -204,70 +201,6 @@ export default function Landing() {
         </section>
 
         <LorebookShowcaseSection />
-
-        <section className="py-12 sm:py-20 px-4 sm:px-6 lg:px-8">
-          <div className="max-w-4xl mx-auto">
-            <div className="text-center mb-8 sm:mb-12">
-              <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white mb-4">
-                Built for a long story
-              </h2>
-              <p className="text-base sm:text-lg text-white/60 max-w-2xl mx-auto">
-                LoreBook is early — we'd rather earn trust slowly than promise everything at once.
-                This is the direction: a system that holds the full texture of a life, not just facts.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <div className="rounded-lg border border-border/40 bg-black/40 p-6">
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="rounded-lg bg-purple-500/20 p-2">
-                    <BookOpen className="h-5 w-5 text-purple-400" />
-                  </div>
-                  <h3 className="text-white font-semibold">Living autobiography</h3>
-                </div>
-                <p className="text-white/60 text-sm leading-relaxed">
-                  Not a static journal — an evolving picture of where you've been, who mattered, and what keeps repeating.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-border/40 bg-black/40 p-6">
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="rounded-lg bg-pink-500/20 p-2">
-                    <Heart className="h-5 w-5 text-pink-400" />
-                  </div>
-                  <h3 className="text-white font-semibold">Relationships have a home</h3>
-                </div>
-                <p className="text-white/60 text-sm leading-relaxed">
-                  Process a breakup, decode a pattern, track what you need — with full history, not generic advice.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-border/40 bg-black/40 p-6">
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="rounded-lg bg-cyan-500/20 p-2">
-                    <TrendingUp className="h-5 w-5 text-cyan-400" />
-                  </div>
-                  <h3 className="text-white font-semibold">Timeline that accumulates</h3>
-                </div>
-                <p className="text-white/60 text-sm leading-relaxed">
-                  Eras, arcs, and scenes layer in as you talk. You don't organize it — it builds.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-border/40 bg-black/40 p-6">
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="rounded-lg bg-green-500/20 p-2">
-                    <Layers className="h-5 w-5 text-green-400" />
-                  </div>
-                  <h3 className="text-white font-semibold">Connected context</h3>
-                </div>
-                <p className="text-white/60 text-sm leading-relaxed">
-                  People, places, and decisions relate across years — so your story reads as one life, not scattered notes.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
 
         <section className="py-12 sm:py-20 px-4 sm:px-6 lg:px-8 bg-black/20">
           <div className="max-w-4xl mx-auto">

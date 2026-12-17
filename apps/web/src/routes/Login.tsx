@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Mail, ArrowRight, Loader2, CheckCircle } from 'lucide-react';
 import { supabase, useAuth } from '../lib/supabase';
 import { consumeAuthReturnPath, saveAuthReturnPath } from '../lib/authReturnPath';
 import { consentReturnPathFromReturnTo } from '../lib/oauthConsent';
+import { connectPathFromLoginSearch } from '../lib/mcpConnect';
 import { Logo } from '../components/Logo';
 import { useGuest } from '../contexts/GuestContext';
 import { useMockData } from '../contexts/MockDataContext';
@@ -44,6 +45,7 @@ function GoogleIcon() {
 
 export default function Login() {
   const navigate = useNavigate();
+  const { search } = useLocation();
   const { user } = useAuth();
   const { startGuestSession } = useGuest();
   const { setUseMockData } = useMockData();
@@ -67,10 +69,13 @@ export default function Login() {
   }, []);
 
   useEffect(() => {
+    // An AI asking to connect sends people here first; bring them to its approval screen.
+    const connectPath = connectPathFromLoginSearch(search);
+    if (connectPath) saveAuthReturnPath(connectPath);
     if (user) {
       navigate(consumeAuthReturnPath(), { replace: true });
     }
-  }, [user, navigate]);
+  }, [user, navigate, search]);
 
   const handleMagicLink = async () => {
     if (!email.trim()) return;

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 
 import { config } from '../config/env';
+import { CONNECT_PATH } from '../lib/mcpConnect';
 import {
   formatWhatsNewDate,
   hasSeenPreviousWhatsNew,
@@ -25,7 +26,9 @@ type NoticeState = {
 };
 
 function readNoticeState(): NoticeState {
-  if (!config.dev.showDevNotice || typeof localStorage === 'undefined') {
+  // Keep the update window from covering an AI's approval screen.
+  const approving = typeof window !== 'undefined' && window.location.pathname === CONNECT_PATH;
+  if (!config.dev.showDevNotice || approving || typeof localStorage === 'undefined') {
     return { open: false, returning: false, unseenIds: new Set() };
   }
   return {
