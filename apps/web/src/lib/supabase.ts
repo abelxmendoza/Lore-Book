@@ -102,14 +102,27 @@ export async function initSupabase(): Promise<SupabaseClient> {
   return initPromise;
 }
 
+let syncClient: SupabaseClient | null = null;
+let syncClientKey = '';
+
 function getSupabaseClientSync(): SupabaseClient {
   if (supabaseClient) return supabaseClient;
   const key = getAnonKey();
   const url = resolvedUrl || (import.meta.env.VITE_SUPABASE_URL as string) || '';
   const { config } = validateConfig(url, key);
-  return config
-    ? createClient(config.url, config.key, CLIENT_OPTIONS)
-    : createClient('https://placeholder.supabase.co', 'placeholder-key', CLIENT_OPTIONS);
+  const cacheKey = config ? `${config.url}|${config.key}` : 'placeholder';
+  // Cache the fallback client: creating a new GoTrueClient on every Proxy
+  // access spawns competing auto-refresh timers/locks over the same storage
+  // key, and refresh-token rotation races between instances can revoke the
+  // session family — surfacing as "Your session expired" right after a
+  // fresh sign-in.
+  if (!syncClient || syncClientKey !== cacheKey) {
+    syncClient = config
+      ? createClient(config.url, config.key, CLIENT_OPTIONS)
+      : createClient('https://placeholder.supabase.co', 'placeholder-key', CLIENT_OPTIONS);
+    syncClientKey = cacheKey;
+  }
+  return syncClient;
 }
 
 export const supabase: SupabaseClient = new Proxy({} as SupabaseClient, {

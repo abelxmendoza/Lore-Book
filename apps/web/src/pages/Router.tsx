@@ -24,6 +24,7 @@ const Demo = lazy(() => import('../routes/Demo'));
 // Lazy load public routes
 const Login = lazy(() => import('../routes/Login'));
 const AuthCallback = lazy(() => import('../routes/AuthCallback'));
+const OAuthConsent = lazy(() => import('../routes/OAuthConsent'));
 const NotFound = lazy(() => import('../routes/NotFound'));
 const Terms = lazy(() => import('../routes/Terms'));
 const PrivacyPolicy = lazy(() => import('../routes/PrivacyPolicy'));
@@ -425,6 +426,14 @@ export const Router = () => {
             <AuthCallback />
           </LazyRoute>
         } 
+      />
+      <Route
+        path="/oauth/consent"
+        element={
+          <LazyRoute>
+            <OAuthConsent />
+          </LazyRoute>
+        }
       />
       <Route 
         path="/terms" 

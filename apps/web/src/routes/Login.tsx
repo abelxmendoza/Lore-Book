@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail, ArrowRight, Loader2, CheckCircle } from 'lucide-react';
 import { supabase, useAuth } from '../lib/supabase';
-import { consumeAuthReturnPath } from '../lib/authReturnPath';
+import { consumeAuthReturnPath, saveAuthReturnPath } from '../lib/authReturnPath';
+import { consentReturnPathFromReturnTo } from '../lib/oauthConsent';
 import { Logo } from '../components/Logo';
 import { useGuest } from '../contexts/GuestContext';
 import { useMockData } from '../contexts/MockDataContext';
@@ -51,6 +52,19 @@ export default function Login() {
   const [sent, setSent]     = useState(false);
   const [error, setError]   = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Honor ?returnTo= (MCP OAuth authorize sends users here). It was
+  // previously ignored, so consent links landed on /home and the
+  // connection silently never happened.
+  useEffect(() => {
+    const returnPath = consentReturnPathFromReturnTo(
+      new URLSearchParams(window.location.search).get('returnTo')
+    );
+    if (returnPath) {
+      const [pathname, search] = returnPath.split('?');
+      saveAuthReturnPath(pathname, search ? `?${search}` : '');
+    }
+  }, []);
 
   useEffect(() => {
     if (user) {

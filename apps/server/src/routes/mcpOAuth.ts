@@ -159,12 +159,18 @@ mcpOAuthRouter.get('/oauth/authorize', mcpOAuthLimit, async (req, res) => {
       scopes: validation.scopes,
     });
 
-    const consentUrl = `${requestBaseUrl(req)}/oauth/consent?pending=${encodeURIComponent(pending)}`;
-    const loginUrl = config.mcpWebAppUrl
-      ? `${config.mcpWebAppUrl.replace(/\/$/, '')}/login?returnTo=${encodeURIComponent(consentUrl)}`
-      : consentUrl;
+    // Consent must happen on the WEB origin: the Supabase session lives in
+    // that origin's localStorage, so a consent page on this API origin can
+    // never read it (cross-origin storage) and approval always failed
+    // "Not signed in". The web /oauth/consent route handles sign-in itself
+    // and returns here via the pending token. (The old flow redirected to
+    // /login?returnTo=<api>/oauth/consent, and Login ignored returnTo, so
+    // users landed on /home and the connection silently never happened.)
+    const consentUrl = config.mcpWebAppUrl
+      ? `${config.mcpWebAppUrl.replace(/\/$/, '')}/oauth/consent?pending=${encodeURIComponent(pending)}`
+      : `${requestBaseUrl(req)}/oauth/consent?pending=${encodeURIComponent(pending)}`;
 
-    res.redirect(302, loginUrl);
+    res.redirect(302, consentUrl);
   } catch (error) {
     logger.error({ error }, 'OAuth authorize failed');
     oauthError(res, 'server_error', undefined, 500);
@@ -173,6 +179,15 @@ mcpOAuthRouter.get('/oauth/authorize', mcpOAuthLimit, async (req, res) => {
 
 mcpOAuthRouter.get('/oauth/consent', mcpOAuthLimit, async (req, res) => {
   const pending = String(req.query.pending ?? '');
+  // Legacy/bookmarked API-origin consent links: hand off to the web-origin
+  // consent screen, the only place the signed-in session is readable.
+  if (config.mcpWebAppUrl && pending) {
+    res.redirect(
+      302,
+      `${config.mcpWebAppUrl.replace(/\/$/, '')}/oauth/consent?pending=${encodeURIComponent(pending)}`
+    );
+    return;
+  }
   const webApproveUrl = `${requestBaseUrl(req)}/api/mcp/oauth/approve`;
 
   // The pending token is signed and carries the exact scopes that will be
