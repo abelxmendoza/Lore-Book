@@ -1,72 +1,83 @@
-# LoreBook update, Dec 16–19, 2026
+# LoreBook update: Dec 16–19, 2026
 
-LoreBook (lorebookai.com) is a life-memory system. It keeps track of a person's people, places, events, eras and stories, and records where each fact came from. You can use it in the web app or from AI assistants over MCP.
+LoreBook ([lorebookai.com](https://lorebookai.com)) is a life-memory system. It keeps track of the people, places, events, eras and stories in a person's life, and records where every fact came from. You can use it in the web app, or from any AI assistant that speaks MCP.
 
-## Connecting an AI (MCP + OAuth)
+## Highlights
 
-- MCP server URL: `https://lore-book-production.up.railway.app/mcp`. It uses OAuth 2.1 with dynamic client registration, so any MCP client that supports custom connectors can add it.
-- You approve the connection on the LoreBook web app (the /connect page). This works even if you're already signed in, and desktop and command-line clients can finish approval there too.
-- A "Connect an AI" guide (Account → Integrations) has a copy button and step-by-step instructions for each AI. Claude is listed first.
-- Settings → Integrations shows your connected AI apps. "Revoke" cuts an app's access on the server right away.
-- OAuth has step-by-step logs, an `/oauth/status` endpoint and clear error messages, so a failed connection is easy to debug.
-- **ChatGPT status:** ChatGPT never finished connecting. It has no approval and has never made a call. To connect it, remove the LoreBook connector in ChatGPT, add it again with the URL above, and approve it on LoreBook.
+- **Any AI can connect.** Claude, Claude Code and Muse are connected over MCP with one-click approval.
+- **Claude Code plugin.** LoreBook is now a plugin, and it has been submitted to Anthropic's plugin directory.
+- **X posts feed your lore.** X posts sync in and are dated honestly: when a post was said, not when something happened.
+- **Chatbot imports.** ChatGPT, Claude, Muse and other chat exports can be imported as reviewable lore, in chronological order.
+- **Production is in sync.** Six migrations were applied, and the repo's migration history now matches production exactly.
 
-## What a connected AI can do
+## Connect an AI
 
-- `search_memories`: finds journal entries, including ones added a moment ago.
-- `search_entities`, `get_entity`, `get_relationships`: people, places, organizations and how they connect.
-- `get_timeline`: a date range of your life in order, built from the stitched chronology. It now includes X posts and chat notes that have no known "when it happened" date. Those show at their post time, marked `date_basis: "recorded"`. Dated events are marked `"resolved"`.
-- `ingest_story`: adds new lore. `correct_lore`: fixes a fact.
-- `save_session_summary` and `list_session_summaries`: let AIs hand work off to each other.
-- Hivemind workspace tools for working across agents.
+- **Server URL:** `https://lore-book-production.up.railway.app/mcp`. It uses OAuth 2.1 with dynamic client registration, so any client that supports custom connectors can add it.
+- **Approval:** you approve each connection on LoreBook's `/connect` page. It works when you're already signed in, and also for desktop and command-line clients.
+- **Guide:** Account → Integrations → *Connect an AI* gives step-by-step instructions for each AI, with a copy button. Claude is listed first.
+- **Control:** Settings → Integrations lists your connected apps. *Revoke* cuts an app off on the server immediately.
+- **Debugging:** OAuth logs each step, has an `/oauth/status` endpoint, and returns clear error messages.
 
-## Memory, search and timeline
+### Tools a connected AI gets
 
-- New entries are searchable right away. This uses a keyword fallback, a tuned semantic threshold and a checked embedding write.
-- Each chat thread has a story beats bar.
-- Moments duplicate review: LoreBook finds duplicate moments and lets you review and merge them.
-- Life-arc swimlanes fill in from lore and from ChatGPT imports.
-- Batch approval in the Memory Review Queue handles errors item by item.
-- "Exact date & time" no longer invents a timestamp, and source chips no longer reload the page.
-- The chatbot can set character card titles, and rename or re-date life arcs. You can edit or remove facts on any character.
-- Journal entries can now have no date. An entry with no known occurrence date stays undated instead of getting the time it was written.
-
-## X (Twitter)
-
-- Connected (read-only: tweet.read, users.read, offline.access). The first sync pulled 26 new posts, for 87 total.
-- A post's time means when it was said, not when something happened, unless the text itself dates the event. Posts about the past, the future, or nothing datable stay undated and show in the timeline's unresolved tray by post time.
-- Posts are dated by their own post time. Phrases like "next year" or "2028" no longer push a post into the future.
-- Sync no longer times out at 30 seconds.
-- X API calls are pay-per-use, so each sync can spend credits.
+| Tool | What it does |
+| --- | --- |
+| `search_memories` | Finds journal entries, including ones added seconds ago |
+| `search_entities`, `get_entity`, `get_relationships` | People, places and organizations, and how they connect |
+| `get_timeline` | A date range of your life in order. Dated events are marked `date_basis: "resolved"`. Undated posts and notes appear at the time they were said, marked `"recorded"` |
+| `ingest_story` / `correct_lore` | Adds new lore / fixes a fact |
+| `save_session_summary` / `list_session_summaries` | Lets one AI hand work to another |
+| Hivemind tools | Shared workspace for working across agents |
 
 ## Claude Code plugin
 
-- LoreBook is now a Claude Code plugin. It bundles the LoreBook MCP server and both skills (`lorebook` and `lorebook-session-handoff`) and uses the LoreBook logo as its icon.
-- Install it today with `/plugin marketplace add abelxmendoza/Lore-Book`, then `/plugin install lorebook@lorebook`.
-- It was submitted to Anthropic's plugin directory on Dec 19 and passed validation with no blocking issues. v1.0.0 is in the security scan, then Anthropic review, then it goes live. The directory checks main for new versions about every 6 hours.
+- The plugin bundles the LoreBook MCP server and two skills, `lorebook` and `lorebook-session-handoff`, with the LoreBook logo as its icon.
+- To install it now:
+  ```
+  /plugin marketplace add abelxmendoza/Lore-Book
+  /plugin install lorebook@lorebook
+  ```
+- It was submitted to Anthropic's plugin directory on Dec 19 and passed validation with no blocking issues. v1.0.0 is in the security scan. Anthropic review comes next, then it goes live. The directory checks `main` for new versions about every 6 hours.
 
-## Database and infrastructure
+## X (Twitter)
 
-- Supabase now uses the standard project address instead of a custom domain, which avoids the Pro plan cost. Railway and Vercel were updated to match.
-- Six pending database migrations were reviewed and applied to production:
-  - character relationship history
-  - nullable journal dates
-  - document and resume search indexes
-  - Saga projection keys
-  - MCP token revocations
-  - the timeline_events table and entry_ir.canon
-- The repo's migration folder now matches production exactly, so the Supabase Preview check can pass. Automatic "Deploy to production" from GitHub stays off.
-- Security updates merged: cross-spawn, minimatch, dompurify, ws, and the server minor/patch group. The Quality Baseline check is green.
-- New simpler alpha welcome screen, an updated landing page, and a fix for login session checks.
+- The connection is read-only (`tweet.read`, `users.read`, `offline.access`). The first sync brought in 26 new posts, for 87 in total.
+- **A post's time is when it was said.** It is never treated as when something happened, unless the text itself dates the event. Posts about the past, the future, or nothing datable stay undated. They show in the timeline's unresolved tray at their post time.
+- Phrases like "next year" or "2028" no longer push a post into the future.
+- Sync no longer times out at 30 seconds.
+- X API calls are pay-per-use, so each sync can spend credits.
 
-## Cleanup
+## Memory, search and timeline
 
-- All of this week's work is on main and live.
+- New entries are searchable right away. This uses a keyword fallback, a tuned semantic threshold and a verified embedding write.
+- Journal entries can have no date. An entry without a known occurrence date stays undated instead of taking the time it was written.
+- "Exact date & time" no longer invents a timestamp.
+- Duplicate moments are detected and can be reviewed and merged.
+- Life-arc swimlanes fill in from your lore and from chat imports.
+- Each chat thread has a story-beats bar.
+- Batch approval in the Memory Review Queue handles errors one item at a time.
+- The chatbot can set character card titles, and rename or re-date life arcs. You can edit or remove facts on any character.
+- Source chips no longer reload the page.
+
+## Chatbot lore import
+
+- Imports ChatGPT exports (ZIP or `conversations.json`), Claude and Muse JSON, and other chatbots' JSON or labeled transcripts.
+- Messages keep their original timestamps, so memories sort by when the conversation happened.
+- Only your own messages can propose lore. Every claim goes through Memory Review with full provenance. Sensitive claims are left out unless you opt in.
+- Details: [docs/chatbot-lore-import.md](../chatbot-lore-import.md).
+
+## Infrastructure
+
+- Supabase uses its standard project address instead of a custom domain, which avoids the Pro plan. Railway and Vercel were updated to match.
+- Six migrations were reviewed and applied to production: character relationship history, nullable journal dates, document and resume search indexes, Saga projection keys, MCP token revocations, and the `timeline_events` table with `entry_ir.canon`.
+- The repo's migration folder now matches production exactly. Automatic "Deploy to production" from GitHub stays off on purpose.
+- Security updates were merged: cross-spawn, minimatch, dompurify, ws, and the server minor/patch group. Quality Baseline is green.
+- The alpha welcome screen is simpler, the landing page is refreshed, and the login session check is fixed.
 
 ## Still open
 
-- Major dependency upgrades (openai 7, React 19, eslint 10, stripe 23, and others) each need their own test pass.
-- Old branches on GitHub need a keep-or-delete review. The ones with unmerged work are feat/agent-propose-lore (propose-only MCP tools) and cursor/omega1-robot-companion (robot companions like Omega1).
-- Reconnect ChatGPT, using the steps above.
-- Optional for the plugin: add a support link, and register the LoreBook server as a connector so users don't see an "unregistered server" warning at install.
-- Wait for Anthropic's plugin scan and review, and answer any questions it raises.
+- **ChatGPT:** it never finished connecting. To connect it, remove the LoreBook connector in ChatGPT, add it again with the URL above, and approve it on LoreBook.
+- **Plugin review:** wait for Anthropic's scan and review, and answer any questions they send.
+- **Plugin polish (optional):** add a support link. Register the LoreBook server as a connector so installers don't see an "unregistered server" warning.
+- **Branches:** review old GitHub branches. Two have unmerged work: `feat/agent-propose-lore` (propose-only MCP tools) and `cursor/omega1-robot-companion`.
+- **Major upgrades:** openai 7, React 19, eslint 10, stripe 23 and others. Each needs its own test pass.
