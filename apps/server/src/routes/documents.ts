@@ -108,10 +108,12 @@ const chatGPTExportUpload = createMemoryUpload({
     ) {
       cb(null, true);
     } else {
-      cb(new Error('Choose a ChatGPT export ZIP, conversations JSON, or LoreBook memory handoff.'));
+      cb(new Error('Choose a chatbot export ZIP or JSON file, or a User/Assistant transcript.'));
     }
   },
 });
+
+const chatExportProviderSchema = z.enum(['chatgpt', 'claude', 'muse', 'generic']);
 
 const chatGPTProcessSchema = z.object({
   conversationIds: z.array(z.string().min(1)).max(20_000).optional(),
@@ -153,11 +155,14 @@ router.post(
   requireAuth,
   chatGPTExportUpload.single('file'),
   asyncHandler(async (req: AuthenticatedRequest, res) => {
-    if (!req.file) return res.status(400).json({ error: 'No ChatGPT export selected.' });
+    if (!req.file) return res.status(400).json({ error: 'No chatbot export selected.' });
     const userId = req.user!.id;
-    const parsed = await parseChatGPTExport(req.file.buffer, req.file.originalname);
+    const providerResult = chatExportProviderSchema.safeParse(req.body?.provider ?? 'chatgpt');
+    if (!providerResult.success) return res.status(400).json({ error: 'Choose a supported chatbot export source.' });
+    const provider = providerResult.data;
+    const parsed = await parseChatGPTExport(req.file.buffer, req.file.originalname, provider);
     if (parsed.inventory.conversationCount === 0) {
-      return res.status(400).json({ error: 'No conversations were found in this export.' });
+      return res.status(400).json({ error: 'No conversations were found. Choose an export that contains messages, or a User/Assistant transcript.' });
     }
 
     const source = await userFileRegistry.registerOrReuse(userId, req.file.buffer, {
@@ -168,6 +173,8 @@ router.post(
     });
     await userFileRegistry.updateMetadata(source.id, {
       chatgpt_export: true,
+      chat_export: true,
+      source_provider: provider,
       chatgpt_inventory: {
         conversationCount: parsed.inventory.conversationCount,
         messageCount: parsed.inventory.messageCount,
@@ -182,9 +189,11 @@ router.post(
       analyzed_at: new Date().toISOString(),
     });
     await userFileRegistry.setStatus(source.id, 'pending');
-    chatGPTExportReminderService.markUploaded(userId, source.id).catch((error) => {
-      logger.warn({ error, userId, sourceFileId: source.id }, 'Failed to retire ChatGPT export reminder after upload');
-    });
+    if (provider === 'chatgpt') {
+      chatGPTExportReminderService.markUploaded(userId, source.id).catch((error) => {
+        logger.warn({ error, userId, sourceFileId: source.id }, 'Failed to retire ChatGPT export reminder after upload');
+      });
+    }
 
     return res.json({
       success: true,
@@ -207,9 +216,13 @@ router.post(
       return res.status(404).json({ error: 'ChatGPT import source not found.' });
     }
 
+    const providerResult = chatExportProviderSchema.safeParse(source.metadata?.source_provider ?? 'chatgpt');
+    if (!providerResult.success) return res.status(400).json({ error: 'Import source has an unsupported chatbot type.' });
+    const sourceProvider = providerResult.data;
     const parsed = await parseChatGPTExport(
       await userFileRegistry.downloadBuffer(source),
       source.filename,
+      sourceProvider,
     );
     const selectedIds = input.conversationIds?.length ? new Set(input.conversationIds) : null;
     const from = input.dateFrom ? new Date(input.dateFrom).getTime() : null;
@@ -230,6 +243,7 @@ router.post(
       dateTo: input.dateTo ?? null,
       titleQuery: input.titleQuery ?? null,
       includeSensitive: input.includeSensitive,
+      sourceProvider,
     };
     const configHash = importConfigHash(config);
     const metadata = (source.metadata ?? {}) as Record<string, unknown>;
@@ -246,6 +260,7 @@ router.post(
       userId,
       sourceFileId: source.id,
       conversations: batch,
+      sourceProvider,
       includeSensitive: input.includeSensitive,
     });
     const stats = chatGPTLoreMigrationService.mergeStats(priorStats, batchStats);
@@ -269,7 +284,7 @@ router.post(
       facts: stats.proposalsCreated + stats.proposalsDeduplicated,
     });
     await userFileRegistry.setStatus(source.id, completed ? 'completed' : 'processing');
-    if (completed) {
+    if (completed && sourceProvider === 'chatgpt') {
       chatGPTExportReminderService.markImported(userId, source.id).catch((error) => {
         logger.warn({ error, userId, sourceFileId: source.id }, 'Failed to mark ChatGPT lore import complete');
       });
