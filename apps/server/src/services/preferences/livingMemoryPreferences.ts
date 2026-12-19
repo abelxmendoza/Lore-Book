@@ -17,6 +17,12 @@ export type LivingMemoryPreferences = {
   ambientCapturePaused: boolean;
   /** Allow durable writes that originated from external/integration context. */
   externalContextWrites: boolean;
+  /**
+   * Opt-in: connected AI agents (MCP) file notable life events via
+   * ingest_story as they come up in conversation, without asking each time.
+   * Default off — ambient intake is opt-in (product invariant).
+   */
+  autoFileNotableEvents: boolean;
 };
 
 export const DEFAULT_LIVING_MEMORY_PREFERENCES: LivingMemoryPreferences = {
@@ -24,13 +30,14 @@ export const DEFAULT_LIVING_MEMORY_PREFERENCES: LivingMemoryPreferences = {
   writeLivingMemory: true,
   ambientCapturePaused: false,
   externalContextWrites: true,
+  autoFileNotableEvents: false,
 };
 
 const META_KEY = 'living_memory';
 
 const mem = new Map<string, LivingMemoryPreferences>();
 
-function normalize(raw: unknown): LivingMemoryPreferences {
+export function normalizeLivingMemoryPreferences(raw: unknown): LivingMemoryPreferences {
   const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   return {
     useLivingMemory: typeof src.useLivingMemory === 'boolean'
@@ -45,6 +52,9 @@ function normalize(raw: unknown): LivingMemoryPreferences {
     externalContextWrites: typeof src.externalContextWrites === 'boolean'
       ? src.externalContextWrites
       : DEFAULT_LIVING_MEMORY_PREFERENCES.externalContextWrites,
+    autoFileNotableEvents: typeof src.autoFileNotableEvents === 'boolean'
+      ? src.autoFileNotableEvents
+      : DEFAULT_LIVING_MEMORY_PREFERENCES.autoFileNotableEvents,
   };
 }
 
@@ -70,7 +80,7 @@ export async function loadLivingMemoryPreferences(
       return mem.get(userId) ?? { ...DEFAULT_LIVING_MEMORY_PREFERENCES };
     }
 
-    const prefs = normalize(meta[META_KEY]);
+    const prefs = normalizeLivingMemoryPreferences(meta[META_KEY]);
     mem.set(userId, prefs);
     return prefs;
   } catch (e) {
@@ -84,7 +94,7 @@ export async function saveLivingMemoryPreferences(
   patch: Partial<LivingMemoryPreferences>,
 ): Promise<LivingMemoryPreferences> {
   const current = await loadLivingMemoryPreferences(userId);
-  const next = normalize({ ...current, ...patch });
+  const next = normalizeLivingMemoryPreferences({ ...current, ...patch });
   mem.set(userId, next);
 
   try {

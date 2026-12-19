@@ -20,8 +20,8 @@ import { correctLoreInputSchema, mcpCorrectLore } from './mcpLoreCorrect';
 import { ingestStoryInputSchema, mcpIngestStory } from './mcpLoreIngest';
 import { mcpListSessionSummaries, mcpSaveSessionSummary, sessionSummaryInput } from './mcpSessionSummaries';
 import { hasToolScopes } from './mcpScopes';
-import type { McpAuthContext } from './types';
-import { MCP_SERVER_INSTRUCTIONS } from './types';
+import type { McpAuthContext, McpInstructionPreferences } from './types';
+import { buildMcpServerInstructions, isAutoFileNotableEventsEnabled } from './types';
 
 function jsonText(result: unknown) {
   return {
@@ -29,11 +29,14 @@ function jsonText(result: unknown) {
   };
 }
 
-export function createMcpServerForUser(ctx: McpAuthContext): McpServer {
+export function createMcpServerForUser(
+  ctx: McpAuthContext,
+  prefs?: Partial<McpInstructionPreferences> | null,
+): McpServer {
   const server = new McpServer(
     { name: 'lorebook-memory', version: '1.0.0' },
     {
-      instructions: MCP_SERVER_INSTRUCTIONS,
+      instructions: buildMcpServerInstructions(prefs),
       capabilities: { tools: {} },
     }
   );
@@ -121,7 +124,10 @@ export function createMcpServerForUser(ctx: McpAuthContext): McpServer {
       'ingest_story',
       {
         description:
-          "Store a piece of the user's life story into LoreBook's memory. Use when the user shares autobiographical narrative during a development session (people, events, places, relationships). Send ONLY the story text — never code, specs, or technical discussion. LoreBook extracts entities, deduplicates against known lore, and records provenance.",
+          "Store a piece of the user's life story into LoreBook's memory. Use when the user shares autobiographical narrative during a development session (people, events, places, relationships). Send ONLY the story text — never code, specs, or technical discussion. LoreBook extracts entities, deduplicates against known lore, and records provenance." +
+          (isAutoFileNotableEventsEnabled(prefs)
+            ? ' The user has enabled auto-filing: file notable life events (job milestones, new people who matter, moves, health milestones, achievements, losses, trips, lasting decisions) as they come up in conversation, without asking each time. One event per call; skip routine chat and anything the user wants off the record.'
+            : ''),
         inputSchema: ingestStoryInputSchema,
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       },

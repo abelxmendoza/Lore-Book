@@ -9,6 +9,7 @@ import { mcpAuthMiddleware } from '../mcp/mcpAuth';
 import { mcpChatGptIpAllowlistMiddleware } from '../mcp/mcpChatGptIpAllowlist';
 import { mcpRateLimitMiddleware } from '../mcp/mcpRateLimit';
 import { createMcpServerForUser } from '../mcp/mcpServerFactory';
+import type { LivingMemoryPreferences } from '../services/preferences/livingMemoryPreferences';
 
 export const mcpRouter = Router();
 
@@ -32,11 +33,28 @@ async function handleMcpRequest(
     ctx.features = { ...ctx.features, hivemind: await resolveHivemindFeature(ctx.user.id) };
   }
 
+  // Living Memory preferences shape the per-user MCP instructions
+  // (auto-file notable events). Only write-scoped connections can file,
+  // so read-only connections skip the lookup and get default instructions.
+  // Note: instructions are delivered at initialize, so a preference change
+  // takes effect on the client's next connection/session.
+  let prefs: LivingMemoryPreferences | null = null;
+  if (ctx.scopes.includes('memory:write')) {
+    try {
+      const { loadLivingMemoryPreferences } = await import(
+        '../services/preferences/livingMemoryPreferences'
+      );
+      prefs = await loadLivingMemoryPreferences(ctx.user.id);
+    } catch (error) {
+      logger.warn({ error, userId: ctx.user.id }, 'Failed to load Living Memory preferences for MCP');
+    }
+  }
+
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
   });
 
-  const server = createMcpServerForUser(ctx);
+  const server = createMcpServerForUser(ctx, prefs);
 
   res.on('close', () => {
     void transport.close().catch(() => undefined);

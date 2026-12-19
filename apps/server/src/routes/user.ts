@@ -32,6 +32,7 @@ const livingMemorySchema = z.object({
   writeLivingMemory: z.boolean().optional(),
   ambientCapturePaused: z.boolean().optional(),
   externalContextWrites: z.boolean().optional(),
+  autoFileNotableEvents: z.boolean().optional(),
 });
 
 /**

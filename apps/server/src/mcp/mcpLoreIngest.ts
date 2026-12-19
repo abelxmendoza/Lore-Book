@@ -106,6 +106,31 @@ export async function mcpIngestStory(
     };
   }
 
+  // User governance gate: writeLivingMemory is the master write control
+  // and must be respected on integration paths (product invariant).
+  // ambientCapturePaused deliberately does NOT gate here — it pauses
+  // ambient intake via agent instructions, while an explicit
+  // user-requested write must still work.
+  const { loadLivingMemoryPreferences } = await import(
+    '../services/preferences/livingMemoryPreferences'
+  );
+  const prefs = await loadLivingMemoryPreferences(ctx.user.id);
+  if (!prefs.writeLivingMemory) {
+    void auditMcpToolCall({
+      ctx,
+      toolName: 'ingest_story',
+      input: { source_tool: sourceTool, story_chars: args.story.length },
+      status: 'denied',
+      latencyMs: Date.now() - started,
+      errorCode: 'write_living_memory_disabled',
+    });
+    return {
+      accepted: false,
+      reason: 'write_living_memory_disabled',
+      note: 'The user has turned off Living Memory writes in LoreBook settings, so new lore cannot be filed. Do not retry until they turn it back on.',
+    };
+  }
+
   const { omegaChatService } = await import('../services/omegaChatService');
   const story = args.occurred_at ? `${args.story}\n\n(This happened on ${args.occurred_at}.)` : args.story;
   const messageId = await omegaChatService.ingestStandaloneText(ctx.user.id, story, {
