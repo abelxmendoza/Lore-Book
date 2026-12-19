@@ -47,6 +47,7 @@ import {
 import { Input } from '../ui/input';
 import { EventDetailModal } from './EventDetailModal';
 import { EventProfileCard, type Event } from './EventProfileCard';
+import { MomentMergePanel } from './MomentMergePanel';
 import { PostEventComposer } from './PostEventComposer';
 import { listDemoUserPostedEvents } from '../../mocks/userPostedEventsDemo';
 
@@ -662,6 +663,16 @@ export const EventsBook: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [showPostComposer, setShowPostComposer] = useState(false);
   const [postedRefresh, setPostedRefresh] = useState(0);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedForMerge, setSelectedForMerge] = useState<Set<string>>(new Set());
+  const toggleSelectedForMerge = (eventId: string) => {
+    setSelectedForMerge(prev => {
+      const next = new Set(prev);
+      if (next.has(eventId)) next.delete(eventId);
+      else next.add(eventId);
+      return next;
+    });
+  };
 
   const events = useMemo((): Event[] => {
     if (isMockDataEnabled) {
@@ -899,7 +910,7 @@ export const EventsBook: React.FC = () => {
   // ─── Render ─────────────────────────────────────────────────────────────────
 
   return (
-    <div className="h-full min-h-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top_left,rgba(34,211,238,0.07),transparent_35%),radial-gradient(ellipse_at_top_right,rgba(139,92,246,0.07),transparent_30%)]">
+    <div className={`h-full min-h-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top_left,rgba(34,211,238,0.07),transparent_35%),radial-gradient(ellipse_at_top_right,rgba(139,92,246,0.07),transparent_30%)] ${selectionMode && selectedForMerge.size >= 2 ? 'pb-28 sm:pb-4' : ''}`}>
     <div className="mx-auto max-w-[1500px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8 space-y-4">
       <header className="overflow-hidden rounded-3xl border border-white/[0.08] bg-black/25 p-5 sm:p-7">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
@@ -1294,6 +1305,20 @@ export const EventsBook: React.FC = () => {
         </Card>
       )}
 
+      {/* ── Duplicate review / manual merge (Moments browse only) ── */}
+      {viewMode === 'events' && momentsLayout === 'grid' && (
+        <MomentMergePanel
+          events={events}
+          demoMode={isMockDataEnabled}
+          onMerged={() => void refetchEvents()}
+          selectionMode={selectionMode}
+          onSelectionModeChange={setSelectionMode}
+          selectedForMerge={selectedForMerge}
+          onToggleSelected={toggleSelectedForMerge}
+          onClearSelection={() => setSelectedForMerge(new Set())}
+        />
+      )}
+
       {/* ── Results summary + card layout toolbar (Moments browse only) ── */}
       {viewMode === 'events' && momentsLayout === 'grid' && (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -1367,9 +1392,24 @@ export const EventsBook: React.FC = () => {
                     <button
                       key={event.id || `event-${index}`}
                       type="button"
-                      onClick={() => setSelectedEvent(event)}
-                      className="flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors hover:bg-white/5 sm:px-4"
+                      onClick={() =>
+                        selectionMode ? toggleSelectedForMerge(event.id) : setSelectedEvent(event)
+                      }
+                      className={`flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors hover:bg-white/5 sm:px-4 ${
+                        selectedForMerge.has(event.id) ? 'bg-teal-500/10' : ''
+                      }`}
                     >
+                      {selectionMode && (
+                        <span
+                          className={`mt-1 h-5 w-5 rounded border flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                            selectedForMerge.has(event.id)
+                              ? 'border-teal-400 bg-teal-500 text-black'
+                              : 'border-white/30 text-transparent'
+                          }`}
+                        >
+                          ✓
+                        </span>
+                      )}
                       <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-violet-300/70" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
@@ -1405,7 +1445,11 @@ export const EventsBook: React.FC = () => {
                   <EventProfileCard
                     key={event.id || `event-${index}`}
                     event={event}
-                    onClick={() => setSelectedEvent(event)}
+                    selectionMode={selectionMode}
+                    selected={selectedForMerge.has(event.id)}
+                    onClick={() =>
+                      selectionMode ? toggleSelectedForMerge(event.id) : setSelectedEvent(event)
+                    }
                   />
                 ))}
               </div>

@@ -1947,6 +1947,62 @@ router.post(
 );
 
 /**
+ * GET /api/conversation/events/duplicates
+ * Likely-duplicate Moment groups for the user to review and merge.
+ * Registered before /events/:id so "duplicates" isn't read as an id.
+ */
+router.get(
+  '/events/duplicates',
+  requireAuth,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const { eventMergeService } = await import('../services/eventMergeService');
+    const groups = await eventMergeService.findDuplicateGroups(req.user!.id);
+    res.json({ duplicate_groups: groups });
+  }),
+);
+
+/**
+ * POST /api/conversation/events/merge
+ * Merge one Moment (source) into another (target); the target is kept.
+ */
+router.post(
+  '/events/merge',
+  requireAuth,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const schema = z.object({
+      source_id: z.string().uuid(),
+      target_id: z.string().uuid(),
+      reason: z.string().max(500).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid merge request', details: parsed.error.flatten() });
+    }
+    const userId = req.user!.id;
+    const { eventMergeService } = await import('../services/eventMergeService');
+    let report;
+    try {
+      report = await eventMergeService.merge(userId, parsed.data.source_id, parsed.data.target_id, {
+        reason: parsed.data.reason,
+        // The UI labels this "Keep <name>", so the chosen card's title wins.
+        preserveTarget: true,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Merge failed';
+      const status = /not found/i.test(message) ? 404 : /into itself/i.test(message) ? 400 : 500;
+      return res.status(status).json({ error: message });
+    }
+    const { data: event } = await supabaseAdmin
+      .from('resolved_events')
+      .select('id, title, summary, start_time, end_time, people, locations, activities, tags, confidence')
+      .eq('id', report.targetId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    return res.json({ merged: true, report, event: event ?? null });
+  }),
+);
+
+/**
  * GET /api/conversation/events/:id
  * Get a specific event with source messages, linked decisions, and insights
  */

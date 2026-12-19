@@ -57,6 +57,8 @@ export type Event = {
 type EventProfileCardProps = {
   event: Event;
   onClick?: () => void;
+  selectionMode?: boolean;
+  selected?: boolean;
 };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -162,7 +164,7 @@ const formatRelative = (dateString: string | null | undefined) => {
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export const EventProfileCard = ({ event, onClick }: EventProfileCardProps) => {
+export const EventProfileCard = ({ event, onClick, selectionMode, selected }: EventProfileCardProps) => {
   const toneAccent = getToneAccent(event.impact?.emotionalImpact);
   const toneTooltip = getToneTooltip(event.impact?.emotionalImpact);
   const peopleDisplay = formatNames(event.people, 2);
@@ -186,10 +188,22 @@ export const EventProfileCard = ({ event, onClick }: EventProfileCardProps) => {
   return (
     <Card
       className={`group cursor-pointer transition-all duration-300 hover:border-primary/50 hover:shadow-xl hover:shadow-primary/20 hover:-translate-y-1 bg-gradient-to-br from-slate-900/90 via-slate-800/60 to-slate-900/90 overflow-hidden flex flex-col aspect-square sm:aspect-auto w-full relative ${
-        isMajor ? 'border-yellow-500/40 shadow-yellow-500/10 shadow-md' : isMinor ? 'border-border/25 opacity-75' : 'border-border/50'
+        selected
+          ? 'border-teal-500/50 ring-1 ring-teal-500/40'
+          : isMajor ? 'border-yellow-500/40 shadow-yellow-500/10 shadow-md' : isMinor ? 'border-border/25 opacity-75' : 'border-border/50'
       }`}
       onClick={onClick}
     >
+      {selectionMode && (
+        <span
+          className={`absolute top-2 right-2 z-20 w-5 h-5 rounded border text-[10px] flex items-center justify-center ${
+            selected ? 'bg-teal-500 border-teal-400 text-black' : 'border-white/25 text-transparent'
+          }`}
+        >
+          ✓
+        </span>
+      )}
+
       {/* Emotional tone accent strip */}
       {toneAccent && toneTooltip ? (
         <Tooltip content={toneTooltip} side="top">
