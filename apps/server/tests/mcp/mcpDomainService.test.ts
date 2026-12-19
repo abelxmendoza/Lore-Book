@@ -164,6 +164,68 @@ describe('mcpDomainService', () => {
     });
   });
 
+  it('get_timeline includes undated posts by their post time, labelled recorded', async () => {
+    const post = (id: string, at: string) => ({
+      id: `moment:${id}`,
+      kind: 'moment',
+      sourceId: id,
+      sourceIds: [id],
+      sourceKind: 'journal_entry',
+      sourceType: 'x',
+      sortTime: at,
+      occurredAt: null,
+      mentionedAt: at,
+      recordedAt: '2026-12-19T08:00:00.000Z',
+      userSortIndex: null,
+      title: `post ${id}`,
+      body: `post ${id}`,
+      tags: [],
+      confidence: 0.4,
+    });
+    mockGetTimeline.mockResolvedValue({
+      scope_type: 'global',
+      scope_id: 'g',
+      scope_label: null,
+      has_user_order: false,
+      items: [
+        {
+          id: 'evt-1',
+          kind: 'event',
+          sourceId: 'resolved-1',
+          sourceIds: ['resolved-1'],
+          sourceKind: 'resolved_event',
+          sourceType: 'resolved_event',
+          sortTime: '2026-12-10T00:00:00.000Z',
+          occurredAt: '2026-12-10T00:00:00.000Z',
+          userSortIndex: null,
+          title: 'Dated event',
+          body: '',
+          tags: [],
+          confidence: 0.9,
+        },
+      ],
+      unresolved_items: [
+        post('p1', '2026-12-05T08:01:42.052Z'),
+        post('p2', '2026-12-16T10:00:00.000Z'),
+        post('old', '2025-01-01T00:00:00.000Z'),
+      ],
+    });
+
+    const result = await mcpGetTimeline(
+      { ...ctx, scopes: ['timeline:read'] },
+      { start_date: '2026-11-01', end_date: '2026-12-31' }
+    );
+
+    expect(mockGetTimeline).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ end_time: '2026-12-31T23:59:59.999Z' })
+    );
+    const data = (result as { data: { events: Array<Record<string, unknown>> } }).data;
+    expect(data.events.map((e) => e.id)).toEqual(['moment:p1', 'evt-1', 'moment:p2']);
+    expect(data.events[0]).toMatchObject({ event_date: '2026-12-05T08:01:42.052Z', date_basis: 'recorded' });
+    expect(data.events[1]).toMatchObject({ date_basis: 'resolved' });
+  });
+
   it('get_timeline passes a char_ entity through as a character filter', async () => {
     mockGetTimeline.mockResolvedValue({ scope_type: 'global', scope_id: 'g', scope_label: null, has_user_order: false, items: [] });
     await mcpGetTimeline(ctx, { start_date: '2026-01-01', end_date: '2026-12-31', entity_id: 'char_abc' });

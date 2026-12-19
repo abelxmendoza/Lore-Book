@@ -174,6 +174,17 @@ function isMissingColumnError(error: { code?: string; message?: string } | null 
   return code === 'PGRST204' || code === '42703' || /could not find the .+ column/i.test(message);
 }
 
+/**
+ * Window bound for a timestamptz filter. Callers pass either a calendar date
+ * (YYYY-MM-DD, widened to the whole day) or a full ISO timestamp (used as is).
+ */
+export function dayBoundary(value: string, edge: 'start' | 'end'): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return edge === 'start' ? `${value}T00:00:00.000Z` : `${value}T23:59:59.999Z`;
+  }
+  return value;
+}
+
 /** Coerce a resolved_events.start_time value to a non-empty ISO string. */
 export function canonicalStartTime(value: unknown): string | null {
   if (typeof value === 'string' && value.trim().length > 0) return value.trim();
@@ -774,10 +785,10 @@ export class StitchedTimelineService {
           (query) => {
             query = query.eq('user_id', userId);
             if (startTime) {
-              const lowerBound = `${startTime}T00:00:00.000Z`;
+              const lowerBound = dayBoundary(startTime, 'start');
               query = query.or(`start_time.gte.${lowerBound},end_time.gte.${lowerBound}`);
             }
-            if (endTime) query = query.lte('start_time', `${endTime}T23:59:59.999Z`);
+            if (endTime) query = query.lte('start_time', dayBoundary(endTime, 'end'));
             return query.order('start_time', {
               ascending: true,
               nullsFirst: false,

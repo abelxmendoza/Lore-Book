@@ -277,6 +277,12 @@ type McpTimelineEvent = {
   source_id: string;
   tags: string[];
   confidence: number | undefined;
+  /**
+   * 'resolved': event_date is when it happened. 'recorded': no occurrence
+   * date is known (e.g. an X post or chat note), so event_date is when it was
+   * written.
+   */
+  date_basis: 'resolved' | 'recorded';
 };
 
 const MCP_TIMELINE_LIMIT = 100;
@@ -304,7 +310,9 @@ export async function mcpGetTimeline(
 ): Promise<McpToolResult<{ events: McpTimelineEvent[]; count: number }>> {
   return withAudit(ctx, 'get_timeline', input, async () => {
     const startTime = new Date(input.start_date).toISOString();
-    const endTime = new Date(input.end_date).toISOString();
+    const endTime = /^\d{4}-\d{2}-\d{2}$/.test(input.end_date)
+      ? `${input.end_date}T23:59:59.999Z`
+      : new Date(input.end_date).toISOString();
 
     let characterId: string | undefined;
     let entityId: string | undefined;
@@ -325,10 +333,27 @@ export async function mcpGetTimeline(
       limit: entityId && !characterId ? MCP_TIMELINE_LIMIT * 5 : MCP_TIMELINE_LIMIT,
     });
 
-    let items = timeline.items;
+    // Items with no known occurrence date (X posts, chat notes) come back in
+    // unresolved_items. Include them by their recorded time so recent posts
+    // show up, labelled with date_basis 'recorded'.
+    const recordedTime = (item: StitchedTimelineItem) =>
+      item.mentionedAt ?? item.sortTime ?? item.recordedAt ?? null;
+    const windowStart = Date.parse(startTime);
+    const windowEnd = Date.parse(endTime);
+    const recordedItems = (timeline.unresolved_items ?? []).filter((item) => {
+      const at = Date.parse(recordedTime(item) ?? '');
+      return Number.isFinite(at) && at >= windowStart && at <= windowEnd;
+    });
+    const resolvedIds = new Set(timeline.items.map((item) => item.id));
+    let items = [...timeline.items, ...recordedItems.filter((item) => !resolvedIds.has(item.id))];
     if (entityId && !characterId) {
       items = items.filter((item) => itemMentionsEntity(item, entityId as string));
     }
+    const isRecorded = (item: StitchedTimelineItem) => !item.occurredAt;
+    const eventDate = (item: StitchedTimelineItem) =>
+      (isRecorded(item) ? recordedTime(item) : item.occurredAt) ?? item.sortTime;
+    const sortKey = (item: StitchedTimelineItem) => Date.parse(eventDate(item) ?? '') || 0;
+    items.sort((a, b) => sortKey(a) - sortKey(b));
     items = items.slice(0, MCP_TIMELINE_LIMIT);
 
     const provenance = bundleFromSources(
@@ -337,7 +362,7 @@ export async function mcpGetTimeline(
         artifact_id: item.sourceId,
         relation: 'timeline',
         excerpt: item.title,
-        occurred_at: item.occurredAt ?? item.sortTime,
+        occurred_at: eventDate(item),
       })),
       timeline.data_errors?.length ? 'partial' : undefined
     );
@@ -345,13 +370,14 @@ export async function mcpGetTimeline(
       id: item.id,
       title: item.title,
       description: item.body,
-      event_date: item.occurredAt ?? item.sortTime,
+      event_date: eventDate(item),
       kind: item.kind,
       source_kind: item.sourceKind,
       source_type: item.sourceType,
       source_id: item.sourceId,
       tags: item.tags ?? [],
       confidence: item.confidence,
+      date_basis: isRecorded(item) ? 'recorded' : 'resolved',
     }));
 
     return {
