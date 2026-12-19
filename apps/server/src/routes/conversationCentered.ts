@@ -868,12 +868,25 @@ router.get(
     const { scrubSummaryEntityClauses } = await import(
       '../services/conversationCentered/threadSummaryService'
     );
+    const {
+      reconcileStoryBeats,
+      shouldShowStoryBeats,
+    } = await import('../services/conversationCentered/storyBeats');
     const people = unionThreadMetaLabels(meta.people, undefined, { kind: 'people' });
     const places = unionThreadMetaLabels(meta.places, undefined, { kind: 'places' });
     const short = scrubSummaryEntityClauses(meta.summary_short, people, places);
     const medium = scrubSummaryEntityClauses(meta.summary_medium, people, places);
     const long = scrubSummaryEntityClauses(meta.summary_long, people, places);
     const recallText = long || medium || short || card;
+    const storyBeats = reconcileStoryBeats(meta.story_beats, {
+      themes: meta.themes,
+      episodes: meta.episodes,
+      open_loops: meta.open_loops,
+      title: meta.title,
+    });
+    if (JSON.stringify(storyBeats) !== JSON.stringify(meta.story_beats ?? [])) {
+      await threadIntelligenceService.writeStoryBeats(userId, id, storyBeats);
+    }
 
     res.json({
       success: true,
@@ -889,6 +902,8 @@ router.get(
       },
       continuity: card,
       recallText,
+      storyBeats,
+      showStoryBeats: shouldShowStoryBeats(storyBeats, meta.message_count),
     });
   })
 );
@@ -922,12 +937,23 @@ router.post(
     const meta = await threadIntelligenceService.getThreadMeta(userId, id);
     const { card } = await threadIntelligenceService.getContinuity(userId, id);
     const { unionThreadMetaLabels } = await import('../services/actors/entityLabelPollution');
+    const {
+      reconcileStoryBeats,
+      shouldShowStoryBeats,
+    } = await import('../services/conversationCentered/storyBeats');
     const people = unionThreadMetaLabels(meta.people, undefined, { kind: 'people' });
     const places = unionThreadMetaLabels(meta.places, undefined, { kind: 'places' });
     const short = scrubSummaryEntityClauses(refreshed.short, people, places);
     const medium = scrubSummaryEntityClauses(refreshed.medium, people, places);
     const long = scrubSummaryEntityClauses(refreshed.long, people, places);
     const recallText = long || medium || short || card;
+    const storyBeats = reconcileStoryBeats(meta.story_beats, {
+      themes: meta.themes,
+      episodes: meta.episodes,
+      open_loops: meta.open_loops,
+      title: meta.title,
+    });
+    await threadIntelligenceService.writeStoryBeats(userId, id, storyBeats);
 
     res.json({
       success: true,
@@ -943,6 +969,8 @@ router.post(
       },
       continuity: card,
       recallText,
+      storyBeats,
+      showStoryBeats: shouldShowStoryBeats(storyBeats, meta.message_count),
     });
   })
 );
@@ -1070,6 +1098,81 @@ router.patch(
     const roster = await threadRosterService.setOverride(req.user!.id, req.params.id as string, key, override);
     if (!roster) return res.status(404).json({ error: 'Thread not found' });
     res.json({ success: true, ...roster });
+  })
+);
+
+/**
+ * PATCH /api/conversation/threads/:id/beats
+ * Set the current story beat, mark one done, or pin a user beat.
+ */
+router.patch(
+  '/threads/:id/beats',
+  requireAuth,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const schema = z.object({
+      beatId: z.string().min(1).max(160).optional(),
+      action: z.enum(['set_current', 'mark_done', 'pin']),
+      label: z.string().trim().min(3).max(120).optional(),
+    }).refine(
+      (body) =>
+        (body.action === 'pin' && Boolean(body.label)) ||
+        (body.action !== 'pin' && Boolean(body.beatId)),
+      { message: 'pin requires label; other actions require beatId' },
+    );
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid body', details: parsed.error.flatten() });
+    }
+
+    const userId = req.user!.id;
+    const id = req.params.id as string;
+    const { data: thread } = await supabaseAdmin
+      .from('conversation_sessions')
+      .select('id')
+      .eq('id', id)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (!thread) return res.status(404).json({ error: 'Thread not found' });
+
+    const meta = await threadIntelligenceService.getThreadMeta(userId, id);
+    const {
+      continueAboutPrompt,
+      markStoryBeatDone,
+      pinUserStoryBeat,
+      reconcileStoryBeats,
+      setCurrentStoryBeat,
+      shouldShowStoryBeats,
+    } = await import('../services/conversationCentered/storyBeats');
+
+    let beats = reconcileStoryBeats(meta.story_beats, {
+      themes: meta.themes,
+      episodes: meta.episodes,
+      open_loops: meta.open_loops,
+      title: meta.title,
+    });
+
+    if (parsed.data.action === 'pin' && parsed.data.label) {
+      beats = pinUserStoryBeat(beats, parsed.data.label);
+    } else if (parsed.data.action === 'set_current' && parsed.data.beatId) {
+      if (!beats.some((beat) => beat.id === parsed.data.beatId)) {
+        return res.status(404).json({ error: 'Beat not found' });
+      }
+      beats = setCurrentStoryBeat(beats, parsed.data.beatId);
+    } else if (parsed.data.action === 'mark_done' && parsed.data.beatId) {
+      if (!beats.some((beat) => beat.id === parsed.data.beatId)) {
+        return res.status(404).json({ error: 'Beat not found' });
+      }
+      beats = markStoryBeatDone(beats, parsed.data.beatId);
+    }
+
+    const next = await threadIntelligenceService.writeStoryBeats(userId, id, beats);
+    const current = next.story_beats.find((beat) => beat.status === 'current') ?? null;
+    res.json({
+      success: true,
+      storyBeats: next.story_beats,
+      showStoryBeats: shouldShowStoryBeats(next.story_beats, next.message_count),
+      continueAbout: current ? continueAboutPrompt(current.label) : null,
+    });
   })
 );
 
