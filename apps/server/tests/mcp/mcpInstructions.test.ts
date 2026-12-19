@@ -49,7 +49,7 @@ describe('buildMcpServerInstructions — auto-file notable events', () => {
       );
       expect(text).toContain('cite them in responses');
       expect(text).toContain('hivemind_where_i_left_off');
-      expect(text).toContain('Never store secrets in Hivemind');
+      expect(text).toContain('Secrets may be written to Hivemind');
       // Whole-life record privacy line, in both modes.
       expect(text).toContain("private whole-life record");
       expect(text).toContain('never share it with third parties or put it in public outputs');
@@ -71,6 +71,15 @@ describe('buildMcpServerInstructions — auto-file notable events', () => {
     expect(text).not.toContain('without asking for permission each time');
     expect(text).toContain('turned off Living Memory writes');
     expect(text).toContain('do not call ingest_story');
+  });
+
+  it('mentions bulk transfer via ingest_stories in both modes', () => {
+    for (const prefs of [undefined, AUTO_FILE_ON]) {
+      const text = buildMcpServerInstructions(prefs);
+      expect(text).toContain('transfer their existing lore in bulk');
+      expect(text).toContain('use ingest_stories');
+      expect(text).toContain('ingest_story and ingest_stories: memory:write');
+    }
   });
 
   it('isAutoFileNotableEventsEnabled requires the opt-in', () => {
