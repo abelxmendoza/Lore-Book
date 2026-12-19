@@ -37,6 +37,10 @@ type XSyncResult = {
   lore?: XSyncLore;
 };
 
+// A first sync reads up to 50 posts and links each one; it routinely takes minutes,
+// far past the default 30s request limit.
+export const X_SYNC_TIMEOUT_MS = 5 * 60_000;
+
 const INTAKE_MODES: Array<{ value: LoreIntakeMode; label: string; hint: string }> = [
   { value: 'reference_only', label: 'Link only', hint: 'Connect posts to people and places already in your story. Never add anything new.' },
   { value: 'conservative', label: 'Balanced', hint: 'Link freely, and add up to two new discoveries per post when the evidence is solid.' },
@@ -295,7 +299,7 @@ export function XConnectionPanel() {
         method: 'POST',
         // First sync pulls a solid recent window; later syncs use since_id for everything new.
         body: JSON.stringify({ maxPosts: 50 }),
-      });
+      }, { timeoutMs: X_SYNC_TIMEOUT_MS });
       const imported = result.imported ?? result.count;
       const skipped = result.skipped ?? 0;
       setReceipt(result.lore ?? null);
@@ -307,6 +311,8 @@ export function XConnectionPanel() {
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't reach X just now — give it another try in a minute.");
+      // The server may still have finished (or be finishing) the sync; show what actually landed.
+      await load().catch(() => {});
     } finally {
       setWorking(false);
     }
