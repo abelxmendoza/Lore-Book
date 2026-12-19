@@ -546,7 +546,7 @@ export function PostEventComposer({ open, onClose, onCreated, prefill }: Props) 
           )}
 
           <p className="text-[11px] text-white/35">
-            Post event opens main chat so Lore can place it on your timeline and update your knowledge base.
+            Save your event, then Lore opens a chat to connect it to your timeline.
           </p>
 
           {error && (
@@ -567,7 +567,12 @@ export function PostEventComposer({ open, onClose, onCreated, prefill }: Props) 
             disabled={saving || mediaCompressing}
             data-testid="post-event-submit"
           >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Post event'}
+            {saving ? (
+              <span className="inline-flex items-center gap-2">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Saving event…
+              </span>
+            ) : 'Save & continue'}
           </Button>
         </div>
       </div>
