@@ -715,8 +715,8 @@ export const EventsBook: React.FC = () => {
 
   useEffect(() => {
     if (isMockDataEnabled || loading) return;
-    if (events.length === 0) {
-      setError(eventsSuccess ? 'No events found yet' : 'Failed to load events');
+    if (events.length === 0 && !eventsSuccess) {
+      setError('Could not load Life Log events');
     } else {
       setError(null);
     }
@@ -954,7 +954,7 @@ export const EventsBook: React.FC = () => {
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <p className="text-sm">{error}</p>
             </div>
-            <Button type="button" onClick={() => void loadEvents({ assembleFromChats: true })} variant="outline" size="sm" disabled={loading}>
+            <Button type="button" onClick={() => void loadEvents()} variant="outline" size="sm" disabled={loading}>
               {loading ? 'Loading…' : 'Retry'}
             </Button>
           </CardContent>
@@ -1361,11 +1361,19 @@ export const EventsBook: React.FC = () => {
               <div key={i} className="bg-black/40 border border-border/30 rounded-lg h-56 animate-pulse" />
             ))}
           </div>
+        ) : filteredEvents.length === 0 && events.length === 0 && !eventsSuccess ? (
+          null
         ) : filteredEvents.length === 0 ? (
           <div className="text-center py-12 text-white/50">
             <Sparkles className="h-10 w-10 mx-auto mb-3 text-white/15" />
-            <p className="text-base font-medium mb-1">No moments found</p>
-            <p className="text-sm text-white/35">Keep chatting — LoreBook groups scenes from your conversations automatically</p>
+            <p className="text-base font-medium mb-1">
+              {events.length === 0 ? 'Your Life Log is ready' : 'No moments match this view'}
+            </p>
+            <p className="text-sm text-white/35">
+              {events.length === 0
+                ? 'Post an event or share a moment in chat to start your timeline.'
+                : 'Try a different search or clear filters to see more moments.'}
+            </p>
             {(activeFilterCount > 0 || searchTerm || activeCategory !== 'all' || impactFilter !== 'all' || significanceFilter !== 'all') && (
               <Button variant="outline" size="sm" onClick={clearFilters} className="mt-4 text-xs">
                 Clear All Filters
