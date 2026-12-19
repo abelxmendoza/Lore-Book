@@ -47,6 +47,7 @@ export default function OAuthConsent() {
       if (!body.redirectUrl || !isSafeAppRedirect(body.redirectUrl)) {
         throw new Error('Approval returned an invalid redirect.');
       }
+      setStatus('Approved — returning to the app…');
       window.location.assign(body.redirectUrl);
     } catch (err: any) {
       setStatus(err?.message || 'Approval failed. Please try again.');
@@ -64,12 +65,12 @@ export default function OAuthConsent() {
           <h1 className="text-xl font-bold">Connect LoreBook to this app</h1>
 
           {!pending || !display ? (
-            <p className="text-sm text-white/50 leading-relaxed">
+            <p role="alert" className="text-sm text-red-400 leading-relaxed">
               This connection link is missing or invalid. Start the connection again from the
               app you are linking.
             </p>
           ) : expired ? (
-            <p className="text-sm text-white/50 leading-relaxed">
+            <p role="alert" className="text-sm text-red-400 leading-relaxed">
               This connection link has expired. Start the connection again from the app you are
               linking — approving within a few minutes keeps it valid.
             </p>
@@ -93,9 +94,17 @@ export default function OAuthConsent() {
                 </p>
               )}
               {status && (
-                <div className="rounded-xl border border-red-500/30 bg-red-500/8 px-4 py-3 text-xs text-red-400 leading-relaxed">
+                <div
+                  role="alert"
+                  className="rounded-xl border border-red-500/30 bg-red-500/8 px-4 py-3 text-xs text-red-400 leading-relaxed"
+                >
                   {status}
                 </div>
+              )}
+              {!loading && !user && (
+                <p role="status" className="text-xs text-white/50 leading-relaxed">
+                  You are not signed in — redirecting to sign in, then back here to approve.
+                </p>
               )}
               <button
                 type="button"
