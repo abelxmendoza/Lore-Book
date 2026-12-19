@@ -698,7 +698,7 @@ export default function AccountCenter() {
                 {/* ── DATA & EXPORT ─────────────────────────────────────── */}
                 {activeTab === 'data' && (
                   <div className="space-y-5">
-                    <Section title="Import My ChatGPT Lore">
+                    <Section title="Import Chatbot Lore">
                       <ChatGPTLoreMigration
                         onOpenMemoryReview={() => navigate('/discovery/memory-review')}
                       />
