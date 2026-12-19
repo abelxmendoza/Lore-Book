@@ -330,26 +330,40 @@ export class IRCompiler {
    * Save IR to database
    */
   private async saveIR(ir: EntryIR): Promise<void> {
+    const row: Record<string, unknown> = {
+      id: ir.id,
+      user_id: ir.user_id,
+      source_utterance_id: ir.source_utterance_id,
+      thread_id: ir.thread_id,
+      timestamp: ir.timestamp,
+      knowledge_type: ir.knowledge_type,
+      canon: ir.canon, // Phase 3.6: Canon metadata
+      content: ir.content,
+      entities: ir.entities,
+      emotions: ir.emotions,
+      themes: ir.themes,
+      confidence: ir.confidence,
+      certainty_source: ir.certainty_source,
+      narrative_links: ir.narrative_links,
+      compiler_flags: ir.compiler_flags,
+    };
     try {
-      const { error } = await supabaseAdmin
-        .from('entry_ir')
-        .insert({
-          id: ir.id,
-          user_id: ir.user_id,
-          source_utterance_id: ir.source_utterance_id,
-          thread_id: ir.thread_id,
-          timestamp: ir.timestamp,
-          knowledge_type: ir.knowledge_type,
-          canon: ir.canon, // Phase 3.6: Canon metadata
-          content: ir.content,
-          entities: ir.entities,
-          emotions: ir.emotions,
-          themes: ir.themes,
-          confidence: ir.confidence,
-          certainty_source: ir.certainty_source,
-          narrative_links: ir.narrative_links,
-          compiler_flags: ir.compiler_flags,
-        });
+      let { error } = await supabaseAdmin.from('entry_ir').insert(row);
+
+      // entry_ir.canon shipped in code before its migration
+      // (20261219010000). Until that column exists, PostgREST rejects the
+      // whole insert and consolidation never runs, so ingested stories
+      // file nothing searchable while the job reports completed. Retry
+      // without canon rather than losing the IR; consolidation defaults
+      // a missing canon status to CANON.
+      if (error && /canon/.test(error.message ?? '')) {
+        logger.warn(
+          { irId: ir.id, err: error },
+          'entry_ir.canon column missing; saving IR without canon metadata — apply migration 20261219010000'
+        );
+        const { canon: _canon, ...rowWithoutCanon } = row;
+        ({ error } = await supabaseAdmin.from('entry_ir').insert(rowWithoutCanon));
+      }
 
       if (error) throw error;
     } catch (error) {
