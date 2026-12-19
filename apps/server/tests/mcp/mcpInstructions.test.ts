@@ -49,7 +49,7 @@ describe('buildMcpServerInstructions — auto-file notable events', () => {
       );
       expect(text).toContain('cite them in responses');
       expect(text).toContain('hivemind_where_i_left_off');
-      expect(text).toContain('Never store secrets in Hivemind');
+      expect(text).toContain('Secrets may be written to Hivemind');
     }
   });
 

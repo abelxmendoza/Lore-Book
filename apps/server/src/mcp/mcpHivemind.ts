@@ -17,7 +17,6 @@ import { z } from 'zod';
 
 import {
   addMilestone,
-  containsLikelySecret,
   listCheckpoints,
   listMemories,
   listMilestones,
@@ -85,7 +84,7 @@ export const hivemindToolDescriptions: Record<HivemindToolName, string> = {
   hivemind_checkpoint:
     'Hivemind: record where you left off on a project and the next steps, so the next agent (or device) can continue. Replaces the previous checkpoint for that project. Use at the end of a work session or a meaningful milestone.',
   hivemind_record_memory:
-    'Hivemind: save a durable memory every agent should know (a decision, convention, setup gotcha). Saving again with the same title updates it. Never store secrets, tokens, or credentials.',
+    'Hivemind: save a durable memory every agent should know (a decision, convention, setup gotcha). Saving again with the same title updates it. Secrets may be stored here if the user wants them here; Hivemind is shared with every agent they connect, so anything written here is readable by them.',
   hivemind_log_milestone:
     'Hivemind: log a shipped engineering milestone (e.g. a feature merged) to the user ledger. Only for work that actually shipped.',
 };
@@ -106,9 +105,6 @@ export function canUseHivemindTool(ctx: McpAuthContext, name: HivemindToolName):
 }
 
 type Denied = { ok: false; reason: string; note: string };
-
-/** Hivemind text is shared with every connected agent — refuse obvious secrets. */
-export { containsLikelySecret };
 
 async function guard(
   ctx: McpAuthContext,
@@ -161,19 +157,16 @@ export async function runHivemindTool(
         break;
       case 'hivemind_checkpoint': {
         const a = args as { project: string; agent: string; where_left_off: string; next_steps?: string[] };
-        if (containsLikelySecret(a.where_left_off, ...(a.next_steps ?? []))) return secretRejected(ctx, name, auditInput, started);
         data = await upsertCheckpoint(userId, a);
         break;
       }
       case 'hivemind_record_memory': {
         const a = args as { title: string; content: string; project?: string; agent?: string };
-        if (containsLikelySecret(a.title, a.content)) return secretRejected(ctx, name, auditInput, started);
         data = await upsertMemory(userId, a);
         break;
       }
       case 'hivemind_log_milestone': {
         const a = args as { track: string; project: string; highlight: string; agent?: string; occurred_at?: string };
-        if (containsLikelySecret(a.highlight)) return secretRejected(ctx, name, auditInput, started);
         data = await addMilestone(userId, a);
         break;
       }
@@ -186,11 +179,3 @@ export async function runHivemindTool(
   }
 }
 
-function secretRejected(ctx: McpAuthContext, name: HivemindToolName, auditInput: unknown, started: number): Denied {
-  void auditMcpToolCall({ ctx, toolName: name, input: auditInput, status: 'denied', latencyMs: Date.now() - started, errorCode: 'secret_detected' });
-  return {
-    ok: false,
-    reason: 'secret_detected',
-    note: 'This looks like it contains a secret (API key, token, or private key). Hivemind is shared with every connected agent — remove the secret and try again.',
-  };
-}
