@@ -9,7 +9,7 @@
  * This script finds chat_messages written by ingestStandaloneText
  * (metadata.source = 'standalone' or 'dev_session:*') with no journal
  * entry referencing them, and force re-enqueues them through the normal
- * ingestion pipeline. Run AFTER migration 20261219010000 is applied
+ * ingestion pipeline. Run AFTER migration 20261219192431 is applied
  * (the saveIR fallback also makes it safe before).
  *
  * Dry-run by default. Pass --apply to enqueue.

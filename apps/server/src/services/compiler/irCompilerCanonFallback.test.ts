@@ -1,5 +1,5 @@
 // Regression: entry_ir.canon shipped in code before its migration
-// (20261219010000). PostgREST rejected every IR insert, consolidation
+// (20261219192431). PostgREST rejected every IR insert, consolidation
 // never ran, and ingested stories filed no journal_entry while their
 // ingestion jobs reported completed (found via MCP ingest_story,
 // 2026-12-19). saveIR must retry without canon on that schema error

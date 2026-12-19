@@ -491,7 +491,7 @@ export async function isAccessTokenRevoked(params: {
     if (isMissingTableError(error)) {
       logger.warn(
         { postgrestCode: error.code },
-        'MCP revocations table missing — apply migration 20261216213000; access-token revocation not enforced'
+        'MCP revocations table missing — apply migration 20261219192430; access-token revocation not enforced'
       );
       return false;
     }

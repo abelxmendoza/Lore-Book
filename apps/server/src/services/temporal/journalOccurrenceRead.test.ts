@@ -12,7 +12,7 @@ import { normalizeJournalEntry } from '../timeline/normalizers/journalNormalizer
 
 const MIGRATION = resolve(
   process.cwd(),
-  '../../supabase/migrations/20260821120000_journal_occurrence_nullable.sql',
+  '../../supabase/migrations/20261219192316_journal_occurrence_nullable.sql',
 );
 
 describe('journal occurrence null-safety helpers', () => {

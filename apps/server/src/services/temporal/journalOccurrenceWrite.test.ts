@@ -105,7 +105,7 @@ describe('journal occurrence write contract', () => {
 
   it('18. chronology index migration does not COALESCE date with NOW()', () => {
     const sql = readFileSync(
-      resolve(process.cwd(), '../../supabase/migrations/20260821120000_journal_occurrence_nullable.sql'),
+      resolve(process.cwd(), '../../supabase/migrations/20261219192316_journal_occurrence_nullable.sql'),
       'utf8',
     );
     expect(sql).not.toMatch(/COALESCE\(\s*NEW\.date\s*,\s*NOW\(\)/i);

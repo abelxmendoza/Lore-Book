@@ -1,5 +1,5 @@
 -- Journal occurrence must be nullable. Recording time must not fill it.
--- Do NOT apply this migration from the agent session. Review and apply separately.
+-- Reviewed and applied to production 2026-12-19.
 
 COMMENT ON COLUMN public.journal_entries.date IS
   'Autobiographical occurrence only. Null when unknown. Never recording/created_at.';

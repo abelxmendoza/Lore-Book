@@ -351,7 +351,7 @@ export class IRCompiler {
       let { error } = await supabaseAdmin.from('entry_ir').insert(row);
 
       // entry_ir.canon shipped in code before its migration
-      // (20261219010000). Until that column exists, PostgREST rejects the
+      // (20261219192431). Until that column exists, PostgREST rejects the
       // whole insert and consolidation never runs, so ingested stories
       // file nothing searchable while the job reports completed. Retry
       // without canon rather than losing the IR; consolidation defaults
@@ -359,7 +359,7 @@ export class IRCompiler {
       if (error && /canon/.test(error.message ?? '')) {
         logger.warn(
           { irId: ir.id, err: error },
-          'entry_ir.canon column missing; saving IR without canon metadata — apply migration 20261219010000'
+          'entry_ir.canon column missing; saving IR without canon metadata — apply migration 20261219192431'
         );
         const { canon: _canon, ...rowWithoutCanon } = row;
         ({ error } = await supabaseAdmin.from('entry_ir').insert(rowWithoutCanon));

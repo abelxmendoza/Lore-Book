@@ -7,7 +7,7 @@ import { journalWriteMetadata } from './journalOccurrenceWrite';
 
 const MIGRATION = resolve(
   process.cwd(),
-  '../../supabase/migrations/20260821120000_journal_occurrence_nullable.sql',
+  '../../supabase/migrations/20261219192316_journal_occurrence_nullable.sql',
 );
 
 const user = process.env.USER || process.env.LOGNAME || 'postgres';

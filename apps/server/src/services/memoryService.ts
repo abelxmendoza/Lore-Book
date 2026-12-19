@@ -225,7 +225,7 @@ class MemoryService {
     let { error } = await supabaseAdmin.from('journal_entries').insert(insertRow);
     if (error && isNotNullViolation(error) && write.occurredAt == null) {
       // Transitional: date/timestamp columns are still NOT NULL DEFAULT now() until
-      // 20260821120000_journal_occurrence_nullable.sql is applied. Stamp recording
+      // 20261219192316_journal_occurrence_nullable.sql is applied. Stamp recording
       // fallback so canonical readers reject it as occurrence.
       logger.warn({ userId: payload.userId }, 'journal_entries.date is still NOT NULL; writing recording_fallback occurrence');
       const fallbackIso = now.toISOString();

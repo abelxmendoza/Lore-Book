@@ -11,10 +11,10 @@ import { join } from 'node:path';
 
 const MIGRATION = join(
   __dirname,
-  '../../../../supabase/migrations/20261219010000_timeline_events_and_entry_ir_canon.sql',
+  '../../../../supabase/migrations/20261219192431_timeline_events_and_entry_ir_canon.sql',
 );
 
-describe('20261219010000 schema gaps migration', () => {
+describe('20261219192431 schema gaps migration', () => {
   const sql = readFileSync(MIGRATION, 'utf8');
 
   it('creates timeline_events with every column live callers use', () => {
