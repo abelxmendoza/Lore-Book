@@ -8,6 +8,7 @@ import {
   parseLocalMigrationFilename,
   PRODUCTION_LEDGER_CANON,
   PRODUCTION_LEDGER_VERSION_ALIASES,
+  PRODUCTION_LEDGER_APPLY_TIME_SHIMS,
   readLocalMigrations,
 } from './migrationLedgerAudit.mjs';
 
@@ -195,4 +196,21 @@ test('fails closed when a nameless remote row maps to colliding local versions',
 
   assert.equal(result.ambiguousMappings.length, 1);
   assert.equal(result.safeForAutomaticPush, false);
+});
+
+test('apply-time production versions have no-op shim files', () => {
+  const local = readLocalMigrations(migrationsDirectory);
+  const byVersion = new Map(local.map((row) => [row.version, row]));
+  for (const [version, name] of Object.entries(PRODUCTION_LEDGER_APPLY_TIME_SHIMS)) {
+    const shim = byVersion.get(version);
+    assert.ok(shim, `missing local file for production ledger version ${version}`);
+    assert.equal(shim.name, name);
+    const sql = readFileSync(resolve(migrationsDirectory, shim.filename), 'utf8');
+    assert.match(sql, /Production ledger alias/);
+    const statements = sql
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join('\n');
+    assert.doesNotMatch(statements, /\b(CREATE|ALTER|DROP|GRANT|REVOKE|INSERT|UPDATE|DELETE)\b/i);
+  }
 });

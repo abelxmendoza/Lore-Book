@@ -135,7 +135,11 @@ Local dev uses the Supabase local stack (Docker). `supabase start` is on 54321 (
   that do not touch `supabase/` skip; **merges to `main` still run**. Combined
   commit status can be green while this one check is red.
 - Two reviewed production timestamps (`20260822184817`, `20260822184825`) are
-  aliases of canonical files; no-op shims live next to those files. Do **not**
+  aliases of canonical files; no-op shims live next to those files. Ten more
+  apply-time versions (MCP applies, Aug–Nov 2026) have no-op shims too; see
+  `PRODUCTION_LEDGER_APPLY_TIME_SHIMS` in `scripts/lib/migrationLedgerAudit.mjs`.
+  When applying a migration through the Supabase MCP, rename the local file to
+  the version production records (or add a shim) in the same change. Do **not**
   `supabase db push` / `migration repair` / apply SQL to silence the check.
 - Keep GitHub **Deploy to production** off on that project until a reviewed
   apply is approved. Greening Preview while auto-deploy is on can apply every

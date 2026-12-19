@@ -29,6 +29,25 @@ export const PRODUCTION_LEDGER_VERSION_ALIASES = {
   harden_export_views_and_epiphany_insert: '20260822184825',
 };
 
+/**
+ * Production `schema_migrations` versions recorded when these migrations were
+ * applied through the Supabase MCP (2026-08 to 2026-11). Each has a no-op shim
+ * file at the production version next to its canonical file, for the same
+ * GitHub Preview check described above.
+ */
+export const PRODUCTION_LEDGER_APPLY_TIME_SHIMS = {
+  '20260817042454': 'episodes_primary_entity',
+  '20260817042526': 'character_timeline_events_episode_source',
+  '20260817042542': 'entity_timeline_events_episode_source',
+  '20260817201555': 'organization_relationship_history_rls',
+  '20260825023416': 'suggestion_dismissal_organizations',
+  '20260825023542': 'episodes_primary_entity_organization',
+  '20260826175351': 'household_stays_and_locations',
+  '20260831': 'romantic_intimacy_log',
+  '20261127081307': 'agent_session_summaries',
+  '20261127161401': 'hivemind',
+};
+
 export function parseLocalMigrationFilename(filename) {
   const match = filename.match(/^(\d+)_?(.*)\.sql$/i);
   if (!match) return null;
