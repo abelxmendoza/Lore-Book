@@ -1,0 +1,5 @@
+name: "lorebook"
+title: "LoreBook"
+description: "Read and write the user's LoreBook, their shared whole-life memory, through the LoreBook connector. Use when the conversation touches the user's life story, people, timeline, or notable events worth filing."
+category: "Work and knowledge"
+include_in_prompt: true
