@@ -70,6 +70,15 @@ describe('buildMcpServerInstructions — auto-file notable events', () => {
     expect(text).toContain('do not call ingest_story');
   });
 
+  it('mentions bulk transfer via ingest_stories in both modes', () => {
+    for (const prefs of [undefined, AUTO_FILE_ON]) {
+      const text = buildMcpServerInstructions(prefs);
+      expect(text).toContain('transfer their existing lore in bulk');
+      expect(text).toContain('use ingest_stories');
+      expect(text).toContain('ingest_story and ingest_stories: memory:write');
+    }
+  });
+
   it('isAutoFileNotableEventsEnabled requires the opt-in', () => {
     expect(isAutoFileNotableEventsEnabled(AUTO_FILE_ON)).toBe(true);
     expect(isAutoFileNotableEventsEnabled({ ...AUTO_FILE_ON, autoFileNotableEvents: false })).toBe(

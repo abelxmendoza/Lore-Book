@@ -50,6 +50,9 @@ const MemoryManagementPanel = lazy(() =>
 const LivingMemoryPanel = lazy(() =>
   import('./LivingMemoryPanel').then(m => ({ default: m.LivingMemoryPanel }))
 );
+const ImportLorePanel = lazy(() =>
+  import('./ImportLorePanel').then(m => ({ default: m.ImportLorePanel }))
+);
 const MemoryReviewQueuePanel = lazy(() =>
   import('./MemoryReviewQueuePanel').then(m => ({ default: m.MemoryReviewQueuePanel }))
 );
@@ -138,6 +141,7 @@ export const DiscoveryHub = ({ onOpenAppSidebar }: { onOpenAppSidebar?: () => vo
 
         {/* Data & Control panels */}
         <Route path="living-memory"        element={<Panel><LivingMemoryPanel /></Panel>} />
+        <Route path="import-lore"          element={<Panel><ImportLorePanel /></Panel>} />
         <Route path="memory-management"    element={<Panel><MemoryManagementPanel /></Panel>} />
         <Route path="memory-review"        element={<Panel><MemoryReviewQueuePanel /></Panel>} />
         <Route path="continuity"           element={<Panel><ContinuityDashboard /></Panel>} />

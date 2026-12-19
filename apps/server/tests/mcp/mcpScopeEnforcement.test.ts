@@ -77,16 +77,18 @@ describe('MCP scope enforcement — tool registration', () => {
     await expect(listToolNames(ctxWithScopes(['memory:read']))).resolves.toEqual(READ_TOOLS);
   });
 
-  it('memory:write alone unlocks ingest_story but not correct_lore', async () => {
+  it('memory:write alone unlocks ingest_story + ingest_stories but not correct_lore', async () => {
     await expect(listToolNames(ctxWithScopes(['memory:read', 'memory:write']))).resolves.toEqual(
-      [...READ_TOOLS, 'ingest_story', 'save_session_summary'].sort()
+      [...READ_TOOLS, 'ingest_stories', 'ingest_story', 'save_session_summary'].sort()
     );
   });
 
   it('memory:write + entity:write unlocks all write tools', async () => {
     await expect(
       listToolNames(ctxWithScopes(['memory:read', 'memory:write', 'entity:write']))
-    ).resolves.toEqual([...READ_TOOLS, 'correct_lore', 'ingest_story', 'save_session_summary'].sort());
+    ).resolves.toEqual(
+      [...READ_TOOLS, 'correct_lore', 'ingest_stories', 'ingest_story', 'save_session_summary'].sort(),
+    );
   });
 });
 

@@ -18,6 +18,7 @@ import {
 } from './mcpHivemind';
 import { correctLoreInputSchema, mcpCorrectLore } from './mcpLoreCorrect';
 import { ingestStoryInputSchema, mcpIngestStory } from './mcpLoreIngest';
+import { ingestStoriesInputSchema, mcpIngestStories } from './mcpLoreImport';
 import { mcpListSessionSummaries, mcpSaveSessionSummary, sessionSummaryInput } from './mcpSessionSummaries';
 import { hasToolScopes } from './mcpScopes';
 import type { McpAuthContext, McpInstructionPreferences } from './types';
@@ -132,6 +133,19 @@ export function createMcpServerForUser(
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       },
       async (args) => jsonText(await mcpIngestStory(ctx, args))
+    );
+  }
+
+  if (hasToolScopes(ctx, 'ingest_stories')) {
+    server.registerTool(
+      'ingest_stories',
+      {
+        description:
+          "Bulk-import the user's existing lore into LoreBook in one batch (up to 200 entries, one memory or life event per entry). Use when the user asks you to transfer lore you already hold — memories exported from another AI assistant, notes, or a life-story document. Send ONLY story text — never code, specs, secrets, or credentials. LoreBook extracts entities, deduplicates against known lore, and records provenance; the result reports per-entry created/merged/failed counts.",
+        inputSchema: ingestStoriesInputSchema,
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      },
+      async (args) => jsonText(await mcpIngestStories(ctx, args))
     );
   }
 
