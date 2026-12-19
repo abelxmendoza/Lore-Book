@@ -1,0 +1,6 @@
+id: "custom.lorebook"
+title: "LoreBook"
+description: "Search and file the user's LoreBook lore, their shared whole-life memory, through its hosted MCP server."
+include_in_prompt: true
+require_auth: true
+aliases: ["Lorebook", "lore book"]
