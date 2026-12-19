@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BookMarked, CalendarDays, MessageSquareText, Search, Sparkles, Users, BookOpen, MapPin, Crown, Compass, Settings, UserCog, HelpCircle, Images, Eye, Hash, Building2, Zap, X, Heart, Target, ExternalLink, Briefcase, TreePine, FileText, Shield, ChevronRight, Anchor, Clock3, BrainCircuit } from 'lucide-react';
+import { BookMarked, CalendarDays, MessageSquareText, Search, Sparkles, Users, BookOpen, MapPin, Crown, Compass, Settings, UserCog, HelpCircle, Images, Eye, Hash, Building2, Zap, X, Heart, Target, ExternalLink, Briefcase, TreePine, FileText, Shield, ChevronRight, Anchor, Clock3, BrainCircuit, Plug } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 
 import { Logo } from './Logo';
@@ -603,6 +603,22 @@ const SidebarContent = ({
             <Shield className="h-4 w-4 text-primary" aria-hidden="true" />
             Privacy & Security
           </button>
+          {showRealAccount && (
+            <button
+              onClick={() => { navigate('/settings/integrations'); onMobileDrawerClose?.(); }}
+              aria-label="Open integrations settings"
+              aria-current={isActiveRoute('/settings/integrations') ? 'page' : undefined}
+              className={cn(
+                "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
+                isActiveRoute('/settings/integrations')
+                  ? 'border-primary bg-primary/10 text-white'
+                  : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
+              )}
+            >
+              <Plug className="h-4 w-4 text-primary" aria-hidden="true" />
+              Integrations
+            </button>
+          )}
           <button
             onClick={() => handleSurfaceChange('guide')}
             aria-label="Open user guide"

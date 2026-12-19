@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { ConnectAiGuide, lorebookMcpUrl } from './ConnectAiGuide';
+import { ConnectAiGuide, lorebookMcpUrl, lorebookOAuthEndpoints } from './ConnectAiGuide';
 
 describe('lorebookMcpUrl', () => {
   it('uses the backend origin when it is a public URL', () => {
@@ -12,6 +12,23 @@ describe('lorebookMcpUrl', () => {
   it('falls back to the production server for relative or local URLs', () => {
     expect(lorebookMcpUrl('')).toBe('https://lore-book-production.up.railway.app/mcp');
     expect(lorebookMcpUrl('http://localhost:4000')).toBe('https://lore-book-production.up.railway.app/mcp');
+  });
+});
+
+describe('lorebookOAuthEndpoints', () => {
+  it('matches the paths the server publishes in its OAuth metadata', () => {
+    expect(lorebookOAuthEndpoints('https://api.example.com/').map((e) => e.url)).toEqual([
+      'https://api.example.com/oauth/authorize',
+      'https://api.example.com/oauth/token',
+      'https://api.example.com/oauth/register',
+      'https://api.example.com/oauth/revoke',
+    ]);
+  });
+
+  it('falls back to the production server for relative or local URLs', () => {
+    expect(lorebookOAuthEndpoints('http://localhost:4000')[0].url).toBe(
+      'https://lore-book-production.up.railway.app/oauth/authorize',
+    );
   });
 });
 
@@ -31,5 +48,15 @@ describe('ConnectAiGuide', () => {
     render(<ConnectAiGuide />);
     await user.click(screen.getByRole('tab', { name: 'Claude Code' }));
     expect(screen.getByText(/claude mcp add --transport http lorebook https:\/\/.+\/mcp/)).toBeInTheDocument();
+  });
+
+  it('offers copyable OAuth endpoints for custom integrations', () => {
+    render(<ConnectAiGuide />);
+    expect(screen.getByText('Building your own integration?')).toBeInTheDocument();
+    expect(screen.getByText(/\/oauth\/authorize$/)).toBeInTheDocument();
+    expect(screen.getByText(/\/oauth\/token$/)).toBeInTheDocument();
+    expect(screen.getByText(/\/oauth\/register$/)).toBeInTheDocument();
+    expect(screen.getByText(/\/oauth\/revoke$/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy Authorize endpoint' })).toBeInTheDocument();
   });
 });

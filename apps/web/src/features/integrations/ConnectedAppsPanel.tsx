@@ -116,6 +116,9 @@ export function ConnectedAppsPanel() {
                       <div className="font-medium text-white/90">{app.clientName}</div>
                       <div className="mt-0.5 text-xs text-white/40">
                         Connected {formatDate(app.grantedAt)}
+                        {app.lastUsedAt
+                          ? ` · Last used ${formatDate(app.lastUsedAt)}`
+                          : ' · Not used yet'}
                         {app.activeSessions > 1
                           ? ` · ${app.activeSessions} active sessions`
                           : ''}

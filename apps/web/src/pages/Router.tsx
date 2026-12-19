@@ -16,6 +16,11 @@ const ChatDiagnostics = lazy(() => import('../routes/ChatDiagnostics'));
 // Lazy load user routes
 const Onboarding = lazy(() => import('../routes/Onboarding'));
 const AccountCenter = lazy(() => import('../routes/AccountCenter'));
+const IntegrationSettingsPage = lazy(() =>
+  import('../features/integrations/IntegrationSettingsPage').then((m) => ({
+    default: m.IntegrationSettingsPage,
+  }))
+);
 const UpgradePage = lazy(() => import('./upgrade'));
 
 // Lazy load demo runtime (auth-free, synthetic cognition showcase)
@@ -479,6 +484,21 @@ export const Router = () => {
             <ProtectedRoute access="authenticated"><AccountCenter /></ProtectedRoute>
           </LazyRoute>
         } 
+      />
+      {/* Settings is the Account Center; Integrations gets its own
+          deep-linkable page so "where do I see what's connected?"
+          has one obvious answer. */}
+      <Route
+        path="/settings"
+        element={<Navigate to="/account" replace />}
+      />
+      <Route
+        path="/settings/integrations"
+        element={
+          <LazyRoute>
+            <ProtectedRoute access="authenticated"><IntegrationSettingsPage /></ProtectedRoute>
+          </LazyRoute>
+        }
       />
       <Route
         path="/guide"

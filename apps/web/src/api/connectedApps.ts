@@ -6,6 +6,8 @@ export type ConnectedApp = {
   scopes: string[];
   grantedAt: string;
   lastGrantedAt: string;
+  /** Newest MCP tool call by this client; null if it has never called one. */
+  lastUsedAt: string | null;
   activeSessions: number;
 };
 
