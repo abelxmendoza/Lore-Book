@@ -1,0 +1,17 @@
+{
+  "name": "lorebook",
+  "owner": {
+    "name": "LoreBook",
+    "url": "https://lorebookai.com"
+  },
+  "metadata": {
+    "description": "LoreBook plugins for Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "lorebook",
+      "source": "./plugins/lorebook",
+      "description": "Connect Claude to your LoreBook: memories, people, places, timeline, new lore and session handoffs."
+    }
+  ]
+}

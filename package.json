@@ -71,7 +71,8 @@
     "openai-skills:package": "node scripts/openai-skills/package.mjs",
     "openai-skills:upload": "node scripts/openai-skills/upload.mjs",
     "openai-skills:sync": "node scripts/openai-skills/sync.mjs",
-    "prepare": "husky"
+    "prepare": "husky",
+    "plugin:sync": "rm -rf plugins/lorebook/skills && mkdir -p plugins/lorebook/skills && cp -r skills/lorebook skills/lorebook-session-handoff plugins/lorebook/skills/"
   },
   "devDependencies": {
     "concurrently": "^10.0.3",
