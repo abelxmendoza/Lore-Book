@@ -168,7 +168,7 @@ class MemoryService {
       occurrencePrecision: payload.occurrencePrecision,
       now,
     });
-    if (!payload.date && payload.content && payload.content.length > 20 && !write.occurredAt && write.unresolvedReason !== 'user said occurrence is unknown') {
+    if (!payload.date && payload.content && payload.content.length > 20 && !write.occurredAt && write.unresolvedReason !== 'user said occurrence is unknown' && write.unresolvedReason !== 'future reference in a dated source') {
       try {
         const suggestion = await dateAssignmentService.suggestDate(payload.userId, payload.content, { now });
         if (suggestion.date && suggestion.source !== 'unresolved' && suggestion.confidence >= 0.5) {

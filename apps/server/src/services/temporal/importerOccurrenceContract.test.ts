@@ -127,3 +127,35 @@ describe('static guard: no now() occurrence in importers', () => {
     }
   });
 });
+
+describe('dated source posts', () => {
+  it('reads relative words from the post time, not the import time', () => {
+    const write = resolveJournalWriteOccurrence({
+      content: 'Thinking about Japan last summer.',
+      sourceCreatedAt: '2024-03-10T18:00:00.000Z',
+      now: NOW,
+    });
+    expect(write.occurredAt?.slice(0, 4)).toBe('2023');
+    expect(write.recordedAt).toBe(NOW.toISOString());
+  });
+
+  it('a post about next year is a prediction, so it stays unresolved', () => {
+    const write = resolveJournalWriteOccurrence({
+      content: 'next year to the moon',
+      sourceCreatedAt: '2026-08-20T18:00:00.000Z',
+      now: NOW,
+    });
+    expect(write.occurredAt).toBeNull();
+    expect(write.mentionedAt).toBe('2026-08-20T18:00:00.000Z');
+    expect(write.unresolvedReason).toBe('future reference in a dated source');
+  });
+
+  it('a post naming a future year stays unresolved', () => {
+    const write = resolveJournalWriteOccurrence({
+      content: 'nevermind 2028 lol',
+      sourceCreatedAt: '2026-08-20T18:00:00.000Z',
+      now: NOW,
+    });
+    expect(write.occurredAt).toBeNull();
+  });
+});

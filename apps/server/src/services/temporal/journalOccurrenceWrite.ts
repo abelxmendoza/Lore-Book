@@ -253,13 +253,33 @@ export function resolveJournalWriteOccurrence(input: {
     }
   }
 
-  const classified = classifyJournalOccurrenceFromText(input.content ?? '', now);
+  // Relative words ("last summer", "next year") are read from when the words
+  // were written. For imported posts and messages that is the source's own
+  // timestamp, not the moment we happened to import them.
+  const sourceTime = parseOptionalIso(input.sourceCreatedAt);
+  const anchor = sourceTime ? new Date(sourceTime) : now;
+  const classified = classifyJournalOccurrenceFromText(input.content ?? '', anchor);
+
+  // A dated post that points past its own timestamp is a plan or prediction
+  // ("next year to the moon"), not something that happened. Leave it
+  // unresolved instead of filing it in the future.
+  if (
+    sourceTime &&
+    classified.occurredAt &&
+    Date.parse(classified.occurredAt) > Date.parse(sourceTime) + FUTURE_REFERENCE_GRACE_MS
+  ) {
+    return unresolvedWrite(recordedAt, mentionedAt, 'future reference in a dated source');
+  }
+
   return {
     ...classified,
     mentionedAt,
     recordedAt,
   };
 }
+
+/** Same-day mentions ("tonight", "later today") still count as the post's day. */
+const FUTURE_REFERENCE_GRACE_MS = 24 * 60 * 60 * 1000;
 
 export function journalWriteMetadata(
   existing: Record<string, unknown>,
