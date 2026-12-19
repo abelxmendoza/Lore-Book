@@ -24,25 +24,35 @@ export class BM25Search {
         return [];
       }
 
-      // Use PostgreSQL full-text search with ranking
-      const searchQuery = queryTerms.join(' & ');
-      let q = supabaseAdmin
-        .from('journal_entries')
-        .select('id, content, summary, tags, created_at')
-        .eq('user_id', userId)
-        .textSearch('content', searchQuery, {
-          type: 'websearch',
-          config: 'english'
-        })
-        .limit(limit * 2); // Get more for re-ranking
-      if (yearShardMin != null) {
-        q = q.gte('year_shard', yearShardMin);
-      }
-      const { data, error } = await q;
+      // Use PostgreSQL full-text search with ranking.
+      // AND first for precision. Ingestion splits a story into
+      // sentence-sized journal entries, so a multi-term query often has
+      // no single entry containing every term ("AnySignal clean room
+      // Cricut" spans three sentences) — AND-only search then returns
+      // nothing for lore that was just filed. When AND finds nothing,
+      // retry with OR and let BM25 scoring rank partial matches.
+      let { data, error } = await this.runTextSearch(
+        userId,
+        queryTerms.join(' & '),
+        limit * 2,
+        yearShardMin
+      );
 
       if (error) {
         logger.warn({ error }, 'Full-text search failed, falling back to ILIKE');
         return this.fallbackKeywordSearch(userId, query, limit, yearShardMin);
+      }
+
+      if ((!data || data.length === 0) && queryTerms.length > 1) {
+        const orResult = await this.runTextSearch(
+          userId,
+          queryTerms.join(' or '),
+          limit * 4, // wider net: BM25 scoring below picks the best partial matches
+          yearShardMin
+        );
+        if (!orResult.error) {
+          data = orResult.data;
+        }
       }
 
       // Apply BM25-like scoring
@@ -65,6 +75,27 @@ export class BM25Search {
       logger.error({ error, query }, 'BM25 search failed');
       return this.fallbackKeywordSearch(userId, query, limit, yearShardMin);
     }
+  }
+
+  private async runTextSearch(
+    userId: string,
+    searchQuery: string,
+    fetchLimit: number,
+    yearShardMin?: number
+  ): Promise<{ data: any[] | null; error: unknown }> {
+    let q = supabaseAdmin
+      .from('journal_entries')
+      .select('id, content, summary, tags, created_at')
+      .eq('user_id', userId)
+      .textSearch('content', searchQuery, {
+        type: 'websearch',
+        config: 'english'
+      })
+      .limit(fetchLimit);
+    if (yearShardMin != null) {
+      q = q.gte('year_shard', yearShardMin);
+    }
+    return q;
   }
 
   /**
@@ -193,12 +224,18 @@ export class BM25Search {
     limit: number,
     yearShardMin?: number
   ): Promise<Array<{ id: string; score: number; content: string }>> {
+    // Per-term OR, not the full phrase: journal entries are
+    // sentence-sized, so an exact multi-word phrase rarely exists in one.
+    // Terms come from tokenize() (alphanumeric only), safe to interpolate.
+    const terms = this.tokenize(query);
     let q = supabaseAdmin
       .from('journal_entries')
       .select('id, content, summary')
       .eq('user_id', userId)
-      .ilike('content', `%${query}%`)
       .limit(limit);
+    q = terms.length > 0
+      ? q.or(terms.map(term => `content.ilike.%${term}%`).join(','))
+      : q.ilike('content', `%${query}%`);
     if (yearShardMin != null) {
       q = q.gte('year_shard', yearShardMin);
     }

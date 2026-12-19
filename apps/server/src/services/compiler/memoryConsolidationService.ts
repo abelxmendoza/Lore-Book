@@ -135,8 +135,12 @@ class MemoryConsolidationService {
         toTruthState:  truthStateFromConsolidation(ir.confidence, ir.canon?.status ?? 'CANON'),
       }).catch((e) => logger.warn({ e, irId, journalEntryId }, 'Provenance COMPILED_INTO edge write failed'));
 
-      // Generate embedding non-blocking — BM25 covers retrieval until it lands
-      this.generateEmbeddingAsync(userId, journalEntryId, ir.content);
+      // Generate embedding before returning. Callers already run
+      // consolidation off the chat path (setImmediate / nightly sweep),
+      // so awaiting here costs no user-facing latency — and a failed
+      // embedding is logged instead of silently leaving the entry
+      // invisible to semantic search forever.
+      await this.generateEmbedding(userId, journalEntryId, ir.content);
 
       logger.debug({
         userId,
@@ -223,25 +227,30 @@ class MemoryConsolidationService {
     return (data as { id: string }).id;
   }
 
-  private generateEmbeddingAsync(userId: string, journalEntryId: string, content: string): void {
-    // Intentionally fire-and-forget.
-    // Entry is retrievable via BM25 keyword search until embedding lands.
-    setImmediate(async () => {
-      try {
-        const embedding = await embeddingService.embedText(content);
+  private async generateEmbedding(userId: string, journalEntryId: string, content: string): Promise<void> {
+    try {
+      const embedding = await embeddingService.embedText(content);
 
-        await supabaseAdmin
-          .from('journal_entries')
-          .update({ embedding })
-          .eq('id', journalEntryId)
-          .eq('user_id', userId);
-      } catch (err) {
+      const { error } = await supabaseAdmin
+        .from('journal_entries')
+        .update({ embedding })
+        .eq('id', journalEntryId)
+        .eq('user_id', userId);
+
+      if (error) {
+        // Previously unchecked: a rejected update looked identical to
+        // success and the entry never became semantically searchable.
         logger.warn(
-          { err, journalEntryId },
-          'Embedding generation failed; entry retrievable via BM25 until re-embedded by nightly job'
+          { err: error, journalEntryId },
+          'Embedding update failed; entry retrievable via BM25, re-embed via backfillJournalEmbeddings'
         );
       }
-    });
+    } catch (err) {
+      logger.warn(
+        { err, journalEntryId },
+        'Embedding generation failed; entry retrievable via BM25, re-embed via backfillJournalEmbeddings'
+      );
+    }
   }
 
   private async markIR(
