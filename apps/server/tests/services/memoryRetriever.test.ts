@@ -7,6 +7,7 @@ const mockRouteQuery = vi.fn();
 const mockDetectTemporalType = vi.fn();
 const mockCalculateWeight = vi.fn();
 const mockFrom = vi.fn();
+const mockRpc = vi.fn();
 const mockGetEngineResults = vi.fn();
 const mockGetUserTimezone = vi.fn();
 
@@ -20,7 +21,7 @@ vi.mock('../../src/services/rag/temporalWeighting', () => ({
     calculateWeight: (...a: unknown[]) => mockCalculateWeight(...a),
   },
 }));
-vi.mock('../../src/services/supabaseClient', () => ({ supabaseAdmin: { from: (...a: unknown[]) => mockFrom(...a) } }));
+vi.mock('../../src/services/supabaseClient', () => ({ supabaseAdmin: { from: (...a: unknown[]) => mockFrom(...a), rpc: (...a: unknown[]) => mockRpc(...a) } }));
 vi.mock('../../src/engineRuntime/storage', () => ({ getEngineResults: (...a: unknown[]) => mockGetEngineResults(...a) }));
 vi.mock('../../src/services/temporal/userTimezoneService', () => ({
   getUserTimezone: (...a: unknown[]) => mockGetUserTimezone(...a),
@@ -96,5 +97,21 @@ describe('MemoryRetriever', () => {
     await retriever.retrieve('user-1', 20, 'recent stuff', []);
 
     expect(mockGetUserTimezone).toHaveBeenCalledWith('user-1');
+  });
+
+  it('semantic search uses the 0.4 threshold, not 0.7', async () => {
+    // Regression (2026-12-19): search_memories returned 0 for a freshly
+    // ingested story. Short keyword queries against sentence-sized
+    // entries land at 0.4–0.65 similarity; 0.7 excluded them all.
+    mockEmbedText.mockResolvedValue([0.1, 0.2, 0.3]);
+    mockRpc.mockResolvedValue({ data: [], error: null });
+
+    const retriever = new MemoryRetriever();
+    await retriever.searchRelevantEntries('user-1', 'clean room Cricut', 5);
+
+    expect(mockRpc).toHaveBeenCalledWith(
+      'match_journal_entries',
+      expect.objectContaining({ match_threshold: 0.4 })
+    );
   });
 });

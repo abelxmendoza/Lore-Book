@@ -584,7 +584,11 @@ export class MemoryRetriever {
       const { data, error } = await supabaseAdmin.rpc('match_journal_entries', {
         user_uuid: userId,
         query_embedding: queryEmbedding,
-        match_threshold: 0.7,
+        // 0.4 matches the RPC default and memoryService.semanticSearchEntries.
+        // 0.7 silently excluded short keyword-style queries against
+        // sentence-sized entries (similarity typically lands 0.4–0.65);
+        // match_count + RRF/rerank still bound what surfaces.
+        match_threshold: 0.4,
         match_count: limit * 2, // Get more for confidence re-ranking
         ...(yearShardMin != null && { p_year_shard_min: yearShardMin }),
       });
