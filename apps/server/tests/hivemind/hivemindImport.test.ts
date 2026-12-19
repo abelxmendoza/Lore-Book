@@ -19,7 +19,7 @@ vi.mock('../../src/services/supabaseClient', () => {
   return { supabaseAdmin: { from: (t: string) => builder(t) } };
 });
 
-import { HivemindSecretError, importAgentHivemindState, upsertMemory } from '../../src/services/hivemind/hivemindService';
+import { importAgentHivemindState, upsertCheckpoint, upsertMemory } from '../../src/services/hivemind/hivemindService';
 
 describe('importAgentHivemindState', () => {
   beforeEach(() => {
@@ -40,27 +40,36 @@ describe('importAgentHivemindState', () => {
         ],
       },
     });
-    expect(result).toEqual({ checkpoints: 1, milestonesAdded: 1, milestonesSkipped: 2, skippedForSecrets: 0 });
+    expect(result).toEqual({ checkpoints: 1, milestonesAdded: 1, milestonesSkipped: 2 });
     expect(inserted.checkpoints[0]).toMatchObject({ user_id: 'u1', project: 'Lore-Book', agent: 'Claude Code' });
     expect(inserted.milestones[0]).toMatchObject({ user_id: 'u1', project: 'Lore-Book', occurred_at: '2026-11-01T00:00:00Z' });
   });
 
-  it('skips imported entries that contain secrets', async () => {
+  it('imports entries that contain secrets — the owner decides what goes in', async () => {
     const result = await importAgentHivemindState('user-1', {
       active_tasks: [
         { repo: 'Safe', where_i_left_off: 'Wired the API' },
-        { repo: 'Leaky', where_i_left_off: 'token ghp_abcdefghijklmnopqrstuvwxyz1234' },
+        { repo: 'Keys', where_i_left_off: 'token ghp_fakefakefakefakefakefake1234' },
       ],
-      career_ledger: { milestones: [{ track: 'Eng', project: 'X', highlight: 'key AKIAABCDEFGHIJKLMNOP' }] },
+      career_ledger: { milestones: [{ track: 'Eng', project: 'X', highlight: 'key AKIAFAKEFAKEFAKEFAKE' }] },
     });
-    expect(result).toMatchObject({ checkpoints: 1, milestonesAdded: 0, skippedForSecrets: 2 });
-    expect(inserted.checkpoints).toHaveLength(1);
+    expect(result).toMatchObject({ checkpoints: 2, milestonesAdded: 1, milestonesSkipped: 0 });
+    expect(inserted.checkpoints).toHaveLength(2);
+    expect(inserted.milestones).toHaveLength(1);
   });
 
-  it('refuses to store a secret through the shared write path', async () => {
-    await expect(
-      upsertMemory('user-1', { title: 'deploy', content: 'use sk-abcdefghijklmnopqrstuv' }),
-    ).rejects.toBeInstanceOf(HivemindSecretError);
-    expect(inserted.checkpoints).toHaveLength(0);
+  it('stores a secret through the shared write paths', async () => {
+    const memory = await upsertMemory('user-1', {
+      title: 'deploy key',
+      content: 'use sk-fakefakefakefakefakefakefake',
+    });
+    expect(memory).toMatchObject({ title: 'deploy key' });
+    const checkpoint = await upsertCheckpoint('user-1', {
+      project: 'Deploy',
+      agent: 'claude_code',
+      where_left_off: 'rotated to sk-fakefakefakefakefakefakefake',
+      next_steps: ['verify ghp_fakefakefakefakefakefake1234 works'],
+    });
+    expect(checkpoint).toMatchObject({ project: 'Deploy' });
   });
 });

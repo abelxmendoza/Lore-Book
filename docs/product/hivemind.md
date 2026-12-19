@@ -67,9 +67,9 @@ the scope:
 - Every row is stored under the account's user id. The API, MCP tools and
   database RLS all scope reads and writes to that id, so one account never sees
   another's board.
-- Writes that look like secrets (API keys, tokens, private keys) are refused on
-  every path: the web page, the REST API, the MCP tools and import (where the
-  entry is skipped and counted).
+- Secrets may be written on every path (web page, REST API, MCP tools,
+  import): it is the owner's workspace. Hivemind is shared with every agent
+  the account connects, so anything written there is readable by them.
 - The MCP audit log stores only tool name and argument keys, never memory or
   checkpoint text.
 - Import reads only checkpoints and milestones; machine paths, network details

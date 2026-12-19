@@ -52,5 +52,6 @@ granted accounts with a `hivemind:read` / `hivemind:write` grant):
    (same title updates it). Log only shipped work with
    `hivemind_log_milestone`.
 
-Never put secrets, tokens, or credentials in Hivemind; the server refuses
-text that looks like one. If the tools are not listed, skip this section.
+Secrets may go in Hivemind when the user wants them there; it is shared
+with every connected agent, so anything written there is readable by them.
+If the tools are not listed, skip this section.

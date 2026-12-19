@@ -16,10 +16,7 @@ const svc = vi.hoisted(() => ({
 vi.mock('../../src/mcp/mcpAuditService', () => ({
   auditMcpToolCall: (...args: unknown[]) => mockAudit(...args),
 }));
-vi.mock('../../src/services/hivemind/hivemindService', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../src/services/hivemind/hivemindService')>();
-  return { ...svc, containsLikelySecret: real.containsLikelySecret };
-});
+vi.mock('../../src/services/hivemind/hivemindService', () => svc);
 vi.mock('../../src/mcp/mcpDomainService', () => ({
   mcpSearchMemories: vi.fn(),
   mcpSearchEntities: vi.fn(),
@@ -31,7 +28,7 @@ vi.mock('../../src/mcp/mcpDomainService', () => ({
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
-import { containsLikelySecret, runHivemindTool } from '../../src/mcp/mcpHivemind';
+import { runHivemindTool } from '../../src/mcp/mcpHivemind';
 import { createMcpServerForUser } from '../../src/mcp/mcpServerFactory';
 import type { McpAuthContext } from '../../src/mcp/types';
 
@@ -114,12 +111,21 @@ describe('Hivemind MCP handlers', () => {
     expect(res.data.map((r) => r.id)).toEqual(['c1']);
   });
 
-  it('refuses to store something that looks like a secret', async () => {
+  it('stores something that looks like a secret when the owner writes it', async () => {
     const res = await runHivemindTool(ctx(['hivemind:write'], true), 'hivemind_record_memory', {
-      title: 'OpenAI key', content: 'use sk-proj-abcdefghijklmnopqrstuvwxyz123456',
+      title: 'Deploy key', content: 'use sk-fakefakefakefakefakefakefakefake',
     });
-    expect(res).toMatchObject({ ok: false, reason: 'secret_detected' });
-    expect(svc.upsertMemory).not.toHaveBeenCalled();
+    expect(res).toMatchObject({ ok: true });
+    expect(svc.upsertMemory).toHaveBeenCalledWith(
+      '11111111-1111-1111-1111-111111111111',
+      expect.objectContaining({ title: 'Deploy key' }),
+    );
+    const checkpoint = await runHivemindTool(ctx(['hivemind:write'], true), 'hivemind_checkpoint', {
+      project: 'Deploy', agent: 'claude_code',
+      where_left_off: 'key is sk-fakefakefakefakefakefakefakefake',
+    });
+    expect(checkpoint).toMatchObject({ ok: true });
+    expect(svc.upsertCheckpoint).toHaveBeenCalled();
   });
 
   it('audit input never includes memory text', async () => {
@@ -129,13 +135,3 @@ describe('Hivemind MCP handlers', () => {
   });
 });
 
-describe('containsLikelySecret', () => {
-  it('flags common token shapes and private keys', () => {
-    expect(containsLikelySecret('ghp_abcdefghijklmnopqrstuvwxyz1234')).toBe(true);
-    expect(containsLikelySecret('-----BEGIN OPENSSH PRIVATE KEY-----')).toBe(true);
-    expect(containsLikelySecret('AKIAABCDEFGHIJKLMNOP')).toBe(true);
-  });
-  it('allows ordinary notes', () => {
-    expect(containsLikelySecret('Use npm install --legacy-peer-deps in apps/web')).toBe(false);
-  });
-});

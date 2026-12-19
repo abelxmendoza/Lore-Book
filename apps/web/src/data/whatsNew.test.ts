@@ -29,6 +29,12 @@ describe('whatsNew', () => {
     expect(latestWhatsNewId()).toBe(WHATS_NEW.map((entry) => entry.id).join('+'));
   });
 
+  it('says secrets may be written to Hivemind', () => {
+    const hivemind = WHATS_NEW.find((entry) => entry.theme === 'hivemind');
+    expect(hivemind?.summary).toContain('secrets included');
+    expect(hivemind?.summary).not.toContain('refused');
+  });
+
   it('formats dates for non-technical readers', () => {
     expect(formatWhatsNewDate('2026-08-20')).toBe('August 2026');
   });
