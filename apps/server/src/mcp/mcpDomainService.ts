@@ -5,7 +5,10 @@ import { listCertifiedEntities } from '../services/entities/certifiedEntityIndex
 import { searchEntities } from '../services/search/entitySearchService';
 import type { EntitySearchType } from '../services/search/entitySearchTypes';
 import { supabaseAdmin } from '../services/supabaseClient';
-import { TimelineEngine } from '../services/timeline/timelineEngine';
+import {
+  stitchedTimelineService,
+  type StitchedTimelineItem,
+} from '../services/chronologyV2/stitchedTimelineService';
 import type { MemoryEntry } from '../types';
 import { JOURNAL_COLS } from '../db/journalEntryColumns';
 
@@ -15,7 +18,6 @@ import {
   emptyProvenance,
   sourceFromEntity,
   sourceFromJournalEntry,
-  sourceFromTimelineEvent,
 } from './provenanceBundle';
 import type {
   GetEntityInput,
@@ -29,7 +31,6 @@ import type {
 import { MCP_TOOL_VERSION } from './types';
 
 const memoryRetriever = new MemoryRetriever();
-const timelineEngine = new TimelineEngine();
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -265,48 +266,96 @@ async function countRelationships(
   return rels.length;
 }
 
+type McpTimelineEvent = {
+  id: string;
+  title: string;
+  description: string;
+  event_date: string;
+  kind: StitchedTimelineItem['kind'];
+  source_kind: StitchedTimelineItem['sourceKind'];
+  source_type: string;
+  source_id: string;
+  tags: string[];
+  confidence: number | undefined;
+};
+
+const MCP_TIMELINE_LIMIT = 100;
+
+function itemMentionsEntity(item: StitchedTimelineItem, entityId: string): boolean {
+  const meta = (item.metadata ?? {}) as Record<string, unknown>;
+  const linked = [
+    meta.character_id,
+    meta.entity_id,
+    meta.source_character_id,
+    ...(Array.isArray(meta.entity_ids) ? meta.entity_ids : []),
+    ...(Array.isArray(meta.character_ids) ? meta.character_ids : []),
+  ].filter(Boolean);
+  return linked.some((id) => String(id) === entityId);
+}
+
+/**
+ * Reads the same canonical chronology the web timeline shows (resolved
+ * events plus journal moments). The legacy timeline_events table does not
+ * exist in production, so it is not queried directly here.
+ */
 export async function mcpGetTimeline(
   ctx: McpAuthContext,
   input: GetTimelineInput
-): Promise<McpToolResult<{ events: ReturnType<TimelineEngine['getTimeline']> extends Promise<infer U> ? U : never; count: number }>> {
+): Promise<McpToolResult<{ events: McpTimelineEvent[]; count: number }>> {
   return withAudit(ctx, 'get_timeline', input, async () => {
-    const startDate = new Date(input.start_date);
-    const endDate = new Date(input.end_date);
-    const events = await timelineEngine.getTimeline(ctx.user.id, {
-      startDate,
-      endDate,
-      limit: 100,
-    });
+    const startTime = new Date(input.start_date).toISOString();
+    const endTime = new Date(input.end_date).toISOString();
 
-    let filtered = events;
+    let characterId: string | undefined;
+    let entityId: string | undefined;
     if (input.entity_id) {
-      const entityId = input.entity_id.replace(/^(char_|omega_)/, '');
-      filtered = events.filter((event) => {
-        const meta = event.metadata ?? {};
-        const linked = [
-          meta.character_id,
-          meta.entity_id,
-          meta.source_character_id,
-          ...(Array.isArray(meta.entity_ids) ? meta.entity_ids : []),
-        ].filter(Boolean);
-        return linked.some((id) => String(id) === entityId);
-      });
+      entityId = input.entity_id.replace(/^(char_|omega_)/, '');
+      const resolved = input.entity_id.startsWith('char_')
+        ? { type: 'character' as EntityType }
+        : await resolveEntityType(ctx.user.id, entityId);
+      if (resolved?.type === 'character') characterId = entityId;
     }
 
-    const provenance = bundleFromSources(filtered.map(sourceFromTimelineEvent));
-    const serialized = filtered.map((e) => ({
-      id: e.id,
-      title: e.title,
-      description: e.description,
-      event_date: e.eventDate.toISOString(),
-      source_type: e.sourceType,
-      source_id: e.sourceId,
-      tags: e.tags,
-      confidence: e.confidence,
+    const timeline = await stitchedTimelineService.getStitchedTimeline(ctx.user.id, {
+      scope_type: 'global',
+      start_time: startTime,
+      end_time: endTime,
+      character_id: characterId,
+      // Over-fetch when post-filtering by a non-character entity.
+      limit: entityId && !characterId ? MCP_TIMELINE_LIMIT * 5 : MCP_TIMELINE_LIMIT,
+    });
+
+    let items = timeline.items;
+    if (entityId && !characterId) {
+      items = items.filter((item) => itemMentionsEntity(item, entityId as string));
+    }
+    items = items.slice(0, MCP_TIMELINE_LIMIT);
+
+    const provenance = bundleFromSources(
+      items.map((item) => ({
+        artifact_type: item.sourceKind,
+        artifact_id: item.sourceId,
+        relation: 'timeline',
+        excerpt: item.title,
+        occurred_at: item.occurredAt ?? item.sortTime,
+      })),
+      timeline.data_errors?.length ? 'partial' : undefined
+    );
+    const serialized: McpTimelineEvent[] = items.map((item) => ({
+      id: item.id,
+      title: item.title,
+      description: item.body,
+      event_date: item.occurredAt ?? item.sortTime,
+      kind: item.kind,
+      source_kind: item.sourceKind,
+      source_type: item.sourceType,
+      source_id: item.sourceId,
+      tags: item.tags ?? [],
+      confidence: item.confidence,
     }));
 
     return {
-      result: wrapResult(ctx, { events: serialized as never, count: serialized.length }, provenance),
+      result: wrapResult(ctx, { events: serialized, count: serialized.length }, provenance),
       artifactIds: serialized.map((e) => e.id),
     };
   });
