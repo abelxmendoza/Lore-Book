@@ -277,6 +277,12 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+// Brand icon for clients that show a favicon for the MCP host (e.g. connector lists).
+const LOREBOOK_ICON_URL = 'https://lorebookai.com/images/lorebook-icon-512.png';
+app.get(['/favicon.ico', '/favicon.png', '/apple-touch-icon.png'], (_req, res) => {
+  res.redirect(301, LOREBOOK_ICON_URL);
+});
+
 // 503 for disabled EXPERIMENTAL routes — more useful than a generic 404.
 // Fires before the 404 catch-all so callers know the route exists but is gated.
 app.use('/api', (req: express.Request, res: express.Response, next: express.NextFunction) => {

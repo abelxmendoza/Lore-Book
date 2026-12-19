@@ -35,7 +35,19 @@ export function createMcpServerForUser(
   prefs?: Partial<McpInstructionPreferences> | null,
 ): McpServer {
   const server = new McpServer(
-    { name: 'lorebook-memory', version: '1.0.0' },
+    {
+      name: 'lorebook-memory',
+      title: 'LoreBook',
+      version: '1.0.0',
+      websiteUrl: 'https://lorebookai.com',
+      icons: [
+        {
+          src: 'https://lorebookai.com/images/lorebook-icon-512.png',
+          mimeType: 'image/png',
+          sizes: ['512x512'],
+        },
+      ],
+    },
     {
       instructions: buildMcpServerInstructions(prefs),
       capabilities: { tools: {} },
