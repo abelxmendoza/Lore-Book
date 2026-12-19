@@ -23,6 +23,7 @@ type LivingMemoryPreferences = {
   writeLivingMemory: boolean;
   ambientCapturePaused: boolean;
   externalContextWrites: boolean;
+  autoFileNotableEvents: boolean;
 };
 
 const DEFAULTS: LivingMemoryPreferences = {
@@ -30,6 +31,7 @@ const DEFAULTS: LivingMemoryPreferences = {
   writeLivingMemory: true,
   ambientCapturePaused: false,
   externalContextWrites: true,
+  autoFileNotableEvents: false,
 };
 
 type ToggleRowProps = {
@@ -144,6 +146,14 @@ export function LivingMemoryPanel() {
           checked={prefs.writeLivingMemory}
           disabled={loading || saving}
           onCheckedChange={(writeLivingMemory) => void patch({ writeLivingMemory })}
+        />
+        <ToggleRow
+          id="auto-file-notable-events"
+          title="Auto-file notable events"
+          description="When on, connected AI agents will file notable life events to your LoreBook automatically as they come up in conversation, without asking each time. Turn it off anytime — agents go back to asking first. Takes effect on an agent's next connection."
+          checked={prefs.autoFileNotableEvents}
+          disabled={loading || saving}
+          onCheckedChange={(autoFileNotableEvents) => void patch({ autoFileNotableEvents })}
         />
         <ToggleRow
           id="pause-ambient"
