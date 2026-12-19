@@ -12,6 +12,7 @@ vi.mock('../../src/middleware/auth', () => ({
 const mockSyncFromStoredMessages = vi.fn();
 const mockGetContinuity = vi.fn();
 const mockGetThreadMeta = vi.fn();
+const mockWriteStoryBeats = vi.fn();
 const mockRefresh = vi.fn();
 
 vi.mock('../../src/services/conversationCentered/threadIntelligenceService', () => ({
@@ -19,6 +20,7 @@ vi.mock('../../src/services/conversationCentered/threadIntelligenceService', () 
     syncFromStoredMessages: (...args: unknown[]) => mockSyncFromStoredMessages(...args),
     getContinuity: (...args: unknown[]) => mockGetContinuity(...args),
     getThreadMeta: (...args: unknown[]) => mockGetThreadMeta(...args),
+    writeStoryBeats: (...args: unknown[]) => mockWriteStoryBeats(...args),
   },
 }));
 
@@ -63,6 +65,10 @@ describe('Conversation threads API — summary', () => {
       people: ['Tía Maria'],
       places: ['San Diego'],
       themes: ['family'],
+      episodes: [],
+      open_loops: [],
+      story_beats: [],
+      title: 'San Diego trip',
     });
     mockGetContinuity.mockResolvedValue({
       card: 'People: Tía Maria\nPlaces: San Diego',
@@ -74,7 +80,21 @@ describe('Conversation threads API — summary', () => {
       people: ['Tía Maria'],
       places: ['San Diego'],
       themes: ['family'],
+      episodes: [],
+      open_loops: [],
+      story_beats: [],
+      title: 'San Diego trip',
     });
+    mockWriteStoryBeats.mockImplementation(async (_userId: string, _id: string, beats: unknown) => ({
+      message_count: 4,
+      people: ['Tía Maria'],
+      places: ['San Diego'],
+      themes: ['family'],
+      episodes: [],
+      open_loops: [],
+      story_beats: beats,
+      title: 'San Diego trip',
+    }));
     mockRefresh.mockResolvedValue({
       short: 'Updated short',
       medium: 'Updated medium',

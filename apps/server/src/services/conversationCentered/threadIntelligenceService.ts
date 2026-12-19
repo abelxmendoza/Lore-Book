@@ -15,6 +15,7 @@ import { logger } from '../../logger';
 import { supabaseAdmin } from '../supabaseClient';
 import { countMissingAssistantTurns } from './threadDurabilityChecks';
 import { unionThreadMetaLabels } from '../actors/entityLabelPollution';
+import { reconcileStoryBeats, type StoryBeat } from './storyBeats';
 
 export interface ThreadMetadata {
   title: string | null;
@@ -24,6 +25,7 @@ export interface ThreadMetadata {
   themes: string[];
   episodes: string[];
   open_loops: string[];
+  story_beats: StoryBeat[];
   first_activity: string | null;
   last_activity: string | null;
   message_count: number;
@@ -56,6 +58,7 @@ export function emptyThreadMetadata(): ThreadMetadata {
   return {
     title: null,
     people: [], places: [], projects: [], themes: [], episodes: [], open_loops: [],
+    story_beats: [],
     first_activity: null, last_activity: null, message_count: 0,
     summary_short: null, summary_medium: null, summary_long: null,
     summary_version: 0, summary_message_count: 0,
@@ -89,6 +92,7 @@ export function mergeThreadMetadata(existing: ThreadMetadata, turn: ThreadTurn):
           ? unionCap(existing.episodes, [turn.episodeId])
           : existing.episodes,
     open_loops: turn.openLoop ? unionCap(existing.open_loops, [turn.openLoop], 20) : existing.open_loops,
+    story_beats: existing.story_beats ?? [],
     first_activity: existing.first_activity ?? turn.at,
     last_activity: !existing.last_activity || turn.at > existing.last_activity ? turn.at : existing.last_activity,
     message_count: existing.message_count + (turn.addedMessages ?? 1),
@@ -100,6 +104,12 @@ export function mergeThreadMetadata(existing: ThreadMetadata, turn: ThreadTurn):
     summary_version: existing.summary_version,
     summary_message_count: existing.summary_message_count,
   };
+  next.story_beats = reconcileStoryBeats(next.story_beats, {
+    themes: next.themes,
+    episodes: next.episodes,
+    open_loops: next.open_loops,
+    title: next.title,
+  }, turn.at);
   return next;
 }
 
@@ -178,6 +188,24 @@ class ThreadIntelligenceService {
       .update({ metadata: { ...otherMeta, threadMeta: next } })
       .eq('id', sessionId).eq('user_id', userId);
     if (error) logger.warn({ err: error, sessionId }, 'threadIntelligence: summary write failed');
+    return next;
+  }
+
+  async writeStoryBeats(userId: string, sessionId: string, beats: StoryBeat[]): Promise<ThreadMetadata> {
+    const { meta, otherMeta } = await this.readMeta(userId, sessionId);
+    const next: ThreadMetadata = {
+      ...meta,
+      story_beats: reconcileStoryBeats(beats, {
+        themes: meta.themes,
+        episodes: meta.episodes,
+        open_loops: meta.open_loops,
+        title: meta.title,
+      }),
+    };
+    const { error } = await supabaseAdmin.from('conversation_sessions')
+      .update({ metadata: { ...otherMeta, threadMeta: next } })
+      .eq('id', sessionId).eq('user_id', userId);
+    if (error) logger.warn({ err: error, sessionId }, 'threadIntelligence: story beats write failed');
     return next;
   }
 

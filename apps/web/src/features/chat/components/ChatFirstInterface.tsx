@@ -52,6 +52,7 @@ import {
   peekChatJumpSessionId,
 } from "../../../lib/chatThreadJump";
 import { ThreadSummaryBar } from "./ThreadSummaryBar";
+import { ThreadBeatsBar } from "./ThreadBeatsBar";
 import { ComposerChromeTray } from "./ComposerChromeTray";
 import { ThreadRosterBar } from "./ThreadRosterBar";
 import { CastTrendsNudge } from "./CastTrendsNudge";
@@ -1520,6 +1521,14 @@ export const ChatFirstInterface = ({
           onRecallInChat={user ? handleRecallPrompt : undefined}
           confirmedEntities={threadEntities}
         />
+
+        {user && (
+          <ThreadBeatsBar
+            threadId={activeThreadId}
+            messageCount={messages.length}
+            onContinueAbout={handleRecallPrompt}
+          />
+        )}
 
         {/* Actors — resolved identities only; recent mentions stay evidence */}
         {user && (
