@@ -1,6 +1,6 @@
 ---
-name: lorebook
-description: Read and write a user's LoreBook lore through the LoreBook MCP server. Use when a conversation contains autobiographical information worth keeping — career moves, people, places, projects, decisions, life events — or when answering would be better grounded in what the user has lived before. Teaches any AI the LoreBook ritual: read before you write, send autobiographical stories through ingest_story, and never correct lore on the user's behalf.
+name: "lorebook"
+description: "Read and write a user's LoreBook lore through the LoreBook MCP server. Use when a conversation contains autobiographical information worth keeping — career moves, people, places, projects, decisions, life events — or when answering would be better grounded in what the user has lived before. Teaches any AI the LoreBook ritual: read before you write, send autobiographical stories through ingest_story, and never correct lore on the user's behalf."
 ---
 
 # LoreBook — one lore, every AI

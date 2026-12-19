@@ -1,6 +1,6 @@
 ---
-name: lorebook-session-handoff
-description: Capture or retrieve a user-approved AI session summary for LoreBook through Hivemind or LoreBook MCP. Use for project handoffs, decisions, blockers, next actions, and cross-agent continuity.
+name: "lorebook-session-handoff"
+description: "Capture or retrieve a user-approved AI session summary for LoreBook through Hivemind or LoreBook MCP. Use for project handoffs, decisions, blockers, next actions, and cross-agent continuity."
 ---
 
 # LoreBook session handoff

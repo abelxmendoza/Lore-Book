@@ -18,13 +18,8 @@
     "mcp",
     "lorebook"
   ],
-  "icon": "./logo.png",
+  "icon": "./.claude-plugin/icon.png",
   "documentationUrl": "https://lorebookai.com",
   "privacyPolicyUrl": "https://lorebookai.com/privacy",
-  "termsOfServiceUrl": "https://lorebookai.com/terms",
-  "network": {
-    "hosts": [
-      "lore-book-production.up.railway.app"
-    ]
-  }
+  "termsOfServiceUrl": "https://lorebookai.com/terms"
 }
