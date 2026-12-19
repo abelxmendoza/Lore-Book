@@ -1420,43 +1420,60 @@ function isTableMissingError(error: unknown): boolean {
  */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function resolveEntityNamesToDisplay(ids: string[], userId: string): Promise<string[]> {
-  if (!ids || ids.length === 0) return [];
+function chunkValues<T>(values: T[], size = 100): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < values.length; i += size) chunks.push(values.slice(i, i + size));
+  return chunks;
+}
 
-  const uuids = ids.filter(id => UUID_RE.test(id));
-  const alreadyNames = ids.filter(id => !UUID_RE.test(id));
-
-  if (uuids.length === 0) return alreadyNames;
-
+async function loadEntityNameMap(ids: string[], userId: string): Promise<Map<string, string>> {
+  const uuids = [...new Set(ids.filter((id) => UUID_RE.test(id)))];
   const nameMap = new Map<string, string>();
+  if (uuids.length === 0) return nameMap;
 
-  // Query all three tables in parallel — each is typed with `as any` since not all are in the generated schema
+  // Batch entity name resolution for a whole Life Log page instead of querying
+  // the same three entity tables once for every individual event.
   const db = supabaseAdmin as any;
-  const [omegaResult, ppResult, charResult] = await Promise.allSettled([
-    db.from('omega_entities').select('id, primary_name').eq('user_id', userId).in('id', uuids),
-    db.from('people_places').select('id, name').eq('user_id', userId).in('id', uuids),
-    db.from('characters').select('id, name').eq('user_id', userId).in('id', uuids),
-  ]);
+  await Promise.all(
+    chunkValues(uuids).map(async (chunk) => {
+      const [omegaResult, ppResult, charResult] = await Promise.allSettled([
+        db.from('omega_entities').select('id, primary_name').eq('user_id', userId).in('id', chunk),
+        db.from('people_places').select('id, name').eq('user_id', userId).in('id', chunk),
+        db.from('characters').select('id, name').eq('user_id', userId).in('id', chunk),
+      ]);
 
-  if (omegaResult.status === 'fulfilled') {
-    for (const row of ((omegaResult.value?.data as Array<{ id: string; primary_name: string }>) ?? [])) {
-      if (row.primary_name) nameMap.set(row.id, row.primary_name);
-    }
-  }
-  if (ppResult.status === 'fulfilled') {
-    for (const row of ((ppResult.value?.data as Array<{ id: string; name: string }>) ?? [])) {
-      if (!nameMap.has(row.id) && row.name) nameMap.set(row.id, row.name);
-    }
-  }
-  if (charResult.status === 'fulfilled') {
-    for (const row of ((charResult.value?.data as Array<{ id: string; name: string }>) ?? [])) {
-      if (!nameMap.has(row.id) && row.name) nameMap.set(row.id, row.name);
-    }
-  }
+      if (omegaResult.status === 'fulfilled') {
+        for (const row of ((omegaResult.value?.data as Array<{ id: string; primary_name: string }>) ?? [])) {
+          if (row.primary_name) nameMap.set(row.id, row.primary_name);
+        }
+      }
+      if (ppResult.status === 'fulfilled') {
+        for (const row of ((ppResult.value?.data as Array<{ id: string; name: string }>) ?? [])) {
+          if (!nameMap.has(row.id) && row.name) nameMap.set(row.id, row.name);
+        }
+      }
+      if (charResult.status === 'fulfilled') {
+        for (const row of ((charResult.value?.data as Array<{ id: string; name: string }>) ?? [])) {
+          if (!nameMap.has(row.id) && row.name) nameMap.set(row.id, row.name);
+        }
+      }
+    }),
+  );
 
-  // Rebuild: resolved UUIDs + passthrough names, drop unresolvable UUIDs
-  const resolvedUuids = uuids.map(id => nameMap.get(id)).filter((n): n is string => !!n);
+  return nameMap;
+}
+
+function resolveEntityNamesWithMap(ids: string[], nameMap: Map<string, string>): string[] {
+  if (!ids || ids.length === 0) return [];
+  const uuids = ids.filter((id) => UUID_RE.test(id));
+  const alreadyNames = ids.filter((id) => !UUID_RE.test(id));
+  const resolvedUuids = uuids.map((id) => nameMap.get(id)).filter((name): name is string => Boolean(name));
   return [...alreadyNames, ...resolvedUuids];
+}
+
+async function resolveEntityNamesToDisplay(ids: string[], userId: string): Promise<string[]> {
+  const nameMap = await loadEntityNameMap(ids, userId);
+  return resolveEntityNamesWithMap(ids, nameMap);
 }
 
 /**
@@ -1604,7 +1621,7 @@ router.get(
     });
     scheduleLifeLogCoverageRecovery(userId);
 
-    // Get all events, then filter by overrides
+    // Load events once, then apply eligibility and user overrides in memory.
     const { data: events, error } = await supabaseAdmin
       .from('resolved_events')
       .select('*')
@@ -1619,9 +1636,7 @@ router.get(
       throw error;
     }
 
-    // Filter out archived and not-important events
-    const filteredEvents: any[] = [];
-    for (const event of events || []) {
+    const eligibleEvents = (events ?? []).filter((event) => {
       const metadata = (event.metadata ?? {}) as Record<string, unknown>;
       const storedLifeLog = (metadata.life_log ?? {}) as Record<string, unknown>;
       const userPosted = metadata.created_via === 'user_posted';
@@ -1631,81 +1646,124 @@ router.get(
         type: event.type,
         metadata,
       });
-      if (
-        storedLifeLog.publication_status === 'quarantined' ||
-        !eligibility.eligible ||
-        (!userPosted && !isPublishableLifeLogTitle(event.title))
-      ) {
-        continue;
-      }
-      const isArchived = await metaControlService.hasOverride(
-        userId,
-        event.id,
-        'EVENT',
-        'ARCHIVE'
+      return (
+        storedLifeLog.publication_status !== 'quarantined' &&
+        eligibility.eligible &&
+        (userPosted || isPublishableLifeLogTitle(event.title))
       );
-      if (isArchived) continue;
+    });
 
-      const isNotImportant = await metaControlService.hasOverride(
-        userId,
-        event.id,
-        'EVENT',
-        'NOT_IMPORTANT'
-      );
-      if (isNotImportant) continue;
-
-      filteredEvents.push(event);
+    // Fetch event overrides in one query. The previous per-event checks issued
+    // two sequential database requests for every eligible event.
+    let eventOverrides: Array<{ target_id: string | null; override_type: string }> = [];
+    try {
+      eventOverrides = await metaControlService.listMetaOverrides(userId, 'EVENT');
+    } catch (overrideError) {
+      logger.warn({ error: overrideError, userId }, 'Failed to load Life Log overrides');
     }
-
-    if (error) {
-      throw error;
-    }
-
-    // Get source unit counts and impacts for each event
-    const eventsWithCounts = await Promise.all(
-      filteredEvents.map(async event => {
-        const { count } = await supabaseAdmin
-          .from('event_unit_links')
-          .select('*', { count: 'exact', head: true })
-          .eq('event_id', event.id);
-
-        // Get impacts for this event
-        const impacts = await eventImpactDetector.getEventImpacts(userId, event.id);
-        const primaryImpact = impacts[0]; // Get the primary impact
-
-        // Get connection character name if exists
-        let connectionCharacterName: string | undefined;
-        if (primaryImpact?.connectionCharacterId) {
-          const { data: character } = await supabaseAdmin
-            .from('characters')
-            .select('name')
-            .eq('id', primaryImpact.connectionCharacterId)
-            .single();
-          connectionCharacterName = character?.name;
-        }
-
-        const ev = event as any;
-        const resolvedPeople = await resolveEntityNamesToDisplay(ev.people ?? [], userId);
-        const resolvedLocations = await resolveEntityNamesToDisplay(ev.locations ?? [], userId);
-
-        return {
-          ...ev,
-          people: resolvedPeople,
-          locations: resolvedLocations,
-          source_count: count || 0,
-          impact: primaryImpact
-            ? {
-                type: primaryImpact.impactType,
-                connectionCharacter: connectionCharacterName,
-                connectionType: primaryImpact.connectionType,
-                emotionalImpact: primaryImpact.emotionalImpact,
-                impactIntensity: primaryImpact.impactIntensity,
-                impactDescription: primaryImpact.impactDescription,
-              }
-            : undefined,
-        };
-      })
+    const excludedEventIds = new Set(
+      eventOverrides
+        .filter((override) => override.target_id && ['ARCHIVE', 'NOT_IMPORTANT'].includes(override.override_type))
+        .map((override) => override.target_id as string),
     );
+    const filteredEvents = eligibleEvents.filter((event) => !excludedEventIds.has(event.id));
+
+    const eventIds = filteredEvents.map((event) => event.id);
+    const sourceCounts = new Map<string, number>();
+    const impactsByEvent = new Map<string, any[]>();
+
+    // Read source links and impacts in bounded batches so a large Life Log does
+    // not turn into one or more database requests per event.
+    const eventDetailBatches = await Promise.all(
+      chunkValues(eventIds).map(async (eventIdBatch) => {
+        const [linksResult, impactsResult] = await Promise.all([
+          supabaseAdmin
+            .from('event_unit_links')
+            .select('event_id')
+            .in('event_id', eventIdBatch),
+          supabaseAdmin
+            .from('event_impacts')
+            .select('*')
+            .eq('user_id', userId)
+            .in('event_id', eventIdBatch),
+        ]);
+        if (linksResult.error) {
+          logger.warn({ error: linksResult.error, userId }, 'Failed to load Life Log source links');
+        }
+        if (impactsResult.error) {
+          logger.warn({ error: impactsResult.error, userId }, 'Failed to load Life Log impacts');
+        }
+        return {
+          links: (linksResult.data ?? []) as Array<{ event_id: string }>,
+          impacts: impactsResult.data ?? [],
+        };
+      }),
+    );
+
+    const impactRows: any[] = [];
+    for (const batch of eventDetailBatches) {
+      for (const link of batch.links) {
+        sourceCounts.set(link.event_id, (sourceCounts.get(link.event_id) ?? 0) + 1);
+      }
+      impactRows.push(...batch.impacts);
+    }
+    for (const impact of impactRows) {
+      const rows = impactsByEvent.get(impact.event_id) ?? [];
+      rows.push(impact);
+      impactsByEvent.set(impact.event_id, rows);
+    }
+
+    const characterIds = [...new Set(
+      impactRows
+        .map((impact) => impact.connection_character_id)
+        .filter((id): id is string => typeof id === 'string' && UUID_RE.test(id)),
+    )];
+    const characterNameMap = new Map<string, string>();
+    const characterBatches = await Promise.all(
+      chunkValues(characterIds).map(async (idBatch) => {
+        const { data, error: characterError } = await supabaseAdmin
+          .from('characters')
+          .select('id, name')
+          .eq('user_id', userId)
+          .in('id', idBatch);
+        if (characterError) {
+          logger.warn({ error: characterError, userId }, 'Failed to load Life Log connection names');
+        }
+        return data ?? [];
+      }),
+    );
+    for (const batch of characterBatches) {
+      for (const character of batch) {
+        if (character.name) characterNameMap.set(character.id, character.name);
+      }
+    }
+
+    const entityIds = filteredEvents.flatMap((event) => [
+      ...(Array.isArray(event.people) ? event.people : []),
+      ...(Array.isArray(event.locations) ? event.locations : []),
+    ]).filter((id): id is string => typeof id === 'string');
+    const entityNameMap = await loadEntityNameMap(entityIds, userId);
+
+    const eventsWithCounts = filteredEvents.map((event) => {
+      const impacts = impactsByEvent.get(event.id) ?? [];
+      const primaryImpact = impacts[0];
+      return {
+        ...event,
+        people: resolveEntityNamesWithMap(Array.isArray(event.people) ? event.people : [], entityNameMap),
+        locations: resolveEntityNamesWithMap(Array.isArray(event.locations) ? event.locations : [], entityNameMap),
+        source_count: sourceCounts.get(event.id) ?? 0,
+        impact: primaryImpact
+          ? {
+              type: primaryImpact.impact_type,
+              connectionCharacter: characterNameMap.get(primaryImpact.connection_character_id),
+              connectionType: primaryImpact.connection_type,
+              emotionalImpact: primaryImpact.emotional_impact,
+              impactIntensity: primaryImpact.impact_intensity,
+              impactDescription: primaryImpact.impact_description || '',
+            }
+          : undefined,
+      };
+    });
 
     res.json({
       success: true,
