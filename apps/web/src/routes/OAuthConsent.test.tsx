@@ -10,7 +10,8 @@ vi.mock('../lib/supabase', () => ({
 
 import OAuthConsent from './OAuthConsent';
 
-const pending = `h.${btoa(JSON.stringify({ client_id: 'c', scope: 'memory:read', redirect_uri: 'http://localhost:5000/callback' }))}.s`;
+// Server-issued shape: `<base64url(payload)>.<base64url(hmac)>`, two parts.
+const pending = `${btoa(JSON.stringify({ client_id: 'c', scope: 'memory:read', redirect_uri: 'http://localhost:5000/callback' })).replace(/=+$/, '')}.c2ln`;
 const assign = vi.fn();
 
 async function approve(redirectUrl: string) {

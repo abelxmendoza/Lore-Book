@@ -27,16 +27,25 @@ export const CONSENT_SCOPE_DESCRIPTIONS: Record<string, string> = {
 };
 
 /**
- * Decode the pending-authorize JWT payload for DISPLAY ONLY. The signature
+ * Decode the pending-authorize payload for DISPLAY ONLY. The signature
  * is verified server-side on approve; nothing here is trusted for the grant.
+ *
+ * The server's pending token is NOT a JWT: signPendingAuthorize issues
+ * `<base64url(payload)>.<base64url(hmac)>` — two parts, payload first.
+ * (Assuming the three-part JWT shape here made every real consent link
+ * render "missing or invalid" while fabricated three-part test tokens
+ * passed.) A three-part token is still accepted, payload in the middle,
+ * matching readPendingConnection in mcpConnect.ts.
  */
 export function decodePendingConsent(pending: string): PendingConsentDisplay | null {
   const parts = pending.split('.');
-  if (parts.length !== 3) return null;
+  if (parts.length !== 2 && parts.length !== 3) return null;
+  const encoded = parts.length === 3 ? parts[1] : parts[0];
   try {
-    const payload = JSON.parse(
-      atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'))
-    ) as Record<string, unknown>;
+    const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const bytes = Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
+    const payload = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
     const scope = typeof payload.scope === 'string' ? payload.scope : '';
     return {
       clientId: typeof payload.client_id === 'string' ? payload.client_id : '',
