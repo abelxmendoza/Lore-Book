@@ -7,6 +7,8 @@
  */
 
 import { logger } from '../logger';
+import { clusterEligibleForPhysicalMerge } from './chronologyV2/duplicateMergePolicy';
+import { clusterDuplicateEvents, type CanonicalizableEvent } from './chronologyV2/eventCanonicalization';
 import { supabaseAdmin } from './supabaseClient';
 
 export interface EventMergeReport {
@@ -68,7 +70,86 @@ function richerSummary(a: string | null, b: string | null): string | null {
   return bLen >= aLen ? b : a;
 }
 
+/** Row shape needed to find duplicate Moments (no embedding columns). */
+export type EventDuplicateRow = {
+  id: string;
+  title: string | null;
+  summary: string | null;
+  start_time: string | null;
+  created_at: string;
+  people: string[] | null;
+  locations: string[] | null;
+  activities: string[] | null;
+  metadata: Record<string, unknown> | null;
+};
+
+export type EventDuplicateGroup = {
+  match_type: 'duplicate';
+  canonical_name: string;
+  reason?: string;
+  events: Array<{ id: string; title: string | null; summary: string | null; start_time: string | null }>;
+};
+
+type ClusterableRow = CanonicalizableEvent & { row: EventDuplicateRow };
+
+/**
+ * Group likely-duplicate Moments for user review, using the same fingerprint
+ * clustering and physical-merge policy as mergeDuplicateResolvedEvents.ts.
+ * Clusters that policy would refuse to merge (e.g. cross-thread recaps) are
+ * not offered. The cluster's canonical member is listed first.
+ */
+export function buildEventDuplicateGroups(rows: EventDuplicateRow[]): EventDuplicateGroup[] {
+  const clusterable: ClusterableRow[] = rows.map((row) => ({
+    id: row.id,
+    title: row.title ?? '',
+    summary: row.summary ?? '',
+    // Unanchored events fall back to recording time for proximity purposes.
+    time: row.start_time ?? row.created_at,
+    peopleIds: row.people ?? [],
+    locationIds: row.locations ?? [],
+    activityIds: row.activities ?? [],
+    row,
+  }));
+
+  const groups: EventDuplicateGroup[] = [];
+  for (const cluster of clusterDuplicateEvents(clusterable)) {
+    if (cluster.members.length < 2) continue;
+    const eligibility = clusterEligibleForPhysicalMerge(
+      cluster.members.map((m) => ({
+        title: m.title,
+        summary: m.summary,
+        threadId: (m.row.metadata ?? {}).thread_id as string | undefined,
+      })),
+    );
+    if (!eligibility.eligible) continue;
+    const ordered = [...cluster.members].sort((a, b) =>
+      a.id === cluster.canonicalId ? -1 : b.id === cluster.canonicalId ? 1 : 0,
+    );
+    groups.push({
+      match_type: 'duplicate',
+      canonical_name: cluster.title,
+      reason: eligibility.reason,
+      events: ordered.map((m) => ({
+        id: m.row.id,
+        title: m.row.title,
+        summary: m.row.summary,
+        start_time: m.row.start_time,
+      })),
+    });
+  }
+  return groups;
+}
+
 class EventMergeService {
+  async findDuplicateGroups(userId: string): Promise<EventDuplicateGroup[]> {
+    const { data, error } = await supabaseAdmin
+      .from('resolved_events')
+      .select('id, title, summary, start_time, created_at, people, locations, activities, metadata')
+      .eq('user_id', userId);
+    if (error) throw new Error(`Failed to load moments: ${error.message}`);
+    return buildEventDuplicateGroups((data ?? []) as EventDuplicateRow[]);
+  }
+
   /**
    * Repoint one referencing column from a duplicate to the survivor. A bulk
    * update can violate a unique constraint when the survivor already has an
