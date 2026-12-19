@@ -41,7 +41,7 @@ export const CURATED_WHATS_NEW: WhatsNewEntry[] = [
     theme: 'hivemind',
     title: 'Hivemind is open to everyone',
     summary:
-      'Every signed-in account can now give its AI agents one shared workspace inside LoreBook. Secrets are refused on the way in.',
+      'Every signed-in account can now give its AI agents one shared workspace inside LoreBook. Write anything, secrets included — it’s your workspace, shared with the agents you connect.',
   },
   {
     id: '2026-11-13-bring-your-ai',

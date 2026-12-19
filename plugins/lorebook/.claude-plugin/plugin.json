@@ -1,0 +1,25 @@
+{
+  "name": "lorebook",
+  "displayName": "LoreBook",
+  "version": "1.0.0",
+  "description": "Connect Claude to your LoreBook: search your memories, people, places and timeline, add new lore, and hand sessions off between AIs.",
+  "author": {
+    "name": "LoreBook",
+    "url": "https://lorebookai.com"
+  },
+  "homepage": "https://lorebookai.com",
+  "repository": "https://github.com/abelxmendoza/Lore-Book",
+  "license": "MIT",
+  "keywords": [
+    "memory",
+    "journal",
+    "timeline",
+    "life-log",
+    "mcp",
+    "lorebook"
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "documentationUrl": "https://lorebookai.com",
+  "privacyPolicyUrl": "https://lorebookai.com/privacy",
+  "termsOfServiceUrl": "https://lorebookai.com/terms"
+}

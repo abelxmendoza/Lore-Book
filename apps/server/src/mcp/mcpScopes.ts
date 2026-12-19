@@ -35,6 +35,7 @@ export const MCP_TOOL_REQUIRED_SCOPES: Record<string, readonly string[]> = {
   list_session_summaries: [MCP_SCOPE_READ],
   save_session_summary: [MCP_SCOPE_WRITE],
   ingest_story: [MCP_SCOPE_WRITE],
+  ingest_stories: [MCP_SCOPE_WRITE],
   correct_lore: [MCP_SCOPE_WRITE, MCP_SCOPE_ENTITY_WRITE],
   // Hivemind tools also require the account-level Hivemind feature
   // (ctx.features.hivemind); see mcpHivemind.ts.
