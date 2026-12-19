@@ -44,4 +44,20 @@ describe('OAuthConsent', () => {
     expect(await screen.findByText('Approval returned an invalid redirect.')).toBeInTheDocument();
     expect(assign).not.toHaveBeenCalled();
   });
+
+  it('surfaces approval failures visibly instead of silently doing nothing', async () => {
+    fetchJson.mockRejectedValue(
+      new Error('This connection link is invalid or has expired. Start the connection again.')
+    );
+    render(
+      <MemoryRouter initialEntries={[`/oauth/consent?pending=${pending}`]}>
+        <OAuthConsent />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Approve connection' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('invalid or has expired');
+    expect(assign).not.toHaveBeenCalled();
+    // Button re-enables so the user can retry.
+    expect(screen.getByRole('button', { name: 'Approve connection' })).toBeEnabled();
+  });
 });

@@ -26,6 +26,13 @@ import {
   mcpPublicOrigin,
   mcpResourceMetadataPath,
 } from '../mcp/oauth/mcpOAuthMetadata';
+import {
+  getOAuthStatus,
+  oauthErrorBody,
+  recordOAuthEvent,
+  type OAuthStep,
+} from '../mcp/oauth/mcpOAuthObservability';
+import { parseScopeString, scopesToString } from '../mcp/oauth/mcpOAuthConstants';
 
 export const mcpOAuthRouter = Router();
 
@@ -82,10 +89,25 @@ function requestBaseUrl(req: import('express').Request): string {
 }
 
 function oauthError(res: import('express').Response, error: string, description?: string, status = 400) {
-  res.status(status).json({
-    error,
-    error_description: description ?? error,
-  });
+  res.status(status).json(oauthErrorBody(error, description));
+}
+
+/**
+ * Record the failed step, then send the uniform error body. Every OAuth
+ * failure goes through here so /oauth/status and the logs can answer
+ * "where did that connect attempt stop?" — the 2026-12-18 failure left
+ * no trace because only server_error paths were logged.
+ */
+function oauthFail(
+  res: import('express').Response,
+  step: OAuthStep,
+  clientId: string | null | undefined,
+  error: string,
+  status = 400,
+  description?: string
+) {
+  recordOAuthEvent({ step, outcome: 'error', clientId, errorCode: error });
+  oauthError(res, error, description, status);
 }
 
 mcpOAuthRouter.get('/.well-known/oauth-authorization-server', mcpOAuthLimit, (req, res) => {
@@ -114,6 +136,16 @@ mcpOAuthRouter.get('/oauth/jwks', mcpOAuthLimit, (_req, res) => {
   res.json({ keys: [] });
 });
 
+/**
+ * OAuth flow status: last successful event per step, error counts by
+ * code, recent step outcomes. Counts/timestamps/client ids only — no
+ * personal data, no credentials. Exists so a failed connect attempt is
+ * diagnosable after the fact instead of leaving no trace.
+ */
+mcpOAuthRouter.get('/oauth/status', mcpOAuthLimit, (_req, res) => {
+  res.json(getOAuthStatus());
+});
+
 mcpOAuthRouter.get('/oauth/authorize', mcpOAuthLimit, async (req, res) => {
   try {
     const clientId = String(req.query.client_id ?? '');
@@ -125,13 +157,13 @@ mcpOAuthRouter.get('/oauth/authorize', mcpOAuthLimit, async (req, res) => {
     const codeChallengeMethod = String(req.query.code_challenge_method ?? 'S256');
 
     if (responseType !== 'code') {
-      oauthError(res, 'unsupported_response_type');
+      oauthFail(res, 'authorize', clientId, 'unsupported_response_type');
       return;
     }
 
     const client = await getOAuthClient(clientId);
     if (!client) {
-      oauthError(res, 'invalid_client', undefined, 401);
+      oauthFail(res, 'authorize', clientId, 'invalid_client', 401);
       return;
     }
 
@@ -145,7 +177,7 @@ mcpOAuthRouter.get('/oauth/authorize', mcpOAuthLimit, async (req, res) => {
     });
 
     if (!validation.ok) {
-      oauthError(res, validation.error);
+      oauthFail(res, 'authorize', clientId, validation.error);
       return;
     }
 
@@ -170,10 +202,22 @@ mcpOAuthRouter.get('/oauth/authorize', mcpOAuthLimit, async (req, res) => {
       ? `${config.mcpWebAppUrl.replace(/\/$/, '')}/oauth/consent?pending=${encodeURIComponent(pending)}`
       : `${requestBaseUrl(req)}/oauth/consent?pending=${encodeURIComponent(pending)}`;
 
+    recordOAuthEvent({
+      step: 'authorize',
+      outcome: 'success',
+      clientId,
+      scopes: validation.scopes,
+    });
     res.redirect(302, consentUrl);
   } catch (error) {
     logger.error({ error }, 'OAuth authorize failed');
-    oauthError(res, 'server_error', undefined, 500);
+    oauthFail(
+      res,
+      'authorize',
+      String(req.query.client_id ?? ''),
+      'server_error',
+      500
+    );
   }
 });
 
@@ -246,9 +290,11 @@ mcpOAuthRouter.get('/oauth/consent', mcpOAuthLimit, async (req, res) => {
       });
       const body = await resp.json();
       if (!resp.ok) {
-        status.textContent = body.error || 'Approval failed';
+        status.textContent =
+          body.error_description || body.error || 'Approval failed. Please try again.';
         return;
       }
+      status.textContent = 'Approved — returning to the app…';
       window.location.href = body.redirectUrl;
     };
   </script>
@@ -269,9 +315,10 @@ mcpOAuthRouter.post('/oauth/token', mcpOAuthLimit, async (req, res) => {
         codeVerifier: String(req.body?.code_verifier ?? ''),
       });
       if (!result) {
-        oauthError(res, 'invalid_grant', undefined, 400);
+        oauthFail(res, 'token', clientId, 'invalid_grant');
         return;
       }
+      recordOAuthEvent({ step: 'token', outcome: 'success', clientId, grantType });
       res.json(result);
       return;
     }
@@ -282,14 +329,15 @@ mcpOAuthRouter.post('/oauth/token', mcpOAuthLimit, async (req, res) => {
         clientId,
       });
       if (!result) {
-        oauthError(res, 'invalid_grant', undefined, 400);
+        oauthFail(res, 'token', clientId, 'invalid_grant');
         return;
       }
+      recordOAuthEvent({ step: 'token', outcome: 'success', clientId, grantType });
       res.json(result);
       return;
     }
 
-    oauthError(res, 'unsupported_grant_type');
+    oauthFail(res, 'token', clientId, 'unsupported_grant_type');
   } catch (error) {
     // Store-write failures from the service layer carry the PostgREST
     // error code in the thrown message; log it verbatim (see /oauth/register).
@@ -297,7 +345,7 @@ mcpOAuthRouter.post('/oauth/token', mcpOAuthLimit, async (req, res) => {
       { error, errorMessage: error instanceof Error ? error.message : String(error) },
       'OAuth token exchange failed'
     );
-    oauthError(res, 'server_error', undefined, 500);
+    oauthFail(res, 'token', String(req.body?.client_id ?? ''), 'server_error', 500);
   }
 });
 
@@ -308,7 +356,7 @@ mcpOAuthRouter.post('/oauth/register', mcpOAuthLimit, async (req, res) => {
       ? req.body.redirect_uris.map(String)
       : [];
     if (!redirectUris.length) {
-      oauthError(res, 'invalid_redirect_uri');
+      oauthFail(res, 'register', null, 'invalid_redirect_uri');
       return;
     }
 
@@ -318,6 +366,16 @@ mcpOAuthRouter.post('/oauth/register', mcpOAuthLimit, async (req, res) => {
       clientType: req.body?.token_endpoint_auth_method === 'client_secret_post' ? 'confidential' : 'public',
     });
 
+    // RFC 7591: echo the granted scope in the registration response.
+    const grantedScope = scopesToString(
+      parseScopeString(typeof req.body?.scope === 'string' ? req.body.scope : undefined)
+    );
+    recordOAuthEvent({
+      step: 'register',
+      outcome: 'success',
+      clientId: registered.client_id,
+      scopes: grantedScope ? grantedScope.split(' ') : null,
+    });
     res.status(201).json({
       ...registered,
       client_name: clientName,
@@ -325,6 +383,7 @@ mcpOAuthRouter.post('/oauth/register', mcpOAuthLimit, async (req, res) => {
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       token_endpoint_auth_method: registered.client_secret ? 'client_secret_post' : 'none',
+      scope: grantedScope,
     });
   } catch (error) {
     // The service layer embeds the PostgREST error code in the thrown
@@ -335,7 +394,7 @@ mcpOAuthRouter.post('/oauth/register', mcpOAuthLimit, async (req, res) => {
       { error, errorMessage: error instanceof Error ? error.message : String(error) },
       'OAuth client registration failed'
     );
-    oauthError(res, 'server_error', undefined, 500);
+    oauthFail(res, 'register', null, 'server_error', 500);
   }
 });
 
@@ -349,7 +408,14 @@ mcpOAuthRouter.post('/oauth/revoke', mcpOAuthLimit, async (req, res) => {
   try {
     const token = String(req.body?.token ?? '');
     if (!token) {
-      oauthError(res, 'invalid_request', 'token parameter required');
+      oauthFail(
+        res,
+        'revoke',
+        req.body?.client_id ? String(req.body.client_id) : null,
+        'invalid_request',
+        400,
+        'token parameter required'
+      );
       return;
     }
     await revokeOAuthToken({
@@ -357,13 +423,24 @@ mcpOAuthRouter.post('/oauth/revoke', mcpOAuthLimit, async (req, res) => {
       tokenTypeHint: req.body?.token_type_hint ? String(req.body.token_type_hint) : undefined,
       clientId: req.body?.client_id ? String(req.body.client_id) : undefined,
     });
+    recordOAuthEvent({
+      step: 'revoke',
+      outcome: 'success',
+      clientId: req.body?.client_id ? String(req.body.client_id) : null,
+    });
     res.status(200).json({});
   } catch (error) {
     logger.error(
       { error, errorMessage: error instanceof Error ? error.message : String(error) },
       'OAuth token revocation failed'
     );
-    oauthError(res, 'server_error', undefined, 500);
+    oauthFail(
+      res,
+      'revoke',
+      req.body?.client_id ? String(req.body.client_id) : null,
+      'server_error',
+      500
+    );
   }
 });
 
@@ -375,7 +452,7 @@ mcpOAuthApproveRouter.post(
   asyncHandler(async (req: AuthenticatedRequest, res) => {
     const pending = String(req.body?.pending ?? '');
     if (!pending) {
-      res.status(400).json({ error: 'pending token required' });
+      oauthFail(res, 'approve', null, 'invalid_request', 400, 'pending token required');
       return;
     }
 
@@ -385,10 +462,18 @@ mcpOAuthApproveRouter.post(
     });
 
     if ('error' in result) {
-      res.status(400).json({ error: result.error });
+      const parsed = parsePendingAuthorizeToken(pending);
+      oauthFail(res, 'approve', parsed?.clientId ?? null, result.error);
       return;
     }
 
+    const parsed = parsePendingAuthorizeToken(pending);
+    recordOAuthEvent({
+      step: 'approve',
+      outcome: 'success',
+      clientId: parsed?.clientId ?? null,
+      scopes: parsed?.scopes ?? null,
+    });
     res.json({ redirectUrl: result.redirectUrl });
   })
 );
