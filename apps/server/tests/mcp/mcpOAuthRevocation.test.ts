@@ -8,6 +8,7 @@ const tables: Record<string, Row[]> = {
   mcp_oauth_clients: [],
   mcp_oauth_refresh_tokens: [],
   mcp_oauth_token_revocations: [],
+  mcp_tool_audit_log: [],
 };
 let revocationsTableMissing = false;
 
@@ -16,6 +17,8 @@ function makeQuery(table: string) {
   let mode: 'select' | 'insert' | 'update' = 'select';
   let payload: Row = {};
   let orderBy: string | null = null;
+  let orderAscending = true;
+  let limitCount: number | null = null;
 
   const run = () => {
     if (table === 'mcp_oauth_token_revocations' && revocationsTableMissing) {
@@ -38,9 +41,13 @@ function makeQuery(table: string) {
       return { data: matched, error: null };
     }
     const sorted = orderBy
-      ? [...matched].sort((a, b) => String(a[orderBy!]).localeCompare(String(b[orderBy!])))
+      ? [...matched].sort((a, b) =>
+          orderAscending
+            ? String(a[orderBy!]).localeCompare(String(b[orderBy!]))
+            : String(b[orderBy!]).localeCompare(String(a[orderBy!]))
+        )
       : matched;
-    return { data: sorted, error: null };
+    return { data: limitCount === null ? sorted : sorted.slice(0, limitCount), error: null };
   };
 
   const query: Record<string, unknown> = {
@@ -67,8 +74,13 @@ function makeQuery(table: string) {
       filters.push((r) => String(r[col]) > val);
       return query;
     },
-    order: (col: string) => {
+    order: (col: string, opts?: { ascending?: boolean }) => {
       orderBy = col;
+      orderAscending = opts?.ascending ?? true;
+      return query;
+    },
+    limit: (count: number) => {
+      limitCount = count;
       return query;
     },
     maybeSingle: async () => {
@@ -133,6 +145,26 @@ function seedClient() {
   });
 }
 
+function seedAuditRow(createdAt: string, overrides: Row = {}) {
+  // Same shape auditMcpToolCall inserts into mcp_tool_audit_log.
+  tables.mcp_tool_audit_log.push({
+    id: `audit-${tables.mcp_tool_audit_log.length + 1}`,
+    user_id: USER,
+    client_id: CLIENT,
+    tool_name: 'search_memories',
+    tool_version: '1',
+    request_id: `req-${tables.mcp_tool_audit_log.length + 1}`,
+    input_hash: 'a'.repeat(64),
+    output_artifact_ids: [],
+    status: 'ok',
+    error_code: null,
+    latency_ms: 42,
+    ip_hash: null,
+    created_at: createdAt,
+    ...overrides,
+  });
+}
+
 beforeEach(() => {
   for (const key of Object.keys(tables)) tables[key] = [];
   revocationsTableMissing = false;
@@ -181,6 +213,23 @@ describe('connected apps', () => {
       activeSessions: 2,
     });
     expect(apps[0].scopes.sort()).toEqual(['entity:write', 'memory:read', 'memory:write']);
+    expect(apps[0].lastUsedAt).toBeNull();
+  });
+
+  it('reports last-used from the newest MCP tool audit row for that client', async () => {
+    seedClient();
+    seedRefreshToken();
+    seedAuditRow('2026-12-17T10:00:00.000Z');
+    seedAuditRow('2026-12-18T22:15:00.000Z');
+    // Newer rows for another client / another user must not leak in.
+    seedAuditRow('2026-12-18T23:00:00.000Z', { client_id: 'mcp_someone_else' });
+    seedAuditRow('2026-12-18T23:30:00.000Z', {
+      user_id: '22222222-2222-2222-2222-222222222222',
+    });
+
+    const apps = await listConnectedApps(USER);
+    expect(apps).toHaveLength(1);
+    expect(apps[0].lastUsedAt).toBe('2026-12-18T22:15:00.000Z');
   });
 
   it('revoking a grant kills refresh tokens and already-issued access tokens', async () => {

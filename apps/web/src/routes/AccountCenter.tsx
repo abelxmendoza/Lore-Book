@@ -13,11 +13,7 @@ import { GuestExperienceCard } from '../components/guest/GuestExperienceCard';
 import { useGuest } from '../contexts/GuestContext';
 import { LANDING_PATH } from '../lib/authReturnPath';
 import { SubscriptionManagement } from '../components/subscription/SubscriptionManagement';
-import { XConnectionPanel } from '../features/integrations/XConnectionPanel';
-import { GithubPanel } from '../features/integrations/GithubPanel';
-import { InstagramPanel } from '../features/integrations/InstagramPanel';
-import { ConnectAiGuide } from '../features/integrations/ConnectAiGuide';
-import { ConnectedAppsPanel } from '../features/integrations/ConnectedAppsPanel';
+import { IntegrationsStack } from '../features/integrations/IntegrationsStack';
 import { useAccountAuthority } from '../hooks/useAccountAuthority';
 import {
   canAccessAdmin,
@@ -595,13 +591,7 @@ export default function AccountCenter() {
                       <p className="mt-1 text-sm text-white/45">Connect personal accounts to pull posts, commits, and moments into your lore — X keeps catching up quietly when you open Home.</p>
                     </div>
 
-                    <div className="space-y-4">
-                      <ConnectAiGuide />
-                      <ConnectedAppsPanel />
-                      <XConnectionPanel />
-                      <GithubPanel />
-                      <InstagramPanel />
-                    </div>
+                    <IntegrationsStack />
 
                     <div className="pt-2">
                       <h3 className="text-sm font-semibold uppercase tracking-[0.5px] text-white/50">Development & Admin</h3>

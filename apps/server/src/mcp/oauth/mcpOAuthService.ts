@@ -522,6 +522,13 @@ export type ConnectedApp = {
   grantedAt: string;
   /** Latest live grant activity we can see (newest refresh token). */
   lastGrantedAt: string;
+  /**
+   * Most recent MCP tool call by this client for this user, from
+   * mcp_tool_audit_log. Null when the client has never called a tool
+   * (or the audit log is unavailable — last-used is best-effort and
+   * must never break the connected-apps list).
+   */
+  lastUsedAt: string | null;
   activeSessions: number;
 };
 
@@ -560,16 +567,34 @@ export async function listConnectedApps(userId: string): Promise<ConnectedApp[]>
         scopes: [...(row.scopes ?? [])],
         grantedAt: row.created_at,
         lastGrantedAt: row.created_at,
+        lastUsedAt: null,
         activeSessions: 1,
       });
     }
   }
 
   // Resolve display names; a deleted/revoked client row keeps its id.
+  // Last-used comes from the MCP tool audit log (one row per tool call);
+  // it is best-effort, so any failure leaves lastUsedAt null.
   await Promise.all(
     [...byClient.values()].map(async (app) => {
       const client = await getOAuthClient(app.clientId).catch(() => null);
       if (client?.clientName) app.clientName = client.clientName;
+
+      try {
+        const { data: auditRows, error: auditError } = await supabaseAdmin
+          .from('mcp_tool_audit_log')
+          .select('created_at')
+          .eq('user_id', userId)
+          .eq('client_id', app.clientId)
+          .order('created_at', { ascending: false })
+          .limit(1);
+        if (!auditError && auditRows?.[0]?.created_at) {
+          app.lastUsedAt = auditRows[0].created_at;
+        }
+      } catch {
+        // Audit log missing/unreachable: connected list still renders.
+      }
     })
   );
 

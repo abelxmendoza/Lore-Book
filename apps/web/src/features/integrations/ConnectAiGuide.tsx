@@ -5,12 +5,30 @@ import { API_URL } from '../../config/env';
 
 const DEFAULT_MCP_ORIGIN = 'https://lore-book-production.up.railway.app';
 
-/** The public MCP endpoint every AI connects to. */
-export function lorebookMcpUrl(apiUrl: string = API_URL): string {
-  const origin = /^https?:\/\//.test(apiUrl) && !/localhost|127\.0\.0\.1/.test(apiUrl)
+function lorebookOrigin(apiUrl: string): string {
+  return /^https?:\/\//.test(apiUrl) && !/localhost|127\.0\.0\.1/.test(apiUrl)
     ? apiUrl.replace(/\/+$/, '').replace(/\/api$/, '')
     : DEFAULT_MCP_ORIGIN;
-  return `${origin}/mcp`;
+}
+
+/** The public MCP endpoint every AI connects to. */
+export function lorebookMcpUrl(apiUrl: string = API_URL): string {
+  return `${lorebookOrigin(apiUrl)}/mcp`;
+}
+
+/**
+ * OAuth endpoints for apps/agents that ask for them explicitly instead of
+ * discovering them from the MCP address. Same paths the server publishes
+ * in its authorization-server metadata.
+ */
+export function lorebookOAuthEndpoints(apiUrl: string = API_URL) {
+  const origin = lorebookOrigin(apiUrl);
+  return [
+    { label: 'Authorize', url: `${origin}/oauth/authorize` },
+    { label: 'Token', url: `${origin}/oauth/token` },
+    { label: 'Register (dynamic client registration)', url: `${origin}/oauth/register` },
+    { label: 'Revoke', url: `${origin}/oauth/revoke` },
+  ];
 }
 
 type Recipe = {
@@ -172,9 +190,34 @@ export function ConnectAiGuide() {
             ) : null}
             {recipe.note ? <p className="mt-3 text-xs leading-relaxed text-white/45">{recipe.note}</p> : null}
             <p className="mt-3 text-xs text-white/45">
-              Once connected, the AI shows up under Connected AI apps below.
+              Once connected, the AI shows up under Connected AI apps on this page.
             </p>
           </div>
+
+          <details className="mt-4 rounded-lg border border-white/10 bg-black/20 px-3 py-2.5">
+            <summary className="cursor-pointer text-sm font-medium text-white/75 transition hover:text-white">
+              Building your own integration?
+            </summary>
+            <p className="mt-2 text-xs leading-relaxed text-white/50">
+              Most apps only need the MCP address above and discover sign-in on their own.
+              If yours asks for OAuth endpoints directly, use these. Authorization code flow
+              with PKCE (S256); scopes are <code className="text-white/70">memory:read</code>,{' '}
+              <code className="text-white/70">memory:write</code>, and{' '}
+              <code className="text-white/70">entity:write</code>. Each app gets its own
+              connection, listed above with a revoke button.
+            </p>
+            <ul className="mt-2.5 space-y-1.5">
+              {lorebookOAuthEndpoints().map((endpoint) => (
+                <li key={endpoint.label} className="flex items-center gap-2">
+                  <span className="w-44 shrink-0 text-xs text-white/45">{endpoint.label}</span>
+                  <code className="min-w-0 flex-1 truncate text-xs text-white/80">
+                    {endpoint.url}
+                  </code>
+                  <CopyButton value={endpoint.url} label={`Copy ${endpoint.label} endpoint`} />
+                </li>
+              ))}
+            </ul>
+          </details>
         </div>
       </div>
     </div>
