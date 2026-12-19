@@ -21,6 +21,7 @@ import {
   analyzeChatGPTExport,
   deleteChatGPTExportSource,
   processChatGPTExport,
+  type ChatExportProvider,
   type ChatGPTExportInventory,
   type ChatGPTLoreProgress,
 } from '../../api/chatGPTLoreMigration';
@@ -43,6 +44,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 export function ChatGPTLoreMigration({ onOpenMemoryReview }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [sourceProvider, setSourceProvider] = useState<ChatExportProvider>('chatgpt');
   const [inventory, setInventory] = useState<ChatGPTExportInventory | null>(null);
   const [sourceFileId, setSourceFileId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -99,7 +101,7 @@ export function ChatGPTLoreMigration({ onOpenMemoryReview }: Props) {
     setProgress(null);
     setSourceDeleted(false);
     try {
-      const result = await analyzeChatGPTExport(file);
+      const result = await analyzeChatGPTExport(file, sourceProvider);
       setInventory(result.inventory);
       setSourceFileId(result.sourceFileId);
       setReminder((current) => current ? {
@@ -177,7 +179,20 @@ export function ChatGPTLoreMigration({ onOpenMemoryReview }: Props) {
 
       {!inventory && (
         <>
-        {reminder?.status === 'requested' && (
+        <label className="block rounded-lg border border-white/10 bg-white/[0.025] p-4 text-sm text-white/70">
+          <span className="mb-2 block text-xs font-medium text-white/50">Where is this lore coming from?</span>
+          <select
+            value={sourceProvider}
+            onChange={(event) => setSourceProvider(event.target.value as ChatExportProvider)}
+            className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-white"
+          >
+            <option value="chatgpt">ChatGPT</option>
+            <option value="claude">Claude</option>
+            <option value="muse">Muse</option>
+            <option value="generic">Other chatbot (JSON or transcript)</option>
+          </select>
+        </label>
+        {sourceProvider === 'chatgpt' && reminder?.status === 'requested' && (
           <div className="rounded-lg border border-primary/25 bg-primary/[0.06] p-4">
             <p className="text-sm font-medium text-white">Waiting for your OpenAI export</p>
             <p className="mt-1 text-xs text-white/45">
@@ -186,7 +201,7 @@ export function ChatGPTLoreMigration({ onOpenMemoryReview }: Props) {
             </p>
           </div>
         )}
-        {(!reminder || ['not_requested', 'dismissed'].includes(reminder.status)) && (
+        {sourceProvider === 'chatgpt' && (!reminder || ['not_requested', 'dismissed'].includes(reminder.status)) && (
           <div className="rounded-lg border border-white/10 bg-white/[0.025] p-4">
             <p className="text-sm font-medium text-white/80">Don’t have the export yet?</p>
             <p className="mt-1 text-xs text-white/40">
@@ -214,9 +229,9 @@ export function ChatGPTLoreMigration({ onOpenMemoryReview }: Props) {
         )}
         <div className="rounded-lg border border-dashed border-white/15 bg-white/[0.02] p-6 text-center">
           <FileArchive className="mx-auto h-8 w-8 text-white/30" />
-          <p className="mt-3 text-sm font-medium text-white/80">Upload your ChatGPT data export</p>
+            <p className="mt-3 text-sm font-medium text-white/80">Upload a {sourceProvider === 'generic' ? 'chatbot' : sourceProvider === 'chatgpt' ? 'ChatGPT' : sourceProvider === 'claude' ? 'Claude' : 'Muse'} export</p>
           <p className="mx-auto mt-1 max-w-lg text-xs text-white/40">
-            Choose the ZIP from OpenAI, a conversations JSON file, or a reviewed LoreBook memory handoff in Markdown or text.
+              Choose an export ZIP or JSON file. Text and Markdown imports must use User/Assistant speaker labels. LoreBook keeps source dates and only proposes user-authored memories for review.
           </p>
           <input
             ref={inputRef}
@@ -236,7 +251,7 @@ export function ChatGPTLoreMigration({ onOpenMemoryReview }: Props) {
             className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary/90 disabled:opacity-50"
           >
             {analyzing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-            {analyzing ? 'Reading import…' : 'Choose ChatGPT export or handoff'}
+            {analyzing ? 'Reading import…' : 'Choose export or transcript'}
           </button>
         </div>
         </>

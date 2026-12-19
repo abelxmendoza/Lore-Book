@@ -10,6 +10,8 @@ export type ChatGPTExportRole =
   | 'handoff'
   | 'unknown';
 
+export type ChatExportProvider = 'chatgpt' | 'claude' | 'muse' | 'generic';
+
 export type ChatGPTMemoryHandoffClaim = {
   category: string;
   confidence: 'high' | 'medium' | 'low' | 'unknown';
@@ -61,9 +63,15 @@ export type ChatGPTExportInventory = {
 
 type RawMessage = {
   id?: unknown;
-  author?: { role?: unknown };
+  uuid?: unknown;
+  author?: { role?: unknown } | string;
+  role?: unknown;
+  sender?: unknown;
   create_time?: unknown;
-  content?: { parts?: unknown[]; text?: unknown };
+  created_at?: unknown;
+  timestamp?: unknown;
+  text?: unknown;
+  content?: unknown;
 };
 
 type RawNode = {
@@ -75,18 +83,27 @@ type RawNode = {
 
 type RawConversation = {
   id?: unknown;
+  uuid?: unknown;
   conversation_id?: unknown;
   title?: unknown;
+  name?: unknown;
   create_time?: unknown;
+  created_at?: unknown;
   update_time?: unknown;
+  updated_at?: unknown;
   current_node?: unknown;
   mapping?: Record<string, RawNode>;
   messages?: unknown[];
+  chat_messages?: unknown[];
+  turns?: unknown[];
 };
 
 function isoFromEpoch(value: unknown): string | null {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  const millis = value < 10_000_000_000 ? value * 1000 : value;
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  if (typeof value === 'string' && !value.trim()) return null;
+  const numeric = typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : value;
+  if (typeof numeric === 'number' && !Number.isFinite(numeric)) return null;
+  const millis = typeof numeric === 'number' && numeric < 10_000_000_000 ? numeric * 1000 : numeric;
   const date = new Date(millis);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
@@ -101,15 +118,24 @@ function textFromPart(part: unknown): string {
 }
 
 function messageText(message: RawMessage): string {
-  const parts = message.content?.parts;
+  if (typeof message.text === 'string' && message.text.trim()) return message.text.trim();
+  if (typeof message.content === 'string') return message.content.trim();
+  const content = message.content && typeof message.content === 'object'
+    ? message.content as { parts?: unknown[]; text?: unknown; content?: unknown }
+    : null;
+  const parts = content?.parts;
   if (Array.isArray(parts)) return parts.map(textFromPart).filter(Boolean).join('\n').trim();
-  return typeof message.content?.text === 'string' ? message.content.text.trim() : '';
+  if (typeof content?.text === 'string') return content.text.trim();
+  if (typeof content?.content === 'string') return content.content.trim();
+  return '';
 }
 
 function roleOf(value: unknown): ChatGPTExportRole {
-  return value === 'user' || value === 'assistant' || value === 'system' || value === 'tool'
-    ? value
-    : 'unknown';
+  const role = typeof value === 'string' ? value.toLowerCase().trim() : '';
+  if (['user', 'human', 'you'].includes(role)) return 'user';
+  if (['assistant', 'model', 'claude', 'chatgpt', 'muse'].includes(role)) return 'assistant';
+  if (role === 'system' || role === 'tool') return role;
+  return 'unknown';
 }
 
 function activeBranchNodes(conversation: RawConversation): RawNode[] {
@@ -134,13 +160,17 @@ function activeBranchNodes(conversation: RawConversation): RawNode[] {
   });
 }
 
-function parseConversation(raw: RawConversation, index: number): ChatGPTExportConversation {
+function parseConversation(raw: RawConversation, index: number, provider: ChatExportProvider): ChatGPTExportConversation {
   const rawMessages =
     raw.mapping && Object.keys(raw.mapping).length > 0
       ? activeBranchNodes(raw).map((node) => node.message).filter(Boolean)
       : Array.isArray(raw.messages)
         ? raw.messages
-        : [];
+        : Array.isArray(raw.chat_messages)
+          ? raw.chat_messages
+          : Array.isArray(raw.turns)
+            ? raw.turns
+            : [];
   const messages: ChatGPTExportMessage[] = [];
 
   for (const [messageIndex, candidate] of rawMessages.entries()) {
@@ -152,15 +182,17 @@ function parseConversation(raw: RawConversation, index: number): ChatGPTExportCo
       id:
         typeof message.id === 'string'
           ? message.id
+          : typeof message.uuid === 'string'
+            ? message.uuid
           : `message-${index}-${messageIndex}-${createHash('sha1').update(text).digest('hex').slice(0, 10)}`,
-      role: roleOf(message.author?.role),
+      role: roleOf(typeof message.author === 'string' ? message.author : message.author?.role ?? message.sender ?? message.role),
       text,
-      createdAt: isoFromEpoch(message.create_time),
+      createdAt: isoFromEpoch(message.create_time ?? message.created_at ?? message.timestamp),
     });
   }
 
   const fallbackId = createHash('sha256')
-    .update(`${String(raw.title ?? '')}:${messages.map((message) => message.id).join(':')}`)
+    .update(`${String(raw.title ?? raw.name ?? '')}:${messages.map((message) => message.id).join(':')}`)
     .digest('hex')
     .slice(0, 24);
 
@@ -168,15 +200,17 @@ function parseConversation(raw: RawConversation, index: number): ChatGPTExportCo
     id:
       typeof raw.id === 'string'
         ? raw.id
+        : typeof raw.uuid === 'string'
+          ? raw.uuid
         : typeof raw.conversation_id === 'string'
           ? raw.conversation_id
-          : `chatgpt-${fallbackId}`,
+          : `${provider}-${fallbackId}`,
     title:
-      typeof raw.title === 'string' && raw.title.trim()
-        ? raw.title.trim()
+      typeof (raw.title ?? raw.name) === 'string' && String(raw.title ?? raw.name).trim()
+        ? String(raw.title ?? raw.name).trim()
         : `Untitled conversation ${index + 1}`,
-    createdAt: isoFromEpoch(raw.create_time) ?? messages[0]?.createdAt ?? null,
-    updatedAt: isoFromEpoch(raw.update_time) ?? messages.at(-1)?.createdAt ?? null,
+    createdAt: isoFromEpoch(raw.create_time ?? raw.created_at) ?? messages[0]?.createdAt ?? null,
+    updatedAt: isoFromEpoch(raw.update_time ?? raw.updated_at) ?? messages.at(-1)?.createdAt ?? null,
     messages,
   };
 }
@@ -185,8 +219,11 @@ function conversationArrays(value: unknown): RawConversation[] {
   if (Array.isArray(value)) return value.filter((item): item is RawConversation => !!item && typeof item === 'object');
   if (!value || typeof value !== 'object') return [];
   const record = value as Record<string, unknown>;
-  for (const key of ['conversations', 'items', 'data']) {
+  for (const key of ['conversations', 'chats', 'threads', 'sessions', 'items', 'data']) {
     if (Array.isArray(record[key])) return conversationArrays(record[key]);
+  }
+  if (Array.isArray(record.messages) || Array.isArray(record.chat_messages) || Array.isArray(record.turns)) {
+    return [record as RawConversation];
   }
   return [];
 }
@@ -350,7 +387,7 @@ async function jsonSources(
     .filter(
       (entry) =>
         !entry.dir &&
-        /(?:^|\/)conversations(?:-\d+)?\.json$/i.test(entry.name),
+        /(?:^|\/)(?:conversations?(?:-\d+)?|chats|threads|messages)\.json$/i.test(entry.name),
     )
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   if (candidates.length === 0) {
@@ -364,14 +401,86 @@ async function jsonSources(
   );
 }
 
+function parseTextTranscript(text: string, filename: string, provider: ChatExportProvider): ChatGPTExportConversation[] {
+  const messages: ChatGPTExportMessage[] = [];
+  let currentRole: ChatGPTExportRole | null = null;
+  let currentText: string[] = [];
+  const flush = () => {
+    const value = currentText.join('\n').trim();
+    if (currentRole && value) {
+      messages.push({
+        id: `text-${messages.length}-${createHash('sha1').update(value).digest('hex').slice(0, 10)}`,
+        role: currentRole,
+        text: value,
+        createdAt: null,
+      });
+    }
+    currentText = [];
+  };
+  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const heading = line.match(/^\s*(?:#{1,4}\s*)?(user|human|you|assistant|chatgpt|claude|muse)\s*:\s*(.*)$/i)
+      ?? line.match(/^\s*#{1,4}\s*(user|human|you|assistant|chatgpt|claude|muse)\s*$/i);
+    if (!heading) {
+      if (currentRole) currentText.push(line);
+      continue;
+    }
+    flush();
+    currentRole = roleOf(heading[1]);
+    if (heading[2]) currentText.push(heading[2]);
+  }
+  flush();
+  if (!messages.length || !messages.some((message) => message.role === 'user')) return [];
+  const id = createHash('sha256').update(`${filename}:${text}`).digest('hex').slice(0, 24);
+  return [{
+    id: `${provider}-${id}`,
+    title: filename.replace(/\.[^.]+$/, '') || 'Imported conversation',
+    createdAt: null,
+    updatedAt: null,
+    messages,
+  }];
+}
+
 export async function parseChatGPTExport(
   buffer: Buffer,
   filename: string,
+  provider: ChatExportProvider = 'chatgpt',
 ): Promise<{ conversations: ChatGPTExportConversation[]; inventory: ChatGPTExportInventory }> {
   const isZip = filename.toLowerCase().endsWith('.zip') || buffer.subarray(0, 2).toString() === 'PK';
   if (!isZip) {
     const text = buffer.toString('utf8');
     if (isLoreBookMemoryHandoff(text)) return parseLoreBookMemoryHandoff(text, filename);
+    if (/\.(md|txt)$/i.test(filename)) {
+      const conversations = parseTextTranscript(text, filename, provider);
+      if (conversations.length) {
+        const messages = conversations.flatMap((conversation) => conversation.messages);
+        const userMessages = messages.filter((message) => message.role === 'user').length;
+        const assistantMessages = messages.filter((message) => message.role === 'assistant').length;
+        return {
+          conversations,
+          inventory: {
+            conversations: conversations.map((conversation) => ({
+              id: conversation.id,
+              title: conversation.title,
+              createdAt: null,
+              updatedAt: null,
+              messageCount: messages.length,
+              userMessageCount: userMessages,
+              assistantMessageCount: assistantMessages,
+              preview: messages.find((message) => message.role === 'user')?.text.slice(0, 180) ?? '',
+            })),
+            conversationCount: conversations.length,
+            messageCount: messages.length,
+            userMessageCount: userMessages,
+            assistantMessageCount: assistantMessages,
+            candidateClaimCount: 0,
+            earliestAt: null,
+            latestAt: null,
+            sourceFiles: [filename],
+          },
+        };
+      }
+      throw new Error('Transcript not recognized. Label turns as User: and Assistant: before importing.');
+    }
   }
 
   const sources = await jsonSources(buffer, filename);
@@ -379,14 +488,14 @@ export async function parseChatGPTExport(
   let index = 0;
   for (const source of sources) {
     for (const raw of conversationArrays(source.value)) {
-      const parsed = parseConversation(raw, index++);
+      const parsed = parseConversation(raw, index++, provider);
       const existing = byId.get(parsed.id);
       if (!existing || parsed.messages.length > existing.messages.length) byId.set(parsed.id, parsed);
     }
   }
 
   const conversations = [...byId.values()].sort((a, b) =>
-    String(b.updatedAt ?? b.createdAt ?? '').localeCompare(String(a.updatedAt ?? a.createdAt ?? '')),
+    String(a.createdAt ?? a.updatedAt ?? '').localeCompare(String(b.createdAt ?? b.updatedAt ?? '')),
   );
   const timestamps = conversations
     .flatMap((conversation) => [conversation.createdAt, conversation.updatedAt])

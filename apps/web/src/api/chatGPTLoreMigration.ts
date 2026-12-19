@@ -15,6 +15,8 @@ export type ChatGPTConversationSummary = {
   preview: string;
 };
 
+export type ChatExportProvider = 'chatgpt' | 'claude' | 'muse' | 'generic';
+
 export type ChatGPTExportInventory = {
   conversations: ChatGPTConversationSummary[];
   conversationCount: number;
@@ -60,7 +62,7 @@ async function authToken(): Promise<string> {
   return token;
 }
 
-export async function analyzeChatGPTExport(file: File): Promise<{
+export async function analyzeChatGPTExport(file: File, provider: ChatExportProvider = 'chatgpt'): Promise<{
   success: true;
   sourceFileId: string;
   reused: boolean;
@@ -70,6 +72,7 @@ export async function analyzeChatGPTExport(file: File): Promise<{
   await acquireCsrfToken(token, API_URL);
   const body = new FormData();
   body.append('file', file);
+  body.append('provider', provider);
   const response = await fetch(`${API_URL}/api/documents/chatgpt-export/analyze`, {
     method: 'POST',
     headers: addCsrfHeaders({ Authorization: `Bearer ${token}` }),
