@@ -23,9 +23,9 @@ vi.mock('../../src/services/entities/certifiedEntityIndexService', () => ({
   listCertifiedEntities: (...args: unknown[]) => mockListCertified(...args),
 }));
 
-vi.mock('../../src/services/timeline/timelineEngine', () => ({
-  TimelineEngine: class {
-    getTimeline = (...args: unknown[]) => mockGetTimeline(...args);
+vi.mock('../../src/services/chronologyV2/stitchedTimelineService', () => ({
+  stitchedTimelineService: {
+    getStitchedTimeline: (...args: unknown[]) => mockGetTimeline(...args),
   },
 }));
 
@@ -60,7 +60,7 @@ vi.mock('../../src/mcp/mcpAuditService', () => ({
   auditMcpToolCall: (...args: unknown[]) => mockAudit(...args),
 }));
 
-import { mcpSearchMemories, mcpSearchEntities } from '../../src/mcp/mcpDomainService';
+import { mcpGetTimeline, mcpSearchMemories, mcpSearchEntities } from '../../src/mcp/mcpDomainService';
 
 const ctx: McpAuthContext = {
   user: { id: 'user-1', email: 'a@b.com' },
@@ -118,5 +118,55 @@ describe('mcpDomainService', () => {
     expect(result.data.count).toBe(1);
     expect(result.data.entities[0]?.displayName).toBe('Alice');
     expect(result.provenance.sources[0]?.artifact_id).toBe('char-1');
+  });
+  it('get_timeline reads the stitched chronology instead of the legacy timeline_events table', async () => {
+    mockGetTimeline.mockResolvedValue({
+      scope_type: 'global',
+      scope_id: 'g',
+      scope_label: null,
+      has_user_order: false,
+      items: [
+        {
+          id: 'evt-1',
+          kind: 'event',
+          sourceId: 'resolved-1',
+          sourceIds: ['resolved-1'],
+          sourceKind: 'resolved_event',
+          sourceType: 'resolved_event',
+          sortTime: '2026-03-01T00:00:00.000Z',
+          occurredAt: '2026-03-01T00:00:00.000Z',
+          userSortIndex: null,
+          title: 'Started the new job',
+          body: 'First day at the studio.',
+          tags: ['career'],
+          confidence: 0.9,
+        },
+      ],
+    });
+
+    const result = await mcpGetTimeline(
+      { ...ctx, scopes: ['timeline:read'] },
+      { start_date: '2026-01-01', end_date: '2026-12-31' }
+    );
+
+    expect(mockGetTimeline).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ scope_type: 'global', start_time: '2026-01-01T00:00:00.000Z' })
+    );
+    expect(result.ok).toBe(true);
+    const data = (result as { data: { events: Array<Record<string, unknown>>; count: number } }).data;
+    expect(data.count).toBe(1);
+    expect(data.events[0]).toMatchObject({
+      id: 'evt-1',
+      title: 'Started the new job',
+      event_date: '2026-03-01T00:00:00.000Z',
+      source_kind: 'resolved_event',
+    });
+  });
+
+  it('get_timeline passes a char_ entity through as a character filter', async () => {
+    mockGetTimeline.mockResolvedValue({ scope_type: 'global', scope_id: 'g', scope_label: null, has_user_order: false, items: [] });
+    await mcpGetTimeline(ctx, { start_date: '2026-01-01', end_date: '2026-12-31', entity_id: 'char_abc' });
+    expect(mockGetTimeline).toHaveBeenCalledWith('user-1', expect.objectContaining({ character_id: 'abc' }));
   });
 });
