@@ -767,11 +767,17 @@ export class StitchedTimelineService {
       }
     }
 
-    const [moments, timelineEventsRes, resolvedEventsRes, orderMap, temporalRelations, narrativeRelations] =
+    const [datedMoments, undatedMoments, timelineEventsRes, resolvedEventsRes, orderMap, temporalRelations, narrativeRelations] =
       await Promise.all([
         chronologyService.getChronologicalOrder(userId, startTime, endTime, undefined, {
           includeReviewPending: true,
         }),
+        // Undated entries (posts, passing thoughts, opinions) surface in the
+        // global unresolved tray by when they were said. Arc scopes stay
+        // occurrence-only.
+        scopeType === 'global'
+          ? chronologyService.getUndatedEntries(userId, startTime ? dayBoundary(startTime, 'start') : undefined, endTime ? dayBoundary(endTime, 'end') : undefined)
+          : Promise.resolve([]),
         (async () => {
           let query = supabaseAdmin
             .from('timeline_events')
@@ -801,6 +807,7 @@ export class StitchedTimelineService {
         loadNarrativeRelations(userId),
       ]);
 
+    const moments = [...datedMoments, ...undatedMoments];
     const { data: eventRows, error: eventsError } = timelineEventsRes;
     const resolvedRows = resolvedEventsRes.rows;
     const dataErrors: NonNullable<StitchedTimelineResult['data_errors']> = [];

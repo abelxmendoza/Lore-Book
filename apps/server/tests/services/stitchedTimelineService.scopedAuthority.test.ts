@@ -7,7 +7,7 @@ vi.mock('../../src/services/supabaseClient', () => ({
   supabaseAdmin: { from: vi.fn() },
 }));
 vi.mock('../../src/services/chronologyV2/chronologyService', () => ({
-  chronologyService: { getChronologicalOrder: vi.fn() },
+  chronologyService: { getChronologicalOrder: vi.fn(), getUndatedEntries: vi.fn(async () => []) },
 }));
 vi.mock('../../src/logger', () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },

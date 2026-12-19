@@ -133,6 +133,72 @@ export class ChronologyService {
    * Get chronological order of all memories for a user
    * Optionally filter by timeline IDs
    */
+  /**
+   * Journal entries with no known occurrence date (journal_entries.date IS
+   * NULL): X posts, passing thoughts, opinions, or talk about the future.
+   * They are not in chronology_index on purpose. Returned here keyed by when
+   * they were said (metadata.mentionedAt, else created_at) so a timeline can
+   * show them as "said on" items without treating that time as occurrence.
+   * start_time is the said-on time; temporal_source is always
+   * 'recording_fallback'.
+   */
+  async getUndatedEntries(
+    userId: string,
+    startTime?: string,
+    endTime?: string,
+    limit = 500,
+  ): Promise<ChronologyEntry[]> {
+    // A post is synced after it is written, so created_at >= said-on time.
+    // Filtering created_at >= start is therefore safe; the precise window
+    // check on the said-on time happens below.
+    let data: any[] | null = null;
+    try {
+      let query = supabaseAdmin
+        .from('journal_entries')
+        .select('id, user_id, content, source, tags, created_at, metadata, time_confidence')
+        .eq('user_id', userId)
+        .is('date', null)
+        .order('created_at', { ascending: false })
+        .limit(limit);
+      if (startTime) query = query.gte('created_at', startTime);
+      const result = await query;
+      if (result.error) throw result.error;
+      data = result.data as any[] | null;
+    } catch (error) {
+      // The undated tray is supplementary: never fail a timeline over it.
+      logger.warn({ error, userId }, 'Failed to load undated journal entries');
+      return [];
+    }
+    const lower = startTime ? Date.parse(startTime) : -Infinity;
+    const upper = endTime ? Date.parse(endTime) : Infinity;
+    const rows: ChronologyEntry[] = [];
+    for (const journal of (data ?? []) as any[]) {
+      const metadata = (journal.metadata ?? {}) as Record<string, unknown>;
+      const mentioned = typeof metadata.mentionedAt === 'string' ? metadata.mentionedAt : null;
+      const saidAt = mentioned && Number.isFinite(Date.parse(mentioned)) ? mentioned : journal.created_at;
+      const at = Date.parse(saidAt ?? '');
+      if (!Number.isFinite(at) || at < lower || at > upper) continue;
+      rows.push({
+        id: `undated:${journal.id}`,
+        user_id: journal.user_id,
+        journal_entry_id: journal.id,
+        start_time: new Date(at).toISOString(),
+        end_time: null,
+        time_precision: 'unknown' as TimePrecision,
+        time_confidence: typeof journal.time_confidence === 'number' ? journal.time_confidence : 0.05,
+        content: journal.content || '',
+        source_type: journal.source || 'manual',
+        recorded_at: journal.created_at ?? null,
+        mentioned_at: new Date(at).toISOString(),
+        temporal_source: 'recording_fallback',
+        tags: journal.tags || [],
+        metadata,
+        timeline_memberships: [],
+      });
+    }
+    return rows.sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time));
+  }
+
   async getChronologicalOrder(
     userId: string,
     startTime?: string,
@@ -238,7 +304,12 @@ export class ChronologyService {
         content: journal.content || '',
         source_type: sourceType,
         recorded_at: journal.created_at ?? null,
-        mentioned_at: /chat|conversation/i.test(sourceType) ? journal.created_at ?? null : null,
+        mentioned_at:
+          typeof metadata.mentionedAt === 'string'
+            ? metadata.mentionedAt
+            : /chat|conversation/i.test(sourceType)
+              ? journal.created_at ?? null
+              : null,
         temporal_source: inferredTemporalSource,
         tags: journal.tags || [],
         metadata,

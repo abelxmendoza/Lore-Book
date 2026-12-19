@@ -9,7 +9,7 @@ vi.mock('../../src/services/supabaseClient', () => ({
   supabaseAdmin: { from: vi.fn() },
 }));
 vi.mock('../../src/services/chronologyV2/chronologyService', () => ({
-  chronologyService: { getChronologicalOrder: vi.fn() },
+  chronologyService: { getChronologicalOrder: vi.fn(), getUndatedEntries: vi.fn(async () => []) },
 }));
 vi.mock('../../src/logger', () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
@@ -404,4 +404,43 @@ describe('stitchedTimelineService — canonical occurrence on the real productio
     expect(timeline.summary.firstKnownOccurrenceAt).toBe(wmaDates['evt-met-maya']);
     expect(timeline.summary.lastKnownOccurrenceAt).toBe(wmaDates['evt-memovault']);
   });
+
+  it('undated posts land in the unresolved tray by post time, never as occurrence', async () => {
+    mockTables([]);
+    vi.mocked(chronologyService.getUndatedEntries).mockResolvedValue([
+      {
+        id: 'undated:post-1',
+        user_id: 'user-1',
+        journal_entry_id: 'post-1',
+        start_time: '2026-12-16T05:52:57.000Z',
+        end_time: null,
+        time_precision: 'unknown',
+        time_confidence: 0.05,
+        content: 'next year to the moon',
+        source_type: 'x',
+        recorded_at: '2026-12-19T08:00:00.000Z',
+        mentioned_at: '2026-12-16T05:52:57.000Z',
+        temporal_source: 'recording_fallback',
+        tags: ['x-import'],
+        metadata: { occurrenceStatus: 'unresolved' },
+        timeline_memberships: [],
+      },
+    ] as any);
+
+    const result = await stitchedTimelineService.getStitchedTimeline('user-1', {
+      start_time: '2026-12-01',
+      end_time: '2026-12-31',
+    });
+
+    expect(chronologyService.getUndatedEntries).toHaveBeenCalledWith(
+      'user-1',
+      '2026-12-01T00:00:00.000Z',
+      '2026-12-31T23:59:59.999Z',
+    );
+    expect(result.items.find((i) => i.sourceId === 'post-1')).toBeUndefined();
+    const post = (result.unresolved_items ?? []).find((i) => i.sourceId === 'post-1');
+    expect(post).toBeTruthy();
+    expect(post?.occurredAt ?? null).toBeNull();
+  });
+
 });

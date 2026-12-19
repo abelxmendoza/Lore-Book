@@ -113,3 +113,69 @@ describe('chronologyService.getChronologicalOrder — temporal_source authority'
     expect(result[0].time_confidence).toBe(1.0);
   });
 });
+
+describe('chronologyService.getUndatedEntries', () => {
+  beforeEach(() => fromMock.mockReset());
+
+  function mockUndated(rows: unknown[]) {
+    const chain: any = {
+      select: () => chain,
+      eq: () => chain,
+      is: () => chain,
+      order: () => chain,
+      limit: () => chain,
+      gte: () => chain,
+      then: (resolve: (v: unknown) => unknown) => resolve({ data: rows, error: null }),
+    };
+    fromMock.mockImplementation(() => chain);
+  }
+
+  it('keys undated entries by when they were said and never marks them as occurrence', async () => {
+    mockUndated([
+      {
+        id: 'post-in',
+        user_id: 'user-1',
+        content: 'jk we still going to the moon next year',
+        source: 'x',
+        tags: ['x-import'],
+        created_at: '2026-12-19T08:00:00Z',
+        metadata: { mentionedAt: '2026-12-16T07:08:34.000Z' },
+        time_confidence: 0.05,
+      },
+      {
+        id: 'post-out',
+        user_id: 'user-1',
+        content: 'old thought',
+        source: 'x',
+        tags: [],
+        created_at: '2026-12-19T08:00:00Z',
+        metadata: { mentionedAt: '2026-10-01T00:00:00.000Z' },
+        time_confidence: 0.05,
+      },
+      {
+        id: 'note-no-mention',
+        user_id: 'user-1',
+        content: 'passing thought',
+        source: 'chat',
+        tags: [],
+        created_at: '2026-12-18T10:00:00Z',
+        metadata: {},
+        time_confidence: 0.05,
+      },
+    ]);
+
+    const rows = await chronologyService.getUndatedEntries(
+      'user-1',
+      '2026-12-01T00:00:00.000Z',
+      '2026-12-31T23:59:59.999Z',
+    );
+
+    expect(rows.map((r) => r.journal_entry_id)).toEqual(['post-in', 'note-no-mention']);
+    expect(rows[0]).toMatchObject({
+      start_time: '2026-12-16T07:08:34.000Z',
+      mentioned_at: '2026-12-16T07:08:34.000Z',
+      temporal_source: 'recording_fallback',
+    });
+    expect(rows[1].start_time).toBe('2026-12-18T10:00:00.000Z');
+  });
+});
