@@ -246,11 +246,14 @@ export default function Landing() {
                   <div className="rounded-lg bg-cyan-500/20 p-2 flex-shrink-0">
                     <Lock className="h-5 w-5 text-cyan-400" />
                   </div>
-                  <h3 className="text-lg font-semibold text-white">Your record, yours alone</h3>
+                  <h3 className="text-lg font-semibold text-white">Aware of your whole life, yours alone</h3>
                 </div>
                 <p className="text-white/70 text-sm leading-relaxed">
-                  Encrypted by default. Your data is never sold or used to train models. Export everything
-                  LoreBook holds about you, anytime.
+                  LoreBook keeps one whole-life record that every AI you connect can search and add
+                  to — with auto-filing for notable events when you opt in. Your lore belongs to your
+                  account: only agents you connect can read and write it, and you can disconnect
+                  them anytime. Your data is never sold or used to train models, and you can export
+                  everything LoreBook holds about you.
                 </p>
               </div>
             </div>

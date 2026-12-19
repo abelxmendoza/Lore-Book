@@ -67,8 +67,9 @@ export const MultiAiSection = () => {
             Bring the AI <span className="text-primary">you already use</span>
           </h2>
           <p className="text-base sm:text-lg text-white/70 max-w-2xl mx-auto">
-            Connect it to LoreBook once. It can read your lore before it answers, and add to it when
-            something matters.
+            Connect it to LoreBook once. It can search your whole life story by meaning before it
+            answers — and, if you turn on auto-filing, add notable life events to your record as
+            they come up, without asking each time. One record, every AI you use.
           </p>
         </div>
 

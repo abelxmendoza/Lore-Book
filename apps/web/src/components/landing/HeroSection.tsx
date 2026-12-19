@@ -119,8 +119,8 @@ export const HeroSection = () => {
 
             <div className="hero-logo-support">
               <p className="hero-copy-lead">
-                Talk naturally. Mention someone once — LoreBook carries them into every conversation
-                after.
+                Talk naturally. LoreBook stays aware of your whole life — and carries it into every
+                conversation, with every AI you use.
               </p>
 
               <div className="hero-copy-actions">
