@@ -9,12 +9,22 @@
   },
   "homepage": "https://lorebookai.com",
   "repository": "https://github.com/abelxmendoza/Lore-Book",
-  "keywords": ["memory", "journal", "timeline", "life-log", "mcp", "lorebook"],
+  "license": "MIT",
+  "keywords": [
+    "memory",
+    "journal",
+    "timeline",
+    "life-log",
+    "mcp",
+    "lorebook"
+  ],
   "icon": "./logo.png",
   "documentationUrl": "https://lorebookai.com",
   "privacyPolicyUrl": "https://lorebookai.com/privacy",
   "termsOfServiceUrl": "https://lorebookai.com/terms",
   "network": {
-    "hosts": ["lore-book-production.up.railway.app"]
+    "hosts": [
+      "lore-book-production.up.railway.app"
+    ]
   }
 }
