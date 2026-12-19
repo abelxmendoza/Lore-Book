@@ -13,6 +13,14 @@ const AUTO_FILE_ON = {
 };
 
 describe('buildMcpServerInstructions — auto-file notable events', () => {
+  it('carries the whole-life privacy line in both modes', () => {
+    for (const prefs of [undefined, AUTO_FILE_ON]) {
+      const text = buildMcpServerInstructions(prefs);
+      expect(text).toContain('private whole-life record');
+      expect(text).toContain('never share it with third parties or put it in public outputs');
+    }
+  });
+
   it('defaults to explicit-intent writes (auto-file off)', () => {
     for (const prefs of [undefined, null, {}, { autoFileNotableEvents: false }]) {
       const text = buildMcpServerInstructions(prefs);
@@ -50,9 +58,6 @@ describe('buildMcpServerInstructions — auto-file notable events', () => {
       expect(text).toContain('cite them in responses');
       expect(text).toContain('hivemind_where_i_left_off');
       expect(text).toContain('Secrets may be written to Hivemind');
-      // Whole-life record privacy line, in both modes.
-      expect(text).toContain("private whole-life record");
-      expect(text).toContain('never share it with third parties or put it in public outputs');
     }
   });
 
