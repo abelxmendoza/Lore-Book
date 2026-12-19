@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Plug } from 'lucide-react';
+import { ArrowRight, Check, Copy, Plug, Puzzle } from 'lucide-react';
 
 import { saveAuthReturnPath } from '../../lib/authReturnPath';
 import { useAuth } from '../../lib/supabase';
@@ -19,6 +19,43 @@ const STEPS = [
   { title: 'Approve it', body: 'Sign in and see exactly what that AI can read or write.' },
   { title: 'Keep talking', body: 'It knows your story, and new moments land in the same record.' },
 ];
+
+const CLAUDE_CODE_INSTALL = [
+  '/plugin marketplace add abelxmendoza/Lore-Book',
+  '/plugin install lorebook@lorebook',
+].join('\n');
+
+const MUSE_PLUGIN_URL = 'https://github.com/abelxmendoza/Lore-Book/tree/main/plugins/muse';
+
+const CopyInstall = ({ text }: { text: string }) => {
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <div className="relative mt-3">
+      <pre className="overflow-x-auto rounded-lg bg-black/60 border border-white/10 p-3 pr-12 text-xs text-white/80">
+        <code>{text}</code>
+      </pre>
+      <button
+        type="button"
+        onClick={copy}
+        aria-label={copied ? 'Copied install commands' : 'Copy install commands'}
+        className="absolute top-2 right-2 rounded-md p-1.5 text-white/60 hover:text-white hover:bg-white/10"
+      >
+        {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+      </button>
+    </div>
+  );
+};
 
 const AiLogo = ({ name, domain }: { name: string; domain: string }) => {
   const [failed, setFailed] = useState(false);
@@ -107,6 +144,46 @@ export const MultiAiSection = () => {
             </li>
           ))}
         </ol>
+
+        <div className="mt-12" aria-labelledby="lorebook-plugins-heading">
+          <h3
+            id="lorebook-plugins-heading"
+            className="flex items-center justify-center gap-2 text-xl sm:text-2xl font-semibold text-white mb-2"
+          >
+            <Puzzle className="h-5 w-5 text-primary" aria-hidden="true" />
+            Or install a plugin
+          </h3>
+          <p className="text-center text-sm text-white/65 max-w-2xl mx-auto mb-6">
+            Plugins set up the connection and teach your AI how to use LoreBook well: read your
+            story before answering, and file new moments the right way.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-xl border border-white/10 bg-black/40 p-5">
+              <h4 className="font-semibold text-white">Claude Code</h4>
+              <p className="text-sm text-white/65 mt-1">
+                Run these two commands in Claude Code. The plugin is also in review for Claude&apos;s
+                plugin directory.
+              </p>
+              <CopyInstall text={CLAUDE_CODE_INSTALL} />
+            </div>
+            <div className="rounded-xl border border-white/10 bg-black/40 p-5 flex flex-col">
+              <h4 className="font-semibold text-white">Muse</h4>
+              <p className="text-sm text-white/65 mt-1">
+                Download the plugin folder, hand it to your Muse, and say &ldquo;Install the LoreBook
+                plugin from this folder and connect my LoreBook.&rdquo;
+              </p>
+              <a
+                href={MUSE_PLUGIN_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 inline-flex items-center text-sm font-medium text-primary hover:underline"
+              >
+                Get the Muse plugin
+                <ArrowRight className="ml-1 h-4 w-4" aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </div>
 
         <div className="text-center mt-10">
           <Button type="button" size="lg" onClick={connect}>

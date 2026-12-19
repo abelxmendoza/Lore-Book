@@ -45,4 +45,13 @@ describe('MultiAiSection', () => {
     expect(screen.getByText('/login')).toBeInTheDocument();
     expect(consumeAuthReturnPath()).toBe('/account?tab=integrations');
   });
+
+  it('shows how to install the Claude Code and Muse plugins', () => {
+    render(<MemoryRouter><MultiAiSection /></MemoryRouter>);
+    expect(screen.getByText(/plugin install lorebook@lorebook/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Get the Muse plugin/i })).toHaveAttribute(
+      'href',
+      'https://github.com/abelxmendoza/Lore-Book/tree/main/plugins/muse',
+    );
+  });
 });
