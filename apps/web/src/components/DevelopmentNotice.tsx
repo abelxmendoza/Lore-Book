@@ -49,7 +49,8 @@ export function DevelopmentNotice() {
   if (!config.dev.showDevNotice || !open) return null;
 
   const title = returning ? "What's new in LoreBook" : 'Welcome to LoreBook';
-  const lede = 'LoreBook is in early alpha. Things will change and sometimes break.';
+  const lede =
+    'LoreBook is in early alpha. Things will change and sometimes break — tell us what you hit, good or bad, and it shapes what ships next.';
 
   return (
     <div

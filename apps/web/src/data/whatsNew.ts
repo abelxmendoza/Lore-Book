@@ -20,6 +20,22 @@ export const WHATS_NEW_LEGACY_DISMISS_KEY = 'dev-notice-dismissed';
 
 export const CURATED_WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-19-auto-file-notable-events',
+    date: '2026-12-19',
+    theme: 'connect',
+    title: 'Agents can auto-file notable events',
+    summary:
+      'Turn on "Auto-file notable events" in Living Memory and your connected AI files job milestones, moves, new people, and other notable moments as they come up — no asking each time. Off by default; turn it off anytime.',
+  },
+  {
+    id: '2026-12-19-whole-life-search',
+    date: '2026-12-19',
+    theme: 'connect',
+    title: 'One whole-life record, every AI',
+    summary:
+      'Semantic search across your life story is live for connected agents, so Claude, ChatGPT, Muse, and any MCP-ready AI can find what matters by meaning — and all of them write to the same record. Your lore belongs to your account; only agents you connect can read and write it.',
+  },
+  {
     id: '2026-11-27-hivemind-for-everyone',
     date: '2026-11-27',
     theme: 'hivemind',

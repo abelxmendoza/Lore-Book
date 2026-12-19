@@ -50,6 +50,9 @@ describe('buildMcpServerInstructions — auto-file notable events', () => {
       expect(text).toContain('cite them in responses');
       expect(text).toContain('hivemind_where_i_left_off');
       expect(text).toContain('Never store secrets in Hivemind');
+      // Whole-life record privacy line, in both modes.
+      expect(text).toContain("private whole-life record");
+      expect(text).toContain('never share it with third parties or put it in public outputs');
     }
   });
 
