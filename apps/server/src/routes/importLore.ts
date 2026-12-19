@@ -1,0 +1,62 @@
+import { Router } from 'express';
+import { z } from 'zod';
+
+import { logger } from '../logger';
+import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
+import {
+  importLoreEntries,
+  LoreImportGateError,
+  LoreImportValidationError,
+  MAX_IMPORT_ENTRIES,
+  MAX_IMPORT_ENTRY_CHARS,
+} from '../services/import/loreImportService';
+
+const router = Router();
+
+const importLoreSchema = z.object({
+  entries: z
+    .array(
+      z.object({
+        text: z.string(),
+        occurredAt: z.string().max(64).optional(),
+        source: z.string().max(60).optional(),
+      }),
+    )
+    .min(1)
+    .max(MAX_IMPORT_ENTRIES),
+});
+
+/**
+ * POST /api/import/lore
+ * "Import your lore" — bulk-transfer existing lore (memories exported from
+ * another AI assistant, notes, a life-story document) into LoreBook.
+ * Each entry runs through the same ingestion pipeline as ingest_story with
+ * provenance source='import'. Per-entry results; partial failure does not
+ * fail the batch. Caps: ≤200 entries/request, ≤20,000 chars/entry.
+ */
+router.post('/lore', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const parsed = importLoreSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: 'invalid_import_batch',
+      message: `Send { entries: [{ text, occurredAt?, source? }] } with 1-${MAX_IMPORT_ENTRIES} entries, each at most ${MAX_IMPORT_ENTRY_CHARS} characters.`,
+      details: parsed.error.flatten(),
+    });
+  }
+
+  try {
+    const result = await importLoreEntries(req.user!.id, parsed.data.entries);
+    return res.json(result);
+  } catch (error) {
+    if (error instanceof LoreImportGateError) {
+      return res.status(403).json({ error: error.code, message: error.message });
+    }
+    if (error instanceof LoreImportValidationError) {
+      return res.status(400).json({ error: error.code, message: error.message });
+    }
+    logger.error({ error, userId: req.user?.id }, 'Failed to import lore');
+    return res.status(500).json({ error: 'Failed to import lore' });
+  }
+});
+
+export const importLoreRouter = router;

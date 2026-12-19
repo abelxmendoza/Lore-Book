@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   ClipboardCheck,
+  Import,
   Link2,
   PauseCircle,
   Shield,
@@ -186,6 +187,14 @@ export function LivingMemoryPanel() {
       <section className="space-y-3">
         <h3 className="text-sm font-medium text-white/80">Govern what already exists</h3>
         <div className="grid gap-2 sm:grid-cols-2">
+          <Button
+            variant="outline"
+            className="justify-start gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10"
+            onClick={() => navigate('/discovery/import-lore')}
+          >
+            <Import className="h-4 w-4 text-emerald-300" />
+            Import your lore
+          </Button>
           <Button
             variant="outline"
             className="justify-start gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10"

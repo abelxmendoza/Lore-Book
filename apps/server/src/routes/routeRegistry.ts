@@ -93,6 +93,7 @@ import timeRouter from './time';
 import { privacyRouter } from './privacy';
 import { subscriptionRouter } from './subscription';
 import { userRouter } from './user';
+import { importLoreRouter } from './importLore';
 import { hivemindRouter } from './hivemind';
 import { securityRouter } from './security';
 import { essenceRouter } from './essence';
@@ -307,6 +308,13 @@ export const routeRegistry: RouteEntry[] = [
     router: userRouter,
     classification: 'CORE_RUNTIME',
     description: 'User profile, ToS acceptance, settings',
+  },
+  {
+    path: '/api/import',
+    router: importLoreRouter,
+    requiresAuth: true,
+    classification: 'CORE_RUNTIME',
+    description: 'Import your lore — bulk transfer of existing lore into the ingestion pipeline',
   },
   {
     path: '/api/hivemind',
