@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { consentReturnPathFromReturnTo, decodePendingConsent } from './oauthConsent';
 
+function encode(value: unknown): string {
+  return btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/**
+ * The exact shape the server issues (signPendingAuthorize in
+ * apps/server/src/mcp/oauth/mcpOAuthJwt.ts): two parts,
+ * `<base64url(payload)>.<base64url(hmac)>`, no JWT header. Fabricating a
+ * three-part JWT here is what let the consent page ship rejecting every
+ * real connection link as "missing or invalid".
+ */
 function pendingToken(payload: Record<string, unknown>): string {
-  const encode = (value: unknown) =>
-    btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `${encode({ alg: 'HS256' })}.${encode(payload)}.signature`;
+  return `${encode(payload)}.c2lnbmF0dXJl`;
 }
 
 describe('decodePendingConsent', () => {
@@ -27,7 +36,18 @@ describe('decodePendingConsent', () => {
 
   it('rejects malformed tokens', () => {
     expect(decodePendingConsent('nope')).toBeNull();
+    expect(decodePendingConsent('a.b')).toBeNull();
     expect(decodePendingConsent('a.b.c')).toBeNull();
+    expect(decodePendingConsent('a.b.c.d')).toBeNull();
+  });
+
+  it('still decodes a three-part token with the payload in the middle', () => {
+    const token = `${encode({ alg: 'HS256' })}.${encode({
+      client_id: 'mcp_abc',
+      scope: 'memory:read',
+      redirect_uri: 'https://agent.meta.ai/api/hatch/oauth/callback',
+    })}.signature`;
+    expect(decodePendingConsent(token)?.scopes).toEqual(['memory:read']);
   });
 });
 
