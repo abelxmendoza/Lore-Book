@@ -5,6 +5,7 @@ import { memoryReviewQueueService } from '../memoryReviewQueueService';
 import { selfCharacterService } from '../selfCharacterService';
 
 import type {
+  ChatExportProvider,
   ChatGPTExportConversation,
   ChatGPTMemoryHandoffClaim,
 } from './chatGPTExportParser';
@@ -184,8 +185,13 @@ export class ChatGPTLoreMigrationService {
     userId: string;
     sourceFileId: string;
     conversations: ChatGPTExportConversation[];
+    sourceProvider?: ChatExportProvider;
     includeSensitive?: boolean;
   }): Promise<ChatGPTLoreMigrationStats> {
+    const sourceProvider = params.sourceProvider ?? 'chatgpt';
+    const providerLabel = sourceProvider === 'chatgpt' ? 'ChatGPT'
+      : sourceProvider === 'claude' ? 'Claude'
+        : sourceProvider === 'muse' ? 'Muse' : 'chatbot';
     const stats = emptyStats();
     const self = await selfCharacterService.ensureSelfCharacter(params.userId);
     if (!self?.id) throw new Error('LoreBook could not resolve your self profile.');
@@ -205,7 +211,7 @@ export class ChatGPTLoreMigrationService {
           text: string;
           category: ChatGPTLoreCategory;
           confidence: number;
-          source: 'chatgpt_export' | 'chatgpt_memory_handoff';
+          source: 'chatgpt_export' | 'chatgpt_memory_handoff' | 'chatbot_export';
           authority: 'user_authored' | 'assistant_recalled_review_required';
           metadata?: Record<string, unknown>;
         }> = [];
@@ -247,7 +253,7 @@ export class ChatGPTLoreMigrationService {
               text,
               category: classifyChatGPTLoreCategory(text),
               confidence: 0.82,
-              source: 'chatgpt_export' as const,
+              source: sourceProvider === 'chatgpt' ? 'chatgpt_export' as const : 'chatbot_export' as const,
               authority: 'user_authored' as const,
             })),
           );
@@ -258,13 +264,14 @@ export class ChatGPTLoreMigrationService {
         for (const candidate of candidates) {
           const claimText = candidate.text;
           const category = candidate.category;
-          const evidenceId = `chatgpt:${params.sourceFileId}:${conversation.id}:${message.id}`;
+          const evidenceId = `${sourceProvider}:${params.sourceFileId}:${conversation.id}:${message.id}`;
           const claim = {
             text: claimText,
             confidence: candidate.confidence,
             metadata: {
               force_review: true,
               source: candidate.source,
+              source_provider: sourceProvider,
               source_file_id: params.sourceFileId,
               source_conversation_id: conversation.id,
               source_conversation_title: conversation.title,
@@ -273,7 +280,7 @@ export class ChatGPTLoreMigrationService {
               extracted_unit_id: evidenceId,
               authority: candidate.authority,
               category,
-              group_label: `ChatGPT import · ${CATEGORY_LABELS[category]}`,
+              group_label: `${providerLabel} import · ${CATEGORY_LABELS[category]}`,
               import_fingerprint: createHash('sha256').update(evidenceId).digest('hex'),
               ...candidate.metadata,
             },
