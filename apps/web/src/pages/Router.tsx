@@ -16,11 +16,7 @@ const ChatDiagnostics = lazy(() => import('../routes/ChatDiagnostics'));
 // Lazy load user routes
 const Onboarding = lazy(() => import('../routes/Onboarding'));
 const AccountCenter = lazy(() => import('../routes/AccountCenter'));
-const IntegrationSettingsPage = lazy(() =>
-  import('../features/integrations/IntegrationSettingsPage').then((m) => ({
-    default: m.IntegrationSettingsPage,
-  }))
-);
+/* IntegrationSettingsPage preserved in tree; route redirects to Account Center. */
 const UpgradePage = lazy(() => import('./upgrade'));
 
 // Lazy load demo runtime (auth-free, synthetic cognition showcase)
@@ -246,14 +242,8 @@ export const Router = () => {
           </LazyRoute>
         }
       />
-      <Route
-        path="/events"
-        element={
-          <LazyRoute>
-            <ProtectedRoute access="authenticated"><App defaultSurface="events" /></ProtectedRoute>
-          </LazyRoute>
-        }
-      />
+      {/* Canonical: /memories. /events kept as redirect (component preserved). */}
+      <Route path="/events" element={<Navigate to="/memories" replace />} />
       <Route
         path="/narrative-anchors"
         element={
@@ -367,30 +357,12 @@ export const Router = () => {
           </LazyRoute>
         }
       />
-      <Route 
-        path="/continuity" 
-        element={
-          <LazyRoute>
-            <ProtectedRoute access="authenticated"><App defaultSurface="continuity" /></ProtectedRoute>
-          </LazyRoute>
-        } 
-      />
-      <Route 
-        path="/subscription" 
-        element={
-          <LazyRoute>
-            <ProtectedRoute access="authenticated"><App defaultSurface="subscription" /></ProtectedRoute>
-          </LazyRoute>
-        } 
-      />
-      <Route
-        path="/pricing"
-        element={
-          <LazyRoute>
-            <ProtectedRoute access="authenticated"><App defaultSurface="pricing" /></ProtectedRoute>
-          </LazyRoute>
-        }
-      />
+      {/* Canonical: /discovery/continuity (same ContinuityDashboard). */}
+      <Route path="/continuity" element={<Navigate to="/discovery/continuity" replace />} />
+      {/* Canonical: Account Center subscription tab. */}
+      <Route path="/subscription" element={<Navigate to="/account?tab=subscription" replace />} />
+      {/* Canonical: /upgrade (has inbound links; /pricing was orphaned). */}
+      <Route path="/pricing" element={<Navigate to="/upgrade" replace />} />
       <Route
         path="/upgrade"
         element={
@@ -407,14 +379,8 @@ export const Router = () => {
           </LazyRoute>
         } 
       />
-      <Route 
-        path="/privacy" 
-        element={
-          <LazyRoute>
-            <ProtectedRoute access="authenticated"><App defaultSurface="privacy-settings" /></ProtectedRoute>
-          </LazyRoute>
-        } 
-      />
+      {/* Canonical: Account Center privacy tab (one privacy surface, one backend). */}
+      <Route path="/privacy" element={<Navigate to="/account?tab=privacy" replace />} />
 
       {/* Public Routes */}
       <Route 
@@ -485,20 +451,15 @@ export const Router = () => {
           </LazyRoute>
         } 
       />
-      {/* Settings is the Account Center; Integrations gets its own
-          deep-linkable page so "where do I see what's connected?"
-          has one obvious answer. */}
+      {/* Settings is the Account Center; integrations canonical home is
+          its Integrations tab. Old deep link redirects there. */}
       <Route
         path="/settings"
         element={<Navigate to="/account" replace />}
       />
       <Route
         path="/settings/integrations"
-        element={
-          <LazyRoute>
-            <ProtectedRoute access="authenticated"><IntegrationSettingsPage /></ProtectedRoute>
-          </LazyRoute>
-        }
+        element={<Navigate to="/account?tab=integrations" replace />}
       />
       <Route
         path="/guide"

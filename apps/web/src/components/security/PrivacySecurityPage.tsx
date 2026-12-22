@@ -310,7 +310,7 @@ export const PrivacySecurityPage = ({ onSurfaceChange }: PrivacySecurityPageProp
           </Button>
           <Button 
             variant="outline" 
-            onClick={() => onSurfaceChange?.('privacy-settings')}
+            onClick={() => navigate('/account?tab=privacy')}
             className="border-purple-500/50 text-purple-400 hover:bg-purple-500/20"
           >
             View Privacy Settings

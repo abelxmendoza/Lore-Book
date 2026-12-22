@@ -78,7 +78,7 @@ export const PrivacyAssurance = () => {
           </div>
 
           <div className="flex gap-3 pt-4">
-            <Button variant="outline" onClick={() => window.open('/privacy', '_blank')}>
+            <Button variant="outline" onClick={() => window.open('/account?tab=privacy', '_blank')}>
               View Privacy Policy
             </Button>
             <Button variant="outline" onClick={() => window.open('/terms', '_blank')}>

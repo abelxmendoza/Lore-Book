@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BookMarked, CalendarDays, MessageSquareText, Search, Sparkles, Users, BookOpen, MapPin, Crown, Compass, Settings, UserCog, HelpCircle, Images, Eye, Hash, Building2, Zap, X, Heart, Target, ExternalLink, Briefcase, TreePine, FileText, Shield, ChevronRight, Anchor, Clock3, BrainCircuit, Plug } from 'lucide-react';
+import { BookMarked, CalendarDays, MessageSquareText, Search, Sparkles, Users, BookOpen, MapPin, Compass, Settings, UserCog, HelpCircle, Images, Eye, Hash, Building2, Zap, X, Heart, Target, ExternalLink, Briefcase, TreePine, FileText, Shield, ChevronRight, Anchor, Clock3, BrainCircuit } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 
 import { Logo } from './Logo';
@@ -573,52 +573,23 @@ const SidebarContent = ({
             </div>
           )}
 
-          {/* 7. Account & help */}
+          {/* 7. Account & help — one door: Account Center holds subscription,
+              privacy, integrations, data/export tabs. */}
           <p className="mt-4 mb-1.5 text-xs font-semibold uppercase tracking-wider text-white/40 px-1">Account & help</p>
           <button
-            onClick={() => handleSurfaceChange('subscription')}
-            aria-label="Open subscription management"
-            aria-current={activeSurface === 'subscription' ? 'page' : undefined}
+            onClick={() => { navigate('/account'); onMobileDrawerClose?.(); }}
+            aria-label="Open account center"
+            aria-current={isActiveRoute('/account') ? 'page' : undefined}
             className={cn(
               "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'subscription'
+              isActiveRoute('/account')
                 ? 'border-primary bg-primary/10 text-white'
                 : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
             )}
           >
-            <Crown className="h-4 w-4 text-primary" aria-hidden="true" />
-            Subscription
+            <UserCog className="h-4 w-4 text-primary" aria-hidden="true" />
+            Account
           </button>
-          <button
-            onClick={() => handleSurfaceChange('security')}
-            aria-label="Open privacy and security settings"
-            aria-current={activeSurface === 'security' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'security'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <Shield className="h-4 w-4 text-primary" aria-hidden="true" />
-            Privacy & Security
-          </button>
-          {showRealAccount && (
-            <button
-              onClick={() => { navigate('/settings/integrations'); onMobileDrawerClose?.(); }}
-              aria-label="Open integrations settings"
-              aria-current={isActiveRoute('/settings/integrations') ? 'page' : undefined}
-              className={cn(
-                "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-                isActiveRoute('/settings/integrations')
-                  ? 'border-primary bg-primary/10 text-white'
-                  : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-              )}
-            >
-              <Plug className="h-4 w-4 text-primary" aria-hidden="true" />
-              Integrations
-            </button>
-          )}
           <button
             onClick={() => handleSurfaceChange('guide')}
             aria-label="Open user guide"

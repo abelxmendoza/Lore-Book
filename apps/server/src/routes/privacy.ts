@@ -8,8 +8,69 @@ import { Router } from 'express';
 import { logger } from '../logger';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { privacyScopeService } from '../services/privacyScopeService';
+import { supabaseAdmin } from '../services/supabaseClient';
 
 const router = Router();
+
+/**
+ * GET/PUT /api/privacy/settings — compat alias.
+ * Canonical privacy settings live at /api/user/privacy-settings (Account
+ * Center privacy tab). This alias reads/writes the SAME user_privacy_settings
+ * row so older clients cannot create a second source of truth. Only
+ * allowDataSharing is a stored field shared with the canonical endpoint;
+ * the remaining legacy fields are returned as fixed defaults.
+ */
+router.get('/settings', requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('user_privacy_settings')
+      .select('allow_data_sharing')
+      .eq('user_id', req.user!.id)
+      .single();
+    if (error && error.code !== 'PGRST116' && error.code !== 'PGRST205') throw error;
+    res.json({
+      dataRetentionDays: 365,
+      allowAnalytics: false,
+      allowDataSharing: data?.allow_data_sharing || false,
+      encryptSensitiveData: true,
+      autoDeleteAfterDays: null,
+    });
+  } catch (error) {
+    logger.error({ err: error }, 'Failed to fetch privacy settings (alias)');
+    res.status(500).json({ error: 'Failed to fetch privacy settings' });
+  }
+});
+
+router.put('/settings', requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const allowDataSharing = req.body?.allowDataSharing ?? false;
+    if (typeof allowDataSharing !== 'boolean') {
+      return res.status(400).json({ error: 'allowDataSharing must be a boolean' });
+    }
+    const { error } = await supabaseAdmin
+      .from('user_privacy_settings')
+      .upsert(
+        {
+          user_id: req.user!.id,
+          allow_data_sharing: allowDataSharing,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id' }
+      );
+    if (error && error.code !== 'PGRST205') throw error;
+    res.json({
+      dataRetentionDays: 365,
+      allowAnalytics: false,
+      allowDataSharing,
+      encryptSensitiveData: true,
+      autoDeleteAfterDays: null,
+    });
+  } catch (error) {
+    logger.error({ err: error }, 'Failed to update privacy settings (alias)');
+    res.status(500).json({ error: 'Failed to update privacy settings' });
+  }
+});
+
 
 /**
  * PATCH /api/privacy/scope

@@ -107,3 +107,27 @@ inbound links; wiring it is a product call.
 `../ui/popover`. It only survives because it is unreachable. It is in
 the held canon cluster, so it is not tooling-excluded; typecheck will
 keep flagging it until the canon surface gets a product decision.
+
+## Newly aside — duplicate-surface collapse (2026-12-21)
+
+Redirects only; nothing deleted. Canonical doors: Account Center tabs
+(privacy / integrations / subscription / data), `/upgrade`,
+`/discovery/continuity`, `/memories`. Redirected: `/privacy`,
+`/settings/integrations`, `/subscription`, `/pricing`, `/continuity`,
+`/events`.
+
+Newly unreachable, preserved in tree as drafts:
+
+- `apps/web/src/components/security/PrivacySettings.tsx` — former
+  `/privacy` page. Its toggles wrote to `/api/privacy/settings`, which
+  did not exist server-side, so they never persisted; that endpoint is
+  now a compat alias onto the same `user_privacy_settings` storage as
+  canonical `/api/user/privacy-settings`. Also held the duplicate
+  export/delete-account door (canonical: Account Center Data & Export).
+- `apps/web/src/features/integrations/IntegrationSettingsPage.tsx` —
+  former `/settings/integrations` page (same IntegrationsStack as the
+  Account Center tab).
+- App-shell `subscription` / `pricing` / `continuity` surfaces remain
+  renderable in `pages/App.tsx` but no route or sidebar entry leads to
+  them; `SubscriptionManagement`, `PricingPage`, and
+  `ContinuityDashboard` (also live via Discovery) are preserved.
