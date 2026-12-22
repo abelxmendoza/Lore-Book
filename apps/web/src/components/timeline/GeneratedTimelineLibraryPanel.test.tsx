@@ -52,7 +52,8 @@ describe('GeneratedTimelineLibraryPanel', () => {
       />,
     );
     expect(screen.getByTestId('generated-timeline-library-empty')).toBeInTheDocument();
-    expect(screen.getByText(/No generated timelines yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/No saved generated timelines on this device/i)).toBeInTheDocument();
+    expect(screen.getByText(/stored on this device only/i)).toBeInTheDocument();
   });
 
   it('opens a saved timeline from the card action', async () => {

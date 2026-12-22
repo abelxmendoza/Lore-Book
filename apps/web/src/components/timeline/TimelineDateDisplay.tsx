@@ -79,9 +79,9 @@ export function TimelineRulerAxis({
 }
 
 /** Single tick on a horizontal date ruler. */
-export function TimelineRulerTick({ x, label, major }: RulerTick) {
-  return (
-    <div className="absolute flex flex-col items-center -translate-x-1/2" style={{ left: x }}>
+export function TimelineRulerTick({ x, label, major, onJump }: RulerTick & { onJump?: () => void }) {
+  const content = (
+    <>
       <div className={`w-0.5 ${major ? 'h-5 bg-primary/80 shadow-[0_0_6px_rgba(99,102,241,0.5)]' : 'h-3 bg-white/30'}`} />
       <span
         className={`mt-0.5 whitespace-nowrap font-mono tracking-tight ${
@@ -92,6 +92,25 @@ export function TimelineRulerTick({ x, label, major }: RulerTick) {
       >
         {label}
       </span>
+    </>
+  );
+  if (onJump) {
+    return (
+      <button
+        type="button"
+        onClick={onJump}
+        aria-label={`Jump timeline to ${label}`}
+        title={`Jump to ${label}`}
+        className="absolute flex min-h-[40px] min-w-[40px] -translate-x-1/2 flex-col items-center rounded-md px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
+        style={{ left: x }}
+      >
+        {content}
+      </button>
+    );
+  }
+  return (
+    <div className="absolute flex flex-col items-center -translate-x-1/2" style={{ left: x }}>
+      {content}
     </div>
   );
 }

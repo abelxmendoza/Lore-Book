@@ -76,6 +76,7 @@ import {
   computeFullTimelineSpan,
   computeReliableTimelineSpan,
   defaultScaleForSpanDays,
+  getSwimlaneArcBarEligibility,
   shouldDrawSwimlaneArcBar,
 } from './timelineRangeAuthority';
 import type { StitchedTimelineItem } from '../../api/stitchedTimeline';
@@ -159,6 +160,40 @@ function canOpenAsMemory(entry: ChronologyEntry): boolean {
   return !entry.source_kind || entry.source_kind === 'journal_entry';
 }
 
+/**
+ * Touch selection that ignores scroll gestures: a touch that moved more
+ * than a tap's worth of pixels was the user scrolling the canvas, not
+ * picking the marker under their finger.
+ */
+function useTapGuard(onTap: () => void) {
+  const startRef = useRef<{ x: number; y: number } | null>(null);
+  return {
+    onTouchStart: (e: React.TouchEvent) => {
+      const t = e.touches[0];
+      startRef.current = t ? { x: t.clientX, y: t.clientY } : null;
+    },
+    onTouchEnd: (e: React.TouchEvent) => {
+      const start = startRef.current;
+      startRef.current = null;
+      const t = e.changedTouches[0];
+      if (start && t && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 12) {
+        return; // scroll gesture — let it scroll, don't select
+      }
+      e.preventDefault();
+      onTap();
+    },
+  };
+}
+
+const SUPPRESSION_LABELS: Record<string, string> = {
+  occasion: 'single-day occasions (shown in Calendar)',
+  explicitly_suppressed: 'hidden by setting',
+  missing_start_date: 'no start date',
+  invalid_dates: 'invalid dates',
+  single_day_span: 'single-day span',
+  insufficient_evidence: 'not enough evidence yet',
+};
+
 function provenanceTable(entry: ChronologyEntry): 'resolved_events' | 'journal_entries' | null {
   if (entry.source_kind === 'resolved_event') return 'resolved_events';
   if (entry.source_kind === 'timeline_event') return null;
@@ -209,6 +244,10 @@ const ArcBar = ({
   const barEndIsVisible = visibleEnd >= displayWidth - 1;
   const titleRightPadding = barEndIsVisible && arc.is_active ? 28 : 8;
   const titleMaxWidth = Math.max(0, visibleEnd - titleLeft - titleRightPadding);
+  const tap = useTapGuard(() => {
+    onTouchSelect(arc);
+    onClick(arc);
+  });
 
   return (
     <button
@@ -219,11 +258,7 @@ const ArcBar = ({
       onMouseEnter={() => onHover(arc)}
       onMouseLeave={() => onHover(null)}
       onClick={() => onClick(arc)}
-      onTouchEnd={(e) => {
-        e.preventDefault();
-        onTouchSelect(arc);
-        onClick(arc);
-      }}
+      {...tap}
       style={{
         position: 'absolute',
         left: x,
@@ -231,7 +266,7 @@ const ArcBar = ({
         top: arcBarTop(subLane) + (arcDetail === 'summary' ? 2 : 0),
         height: barH,
       }}
-      className={`rounded-md border text-left ${c.bg} ${isStoryArc ? 'border-dashed border-amber-400/50' : c.border} hover:brightness-125 transition-all group cursor-pointer`}
+      className={`rounded-md border text-left ${c.bg} ${isStoryArc ? 'border-dashed border-amber-400/50' : c.border} hover:brightness-125 transition-all group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70`}
     >
       <span
         data-testid="swimlane-arc-title"
@@ -276,7 +311,7 @@ function KnowledgeGapBar({
       className="rounded-md border border-dashed border-white/15 bg-[repeating-linear-gradient(-45deg,transparent,transparent_4px,rgba(255,255,255,0.04)_4px,rgba(255,255,255,0.04)_8px)] pointer-events-auto"
     >
       {showLabel && width > 96 && (
-        <span className="absolute inset-0 flex items-center justify-center px-2 text-[9px] sm:text-[10px] text-white/35 truncate font-medium tracking-wide">
+        <span className="absolute inset-0 flex items-center justify-center px-2 text-[10px] text-white/50 truncate font-medium tracking-wide">
           {label}
         </span>
       )}
@@ -299,6 +334,10 @@ const MemEvent = ({ entry, x, track, selected, entryDetail, onHover, onClick, on
   const c = TRACK_COLORS[track];
   const dateLabel = formatEventDateCompact(entry.start_time);
   const showLabel = entryDetail === 'full' || entryDetail === 'compact';
+  const tap = useTapGuard(() => {
+    onTouchSelect(entry);
+    onClick(entry);
+  });
 
   return (
     <button
@@ -307,18 +346,14 @@ const MemEvent = ({ entry, x, track, selected, entryDetail, onHover, onClick, on
       onMouseEnter={() => onHover(entry)}
       onMouseLeave={() => onHover(null)}
       onClick={() => onClick(entry)}
-      onTouchEnd={(e) => {
-        e.preventDefault();
-        onTouchSelect(entry);
-        onClick(entry);
-      }}
+      {...tap}
       style={{ position: 'absolute', left: x, transform: 'translateX(-50%)', top: showLabel ? 6 : 18 }}
-      className="flex flex-col items-center gap-0.5 touch-manipulation z-[5]"
+      className="flex flex-col items-center gap-0.5 touch-manipulation z-[5] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
     >
       {showLabel && (
         <>
           <span
-            className={`text-[9px] sm:text-[10px] font-bold font-mono whitespace-nowrap px-1.5 py-0.5 rounded-md border shadow-[0_0_8px_rgba(99,102,241,0.2)] ${
+            className={`text-[10px] font-bold font-mono whitespace-nowrap px-1.5 py-0.5 rounded-md border shadow-[0_0_8px_rgba(99,102,241,0.2)] ${
               selected
                 ? 'text-white border-primary/55 bg-primary/30'
                 : 'text-white border-primary/35 bg-primary/15'
@@ -346,21 +381,19 @@ interface MemClusterProps {
 
 const MemClusterMarker = ({ cluster, selected, onClick }: MemClusterProps) => {
   const rangeLabel = clusterRangeLabel(cluster, formatEventDateCompact);
+  const tap = useTapGuard(() => onClick(cluster));
 
   return (
     <button
       type="button"
       title={`${cluster.entries.length} memories · ${rangeLabel}`}
       onClick={() => onClick(cluster)}
-      onTouchEnd={(e) => {
-        e.preventDefault();
-        onClick(cluster);
-      }}
+      {...tap}
       style={{ position: 'absolute', left: cluster.x, transform: 'translateX(-50%)', top: 6 }}
-      className="flex flex-col items-center gap-0.5 touch-manipulation z-[6]"
+      className="flex flex-col items-center gap-0.5 touch-manipulation z-[6] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
     >
       <span
-        className={`text-[9px] sm:text-[10px] font-bold font-mono whitespace-nowrap px-1.5 py-0.5 rounded-md border shadow-[0_0_8px_rgba(99,102,241,0.2)] ${
+        className={`text-[10px] font-bold font-mono whitespace-nowrap px-1.5 py-0.5 rounded-md border shadow-[0_0_8px_rgba(99,102,241,0.2)] ${
           selected
             ? 'text-white border-primary/55 bg-primary/30'
             : 'text-white border-primary/35 bg-primary/15'
@@ -413,7 +446,7 @@ const Tooltip = ({
           : 'max(1rem, env(safe-area-inset-bottom))',
       }}
     >
-      <p className="text-xs text-white/40 mb-0.5">{sub}</p>
+      <p className="text-xs text-white/50 mb-0.5">{sub}</p>
       <p className="text-sm font-semibold text-white leading-snug mb-1">{title}</p>
       {body && <p className="text-xs text-white/65 leading-relaxed line-clamp-3">{body}</p>}
     </div>
@@ -516,6 +549,21 @@ export const TimelineSwimlanes = ({
     }
     return result;
   }, [arcsByTrack]);
+  const drawableCount = useMemo(
+    () => Object.values(drawableArcsByTrack).reduce((n, list) => n + (list?.length ?? 0), 0),
+    [drawableArcsByTrack],
+  );
+  const suppressedSummary = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const arc of arcs) {
+      const { drawable, reason } = getSwimlaneArcBarEligibility(arc);
+      if (!drawable && reason) counts.set(reason, (counts.get(reason) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([reason, n]) => `${n} ${SUPPRESSION_LABELS[reason] ?? reason}`)
+      .join(' · ');
+  }, [arcs]);
   const totalWidth = useMemo(() => Math.round(totalDays * ppd), [totalDays, ppd]);
 
   // x-position in pixels for a given date
@@ -695,6 +743,12 @@ export const TimelineSwimlanes = ({
     });
   }, [today, xOf, syncViewportChrome]);
 
+  const jumpToTick = useCallback((tickX: number) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ left: Math.max(0, tickX - el.clientWidth / 2), behavior: 'smooth' });
+  }, []);
+
   const handleCopyAll = useCallback(async () => {
     const subLaneByTrack: Partial<Record<ArcTrack, SubLaneMap>> = {};
     for (const track of visibleTracks) {
@@ -792,15 +846,13 @@ export const TimelineSwimlanes = ({
     // scroll container doesn't exist yet and the listener can't attach.
   }, [loading, arcs.length, entries.length]);
 
+  // Tap opens the arc detail sheet/panel (which carries Full timeline +
+  // Create LoreBook actions) instead of jumping straight to the overlay.
   const handleSelectArc = useCallback((arc: LifeArc) => {
-    if (onOpenArcTimeline) {
-      onOpenArcTimeline(arc);
-      return;
-    }
     setSelectedArc(arc);
     setSelectedEntry(null);
     setSelectedCluster(null);
-  }, [onOpenArcTimeline]);
+  }, []);
 
   const handleSelectEntry = useCallback((entry: ChronologyEntry) => {
     setSelectedEntry(entry);
@@ -903,9 +955,9 @@ export const TimelineSwimlanes = ({
         </div>
         <div>
           <p className="text-white/60 font-medium">Your timeline is empty</p>
-          <p className="text-white/30 text-sm mt-1 max-w-sm">
+          <p className="text-white/50 text-sm mt-1 max-w-sm">
             Share memories in chat or journal, import ChatGPT lore, then use{' '}
-            <span className="text-white/45">Build from my lore</span> above to turn dated chapters into swimlane bars.
+            <span className="text-white/70">Build from my lore</span> above to turn dated chapters into swimlane bars.
           </p>
         </div>
       </div>
@@ -932,13 +984,27 @@ export const TimelineSwimlanes = ({
           </p>
         </div>
       )}
+      {drawableCount === 0 && entries.length > 0 && (
+        <div
+          className="flex-shrink-0 px-3 sm:px-4 py-2.5 border-b border-white/10 bg-white/[0.03] text-xs sm:text-sm text-white/70"
+          data-testid="swimlanes-no-bars"
+          role="status"
+        >
+          <span className="font-medium text-white/85">
+            {entries.length} {entries.length === 1 ? 'memory' : 'memories'} plotted · no arc bars yet.
+          </span>{' '}
+          {arcs.length > 0
+            ? `${arcs.length} arc${arcs.length === 1 ? '' : 's'} not drawn as bars (${suppressedSummary}). Review the arc suggestions above to turn dated chapters into bars.`
+            : 'Review the arc suggestions above to turn dated chapters into bars.'}
+        </div>
+      )}
       {/* ── Time scale chrome ─────────────────────────────────────────── */}
       <div
         className="timeline-zoom-chrome flex-shrink-0 border-b border-white/8 px-3 sm:px-5 py-2 overflow-x-hidden"
         data-testid="timeline-zoom-chrome"
       >
         <div className="flex items-center gap-2 min-w-0 max-w-full">
-          <span className="hidden sm:inline text-[10px] uppercase tracking-widest text-white/30 font-mono shrink-0">
+          <span className="hidden sm:inline text-[10px] uppercase tracking-widest text-white/50 font-mono shrink-0">
             Scale
           </span>
           <div
@@ -966,7 +1032,7 @@ export const TimelineSwimlanes = ({
             })}
           </div>
           <div className="timeline-zoom-chrome__steps flex items-center gap-1 shrink-0">
-            <span className="text-[10px] sm:text-xs text-white/30 font-mono tabular-nums mr-0.5">
+            <span className="text-[10px] sm:text-xs text-white/50 font-mono tabular-nums mr-0.5">
               {zoom.toFixed(1)}×
             </span>
             <button
@@ -991,7 +1057,7 @@ export const TimelineSwimlanes = ({
             </button>
           </div>
         </div>
-        <p className="hidden lg:block text-[10px] text-white/20 mt-1.5">
+        <p className="hidden lg:block text-[10px] text-white/50 mt-1.5">
           ⌘/Ctrl + scroll to zoom · eras show at Year and wider
         </p>
       </div>
@@ -1000,7 +1066,6 @@ export const TimelineSwimlanes = ({
       <div
         className="timeline-viewport-year-bar flex-shrink-0 border-b border-white/8 bg-gradient-to-b from-primary/10 to-transparent"
         data-testid="swimlanes-viewport-year"
-        aria-live="polite"
       >
         <div className="timeline-viewport-year-bar__slot timeline-viewport-year-bar__slot--start">
           <button
@@ -1053,7 +1118,7 @@ export const TimelineSwimlanes = ({
             <span className="text-[11px] font-semibold text-amber-200/90">
               Memories with unresolved dates ({unresolvedItems.length})
             </span>
-            <span className="text-[10px] text-amber-100/50">
+            <span className="text-[10px] text-amber-100/70">
               {showUnresolved ? 'Hide' : 'Show'} — these do not stretch the canvas
             </span>
           </button>
@@ -1066,12 +1131,12 @@ export const TimelineSwimlanes = ({
                 >
                   <span className="text-white/85 font-medium">{item.title}</span>
                   {item.timeConfidence != null && (
-                    <span className="text-white/35 ml-1.5">
+                    <span className="text-white/50 ml-1.5">
                       conf {(item.timeConfidence * 100).toFixed(0)}%
                     </span>
                   )}
                   {item.body?.trim() && (
-                    <p className="text-white/40 line-clamp-2 mt-0.5">{item.body.trim()}</p>
+                    <p className="text-white/50 line-clamp-2 mt-0.5">{item.body.trim()}</p>
                   )}
                 </li>
               ))}
@@ -1104,7 +1169,7 @@ export const TimelineSwimlanes = ({
               >
                 <span className={`rounded-full flex-shrink-0 ${isMobile ? 'w-2 h-2' : 'w-1.5 h-1.5'} ${c.dotBg}`} />
                 {isMobile ? (
-                  <span className={`text-[8px] font-semibold leading-none mt-1 ${c.text}`}>
+                  <span className={`text-[10px] font-semibold leading-none mt-1 ${c.text}`}>
                     {TRACK_SHORT[track]}
                   </span>
                 ) : (
@@ -1113,9 +1178,9 @@ export const TimelineSwimlanes = ({
                       <span className={`text-[11px] font-medium leading-tight ${c.text}`}>{TRACK_LABELS[track]}</span>
                     </div>
                     {count > 0 && (
-                      <span className="text-[10px] text-white/25 mt-0.5 pl-3">
+                      <span className="text-[10px] text-white/50 mt-0.5 pl-3">
                         {count} arc{count !== 1 ? 's' : ''}
-                        {lanes > 1 && <span className="text-white/20 ml-1">· {lanes} lanes</span>}
+                        {lanes > 1 && <span className="text-white/50 ml-1">· {lanes} lanes</span>}
                       </span>
                     )}
                   </>
@@ -1129,12 +1194,12 @@ export const TimelineSwimlanes = ({
             className={`flex flex-col justify-center ${isMobile ? 'items-center px-0.5' : 'px-3'}`}
           >
             {isMobile ? (
-              <span className="text-[8px] text-white/30 font-medium leading-none">Mem</span>
+              <span className="text-[10px] text-white/50 font-medium leading-none">Mem</span>
             ) : (
               <>
-                <span className="text-[11px] text-white/30 font-medium leading-tight">Memories</span>
+                <span className="text-[11px] text-white/50 font-medium leading-tight">Memories</span>
                 {entries.length > 0 && (
-                  <span className="text-[10px] text-white/20 mt-0.5">{entries.length}</span>
+                  <span className="text-[10px] text-white/50 mt-0.5">{entries.length}</span>
                 )}
               </>
             )}
@@ -1145,7 +1210,10 @@ export const TimelineSwimlanes = ({
         <div
           ref={scrollRef}
           data-testid="swimlane-scroll-viewport"
-          className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden overscroll-x-contain"
+          tabIndex={0}
+          role="region"
+          aria-label="Timeline swimlanes canvas. Scroll horizontally to move through time; use the scale controls to zoom."
+          className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/60"
           style={{ scrollBehavior: 'smooth', touchAction: 'pan-x pan-y' }}
           onScroll={syncViewportChrome}
         >
@@ -1156,7 +1224,13 @@ export const TimelineSwimlanes = ({
             {/* ── Year / month ruler axis ──────────────────────────────── */}
             <TimelineRulerAxis height={AXIS_H}>
               {axisTicks.map((tick, i) => (
-                <TimelineRulerTick key={i} x={tick.x} label={tick.label} major={tick.major} />
+                <TimelineRulerTick
+                  key={i}
+                  x={tick.x}
+                  label={tick.label}
+                  major={tick.major}
+                  onJump={() => jumpToTick(tick.x)}
+                />
               ))}
             </TimelineRulerAxis>
             {gridlineDates.map((d, i) => (
@@ -1179,7 +1253,7 @@ export const TimelineSwimlanes = ({
                 style={{ left: band.x, width: band.width, background: band.color, zIndex: 0 }}
               >
                 {band.width > 64 && (
-                  <span className="absolute top-[58px] left-1.5 text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-white/25 truncate max-w-[calc(100%-8px)]">
+                  <span className="absolute top-[58px] left-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/50 truncate max-w-[calc(100%-8px)]">
                     {band.label}
                   </span>
                 )}
@@ -1219,7 +1293,7 @@ export const TimelineSwimlanes = ({
                     if (!arc.start_date) return null;
                     const subLane = subLaneData[track]?.map.get(arc.id) ?? 0;
                     const x = xOf(arc.start_date);
-                    const endDate = arc.end_date ? new Date(arc.end_date) : today;
+                    const endDate = !arc.end_date || arc.is_active ? today : new Date(arc.end_date);
                     const w = xOf(endDate) - x;
                     return (
                       <ArcBar
@@ -1437,7 +1511,7 @@ export const TimelineSwimlanes = ({
                   </span>
                   <StoryArcBadge arc={selectedArc} variant="full" />
                 </div>
-                <p className="text-xs text-white/40">
+                <p className="text-xs text-white/50">
                   {selectedArc.start_date?.slice(0, 10)} – {selectedArc.end_date?.slice(0, 10) ?? 'ongoing'}
                 </p>
                 {selectedArc.summary && (
@@ -1537,15 +1611,15 @@ export const TimelineSwimlanes = ({
               </span>
               <StoryArcBadge arc={selectedArc} variant="full" />
               {selectedArc.dominant_emotion && (
-                <span className="text-xs text-white/40">{selectedArc.dominant_emotion}</span>
+                <span className="text-xs text-white/50">{selectedArc.dominant_emotion}</span>
               )}
-              <span className="text-xs text-white/30 font-mono">
+              <span className="text-xs text-white/50 font-mono">
                 {selectedArc.confidence >= 0.85 ? '████' : selectedArc.confidence >= 0.55 ? '███░' : '██░░'}
                 {' '}{Math.round(selectedArc.confidence * 100)}%
               </span>
             </div>
             <p className="text-white font-semibold">{selectedArc.title}</p>
-            <p className="text-xs text-white/40 mt-0.5">
+            <p className="text-xs text-white/50 mt-0.5">
               {selectedArc.start_date?.slice(0, 10)} – {selectedArc.end_date?.slice(0, 10) ?? 'ongoing'}
             </p>
             {selectedArc.summary && (

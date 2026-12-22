@@ -718,6 +718,7 @@
 .timeline-zoom-scale-chip {
   border: 1px solid transparent;
   border-radius: 0.5rem;
+  min-height: 2.5rem;
   padding: 0.3rem 0.55rem;
   font-size: 0.68rem;
   font-weight: 600;
@@ -742,8 +743,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.65rem;
-  height: 1.65rem;
+  width: 2.5rem;
+  height: 2.5rem;
   border-radius: 0.45rem;
   border: 1px solid rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.7);
@@ -759,6 +760,12 @@
 .timeline-zoom-step-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;
+}
+
+.timeline-zoom-scale-chip:focus-visible,
+.timeline-zoom-step-btn:focus-visible {
+  outline: 2px solid rgba(var(--omni-accent), 0.8);
+  outline-offset: 2px;
 }
 
 .timeline-viewport-year-bar {

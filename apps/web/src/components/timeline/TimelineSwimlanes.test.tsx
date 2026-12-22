@@ -207,4 +207,51 @@ describe('TimelineSwimlanes zoom scales', () => {
     expect(Number.parseFloat(title.style.left)).toBeGreaterThan(initialLeft);
     expect(title).toHaveClass('absolute');
   });
+
+  it('opens arc detail on bar tap instead of jumping to the overlay', async () => {
+    const user = userEvent.setup();
+    const onOpenArcTimeline = vi.fn();
+    render(
+      <TimelineSwimlanes
+        arcs={[arc]}
+        arcsByTrack={{ career: [arc] }}
+        activeArcs={[arc]}
+        entries={[entry]}
+        loading={false}
+        lifeEras={eras}
+        onOpenArcTimeline={onOpenArcTimeline}
+      />,
+    );
+
+    await user.click(screen.getByTestId('swimlane-arc-title').closest('button')!);
+
+    expect(onOpenArcTimeline).not.toHaveBeenCalled();
+    const fullTimeline = screen.getByRole('button', { name: /full timeline/i });
+    await user.click(fullTimeline);
+    expect(onOpenArcTimeline).toHaveBeenCalledWith(arc);
+  });
+
+  it('explains blank lanes when memories exist but no arc can draw', () => {
+    const occasion = makeArc({
+      id: 'occ-1',
+      title: 'One day',
+      arc_type: 'occasion',
+      start_date: '2024-06-15',
+      end_date: '2024-06-15',
+      is_active: false,
+    });
+    render(
+      <TimelineSwimlanes
+        arcs={[occasion]}
+        arcsByTrack={{ career: [occasion] }}
+        activeArcs={[]}
+        entries={[entry]}
+        loading={false}
+      />,
+    );
+
+    const banner = screen.getByTestId('swimlanes-no-bars');
+    expect(banner).toHaveTextContent('1 memory plotted · no arc bars yet');
+    expect(banner).toHaveTextContent('single-day occasions');
+  });
 });

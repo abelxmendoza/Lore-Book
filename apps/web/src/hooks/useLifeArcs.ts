@@ -90,7 +90,7 @@ export function useLifeArcs(opts: UseLifeArcsOptions = {}): UseLifeArcsResult {
   const [loading, setLoading] = useState(!isDemoMode);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (forceRefresh = false) => {
     if (authLoading) return;
 
     // Wait for auth before hitting protected API routes
@@ -119,7 +119,13 @@ export function useLifeArcs(opts: UseLifeArcsOptions = {}): UseLifeArcsResult {
       if (opts.includeChildren) params.set('include_children', 'true');
 
       const qs = params.toString();
-      const res = await fetchJson<{ arcs: LifeArc[] }>(`/api/life-arcs${qs ? `?${qs}` : ''}`);
+      // Explicit refresh/retry must bypass the 5-minute GET cache, or it
+      // returns the pre-change list and looks like nothing happened.
+      const res = await fetchJson<{ arcs: LifeArc[] }>(
+        `/api/life-arcs${qs ? `?${qs}` : ''}`,
+        undefined,
+        forceRefresh ? { cache: false } : undefined,
+      );
       setArcs(res.arcs ?? []);
     } catch (err) {
       // If API fails in non-demo mode, surface the error but keep arcs empty
@@ -160,5 +166,5 @@ export function useLifeArcs(opts: UseLifeArcsOptions = {}): UseLifeArcsResult {
     return acc;
   }, {});
 
-  return { arcs, activeArcs, arcsByTrack, loading, error, refresh: load, updateArc, deleteArc };
+  return { arcs, activeArcs, arcsByTrack, loading, error, refresh: () => load(true), updateArc, deleteArc };
 }

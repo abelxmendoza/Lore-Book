@@ -51,7 +51,7 @@ export function computeSubLanes(
 
   for (const arc of sorted) {
     const start = new Date(arc.start_date!).getTime();
-    const rawEnd = arc.end_date ? new Date(arc.end_date).getTime() : now + 86_400_000;
+    const rawEnd = !arc.end_date || arc.is_active ? now + 86_400_000 : new Date(arc.end_date).getTime();
     const end = Math.max(rawEnd, start + minSpanMs);
 
     let lane = laneEnds.findIndex(e => start >= e);
@@ -161,7 +161,7 @@ export function computeKnowledgeGaps(
     .filter((a) => a.start_date)
     .map((a) => {
       const start = new Date(a.start_date!).getTime();
-      const end = a.end_date ? new Date(a.end_date).getTime() : now;
+      const end = !a.end_date || a.is_active ? now : new Date(a.end_date).getTime();
       return { id: a.id, start, end: Math.max(end, start) };
     })
     .sort((a, b) => a.start - b.start || a.end - b.end);

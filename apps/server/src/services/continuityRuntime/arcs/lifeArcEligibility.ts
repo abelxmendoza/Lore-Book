@@ -16,7 +16,9 @@ export type LifeArcBarEligibility = {
 };
 
 export function lifeArcBarEligibility(
-  arc: Pick<LifeArc, 'arc_type' | 'start_date' | 'end_date' | 'metadata'>,
+  arc: Pick<LifeArc, 'arc_type' | 'start_date' | 'end_date' | 'metadata'> &
+    Partial<Pick<LifeArc, 'is_active'>>,
+  now: Date = new Date(),
 ): LifeArcBarEligibility {
   if (arc.arc_type === 'occasion') return { drawable: false, reason: 'occasion' };
   if ((arc.metadata as { omni_draw_bar?: boolean } | null)?.omni_draw_bar === false) {
@@ -25,11 +27,16 @@ export function lifeArcBarEligibility(
   if (!arc.start_date) return { drawable: false, reason: 'missing_start_date' };
 
   const start = new Date(arc.start_date).getTime();
-  const end = new Date(arc.end_date ?? arc.start_date).getTime();
+  // Open-ended (no end_date) or explicitly active arcs are ongoing: they run
+  // start -> today and must draw even though they have no closed span yet.
+  // Treating null end as "ends on start date" made current-life arcs
+  // (a job started weeks ago, still held) structurally invisible.
+  const ongoing = !arc.end_date || arc.is_active === true;
+  const end = ongoing ? now.getTime() : new Date(arc.end_date as string).getTime();
   if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
     return { drawable: false, reason: 'invalid_dates' };
   }
-  if (Math.round((end - start) / DAY_MS) < 2) {
+  if (!ongoing && Math.round((end - start) / DAY_MS) < 2) {
     return { drawable: false, reason: 'single_day_span' };
   }
 
