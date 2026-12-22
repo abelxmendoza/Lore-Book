@@ -1,0 +1,109 @@
+# Legacy code map — preserved drafts
+
+Status: **preserved draft — revisit.** Nothing here is deleted or moved.
+These clusters are unreachable from the app entry (`apps/web/src/main.tsx`),
+so they do not ship in the production bundle (verified 2026-12-21: vite
+build output contains none of their distinctive strings). They are set
+aside in tooling only — `tsconfig.json` exclude, ESLint ignores, and
+`.prettierignore` in `apps/web/` — so typecheck/lint/format signal stays
+on live code. To re-adopt a cluster, remove its lines from those three
+places and wire it into a route.
+
+Frozen snapshot: branch **`legacy/pre-declutter`** at `e59faee`
+(2026-12-21), the state of main before the declutter audit. The code
+below also remains in main; the branch is the untouched draft copy.
+
+Counts from the 2026-12-21 read-and-classify inventory
+(~307 unreachable production files, ~40k LOC total across all clusters,
+including the held feature-surface orphans listed last).
+
+## Set aside in tooling
+
+### Autopilot — `apps/web/src/components/autopilot/` (6 files, 335 LOC)
+
+Daily plan card, weekly strategy, monthly course correction, risk
+alerts, momentum graph. A life-coaching/planning layer. Conflicts with
+the current product stance (shared memory, not advice) but preserved as
+a draft direction.
+
+### Harmonization — `apps/web/src/harmonization/` + `apps/web/src/components/harmonized/` (10 files, 233 LOC)
+
+Context/provider/reducer for "harmonizing" surfaces plus Smart* chips
+and cards. No live consumer; the system never landed.
+
+### Future surfaces sketchbook — `apps/web/src/components/_future-surfaces/` (30 files, 1,617 LOC)
+
+Design sketches, stub-grade code, real concepts: Memory Fabric (3D lore
+graph), motif heatmap, correlation graph, neon-notebook arc/character
+linkers with auto-tag suggestions, evolution panel. Concepts align with
+a future "Your Lore" analytics surface if rebuilt properly.
+
+### Timeline v2 — `apps/web/src/components/timeline-v2/` (8 files, 1,341 LOC)
+
+Abandoned timeline rewrite with linear/tree/graph modes. The live
+timeline is elsewhere (`InsightTimelineView`, `MemoryTimeline`,
+`TimelinePanel`).
+
+### Timeline hierarchy — `apps/web/src/components/timeline-hierarchy/` (6 files, 2,127 LOC)
+
+9-layer hierarchy panel (era → saga → arc → …) with node editor drawer,
+create/detail modals, tree view. Concept worth revisiting: nested
+life-structure editing.
+
+## Not set aside (mixed live/dead — directory exclusion unsafe)
+
+### Timeline components — `apps/web/src/components/timeline/` (81 files, ~22,435 LOC)
+
+Contains ~30 live files alongside ~31 unreachable ones, so the whole
+directory stays in typecheck/lint. Salvageable ideas in the unreachable
+half, for the reconstruction backlog:
+
+- **EmotionHeatmap** — mood-intensity heatmap over timeline lanes
+  (mood→intensity map: excited 0.9, angry 0.85, anxious 0.8, happy 0.7,
+  sad 0.6, calm 0.4, default 0.5). The live timeline lacks an emotion
+  layer.
+- **EraBands** — horizontal era/saga/arc bands above the timeline,
+  click-to-select, synced to scroll offset and pixels-per-day.
+- **DateRuler** — date axis with adaptive monthly/quadrennial ticks,
+  click-to-jump (tick builders survive live in `timelineRulerTicks.ts`).
+- Other modes worth remembering as concepts, not code: color-coded,
+  graph, list, card, vertical, chronology, story views; void-memory
+  overlay; voice-memo markers; identity pulse; drift tags.
+
+### Old chat, memoir, dead pages, support orphans
+
+Superseded chat components (compatibility shims point at
+`features/chat/`), memoir components (mostly re-export shims; the real
+`MemoirGenerator` called **`POST /api/naming/memoir`** with
+`{ focus?, period?: { from, to } }` and rendered `{ memoir }` — verify
+the server route still exists before rebuilding UI), dead pages
+(about/persona/unrouted onboarding/Perceptions shim), and hooks/api/lib
+support orphans tied to the clusters above. All preserved in place;
+none excluded from tooling yet because several directories mix live and
+dead files.
+
+## Held for product decisions
+
+~90 feature-surface orphans (~9,500 LOC): quests, romantic, events,
+characters extras, entity-resolution, narrative, composer, identity,
+search/HQI, onboarding components, admin extras, integrations cards,
+subscription, settings panels, continuity, contradiction-alert, canon,
+verification, biography generator, story book, relationship/skill/group
+networks, perception lens, ontology panel, voids, reactions, threads,
+locations, family modal, github cards, billing button, landing
+section, persona panel.
+
+These are alternate/older implementations of surfaces that either exist
+live in another form or await nav decisions (keep-and-wire vs leave as
+draft). Entity-resolution, continuity, and contradiction-alert panels
+embody the Memory Review Queue governance idea — read them before
+designing the Connected-AIs governance home. Onboarding
+ImportWizard/QuickStart matter because the `/onboarding` route has zero
+inbound links; wiring it is a product call.
+
+## Known wart
+
+`apps/web/src/components/canon/CanonToggle.tsx` imports a nonexistent
+`../ui/popover`. It only survives because it is unreachable. It is in
+the held canon cluster, so it is not tooling-excluded; typecheck will
+keep flagging it until the canon surface gets a product decision.

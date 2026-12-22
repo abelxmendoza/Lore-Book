@@ -9,6 +9,19 @@ import tsPlugin from '@typescript-eslint/eslint-plugin';
 
 export default tseslint.config(
   {
+    // Preserved-draft legacy clusters: unreachable from the app entry,
+    // kept intentionally (see docs/legacy-code-map.md). Lint skips them
+    // so signal stays on live code. Remove a line to re-adopt a cluster.
+    ignores: [
+      'src/components/autopilot/**',
+      'src/components/harmonized/**',
+      'src/harmonization/**',
+      'src/components/_future-surfaces/**',
+      'src/components/timeline-v2/**',
+      'src/components/timeline-hierarchy/**',
+    ],
+  },
+  {
     files: ['**/*.{ts,tsx}'],
     languageOptions: {
       parser: tsParser,

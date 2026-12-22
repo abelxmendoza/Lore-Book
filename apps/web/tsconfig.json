@@ -13,5 +13,13 @@
     "jsx": "react-jsx",
     "types": ["vite/client"]
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": [
+    "src/components/autopilot",
+    "src/components/harmonized",
+    "src/harmonization",
+    "src/components/_future-surfaces",
+    "src/components/timeline-v2",
+    "src/components/timeline-hierarchy"
+  ]
 }

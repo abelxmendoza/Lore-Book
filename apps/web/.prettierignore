@@ -1,0 +1,9 @@
+# Preserved-draft legacy clusters: unreachable from the app entry, kept
+# intentionally (see docs/legacy-code-map.md). Formatting passes skip
+# them so diffs stay focused on live code. Remove a line to re-adopt.
+src/components/autopilot/
+src/components/harmonized/
+src/harmonization/
+src/components/_future-surfaces/
+src/components/timeline-v2/
+src/components/timeline-hierarchy/
