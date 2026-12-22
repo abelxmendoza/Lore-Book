@@ -6,10 +6,11 @@ import { WelcomeSplash } from './WelcomeSplash';
 import { requestWelcomeSplash, resetWelcomeSplash } from '../../lib/welcomeSplash';
 
 // Minimal context stubs — the splash reads runtime identity for copy.
+const identity = vi.hoisted(() => ({
+  is: { demo: false, guest: true, realUser: false, degraded: false },
+}));
 vi.mock('../../hooks/useRuntimeIdentity', () => ({
-  useRuntimeIdentity: () => ({
-    is: { demo: false, guest: false, realUser: true, degraded: false },
-  }),
+  useRuntimeIdentity: () => identity,
 }));
 
 function renderSplash(initialPath = '/home') {
@@ -24,6 +25,13 @@ describe('WelcomeSplash', () => {
   beforeEach(() => {
     resetWelcomeSplash();
     vi.useRealTimers();
+    identity.is = { demo: false, guest: true, realUser: false, degraded: false };
+  });
+
+  it('never shows for signed-in users', () => {
+    identity.is = { demo: false, guest: false, realUser: true, degraded: false };
+    renderSplash('/home');
+    expect(screen.queryByTestId('welcome-splash')).not.toBeInTheDocument();
   });
 
   it('shows once on first mount on an app route', () => {

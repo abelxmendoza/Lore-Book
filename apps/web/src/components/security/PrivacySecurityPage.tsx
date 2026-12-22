@@ -20,13 +20,13 @@ export const PrivacySecurityPage = ({ onSurfaceChange }: PrivacySecurityPageProp
             <Lock className="h-10 w-10 text-green-400 absolute -bottom-2 -right-2" />
           </div>
         </div>
-        <h1 className="text-4xl font-bold text-white">Your Information is Safe & Locked</h1>
+        <h1 className="text-4xl font-bold text-white">Your Lore, Your Account</h1>
         <p className="text-xl text-white/70 max-w-2xl mx-auto">
-          Your data never leaves our secure infrastructure. Everything is encrypted, protected, and accessible only by you.
+          Your lore belongs to your account. Only the agents you connect can read and write it, and you can disconnect them anytime.
         </p>
         <div className="inline-flex items-center gap-2 px-4 py-2 bg-green-500/20 text-green-400 border border-green-500/50 rounded-full text-sm">
           <CheckCircle2 className="h-4 w-4" />
-          All Systems Secure
+          You control access
         </div>
       </div>
 
@@ -37,10 +37,10 @@ export const PrivacySecurityPage = ({ onSurfaceChange }: PrivacySecurityPageProp
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-white">
               <Lock className="h-6 w-6 text-purple-400" />
-              End-to-End Encryption
+              Encryption in Transit & at Rest
             </CardTitle>
             <CardDescription className="text-white/70">
-              Your data is encrypted at every layer
+              Standard transport and database encryption
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -61,8 +61,8 @@ export const PrivacySecurityPage = ({ onSurfaceChange }: PrivacySecurityPageProp
             <div className="flex items-start gap-3">
               <CheckCircle2 className="h-5 w-5 text-green-400 mt-0.5 flex-shrink-0" />
               <div>
-                <p className="text-white font-medium">Client-Side Encryption</p>
-                <p className="text-sm text-white/60">Sensitive data encrypted before sending</p>
+                <p className="text-white font-medium">Authenticated Access</p>
+                <p className="text-sm text-white/60">Requests require your signed-in session or a connected agent's token</p>
               </div>
             </div>
           </CardContent>
@@ -84,7 +84,7 @@ export const PrivacySecurityPage = ({ onSurfaceChange }: PrivacySecurityPageProp
               <CheckCircle2 className="h-5 w-5 text-green-400 mt-0.5 flex-shrink-0" />
               <div>
                 <p className="text-white font-medium">Row-Level Security</p>
-                <p className="text-sm text-white/60">Database-level access control ensures only you can see your data</p>
+                <p className="text-sm text-white/60">Database access rules scope your lore to your account and the agents you connect</p>
               </div>
             </div>
             <div className="flex items-start gap-3">
@@ -98,7 +98,7 @@ export const PrivacySecurityPage = ({ onSurfaceChange }: PrivacySecurityPageProp
               <CheckCircle2 className="h-5 w-5 text-green-400 mt-0.5 flex-shrink-0" />
               <div>
                 <p className="text-white font-medium">No Cross-User Access</p>
-                <p className="text-sm text-white/60">Impossible for other users to access your data</p>
+                <p className="text-sm text-white/60">Other users' accounts cannot read your lore</p>
               </div>
             </div>
           </CardContent>
@@ -162,8 +162,8 @@ export const PrivacySecurityPage = ({ onSurfaceChange }: PrivacySecurityPageProp
             <div className="flex items-start gap-3">
               <CheckCircle2 className="h-5 w-5 text-green-400 mt-0.5 flex-shrink-0" />
               <div>
-                <p className="text-white font-medium">Regular Security Audits</p>
-                <p className="text-sm text-white/60">We perform regular security assessments and updates</p>
+                <p className="text-white font-medium">Dependency & Platform Updates</p>
+                <p className="text-sm text-white/60">We keep dependencies and platform configuration up to date</p>
               </div>
             </div>
             <div className="flex items-start gap-3">
@@ -255,24 +255,6 @@ export const PrivacySecurityPage = ({ onSurfaceChange }: PrivacySecurityPageProp
                 California Consumer Privacy Act compliant. Your data rights are protected.
               </p>
             </div>
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Zap className="h-5 w-5 text-yellow-400" />
-                <span className="font-semibold text-white">SOC 2 Type II</span>
-              </div>
-              <p className="text-sm text-white/70 ml-7">
-                Our infrastructure provider (Supabase) maintains SOC 2 Type II certification.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Zap className="h-5 w-5 text-yellow-400" />
-                <span className="font-semibold text-white">ISO 27001</span>
-              </div>
-              <p className="text-sm text-white/70 ml-7">
-                Infrastructure follows ISO 27001 security management standards.
-              </p>
-            </div>
           </div>
         </CardContent>
       </Card>
@@ -312,11 +294,11 @@ export const PrivacySecurityPage = ({ onSurfaceChange }: PrivacySecurityPageProp
 
       {/* Call to Action */}
       <div className="text-center space-y-4 pt-6">
-        <h2 className="text-2xl font-bold text-white">Your Data is Locked Within This App</h2>
+        <h2 className="text-2xl font-bold text-white">Your Lore, Shared Only With Your Agents</h2>
         <p className="text-white/70 max-w-2xl mx-auto">
-          Everything you write, every memory you save, every character you create - it all stays here, 
-          encrypted and protected. We can't see it, advertisers can't see it, and other users can't see it. 
-          Only you have the key.
+          Everything you write and every memory you save belongs to your account. LoreBook's job is to
+          share that lore with the AI agents you connect — and only those agents. Disconnect an agent
+          anytime and it loses access.
         </p>
         <div className="flex flex-wrap gap-4 justify-center">
           <Button
@@ -347,11 +329,8 @@ export const PrivacySecurityPage = ({ onSurfaceChange }: PrivacySecurityPageProp
       <div className="text-center pt-8 border-t border-white/10">
         <div className="inline-flex items-center gap-2 px-4 py-2 bg-green-500/20 rounded-full border border-green-500/50">
           <Shield className="h-5 w-5 text-green-400" />
-          <span className="text-green-400 font-semibold">Verified Secure</span>
+          <span className="text-green-400 font-semibold">Your account, your agents</span>
         </div>
-        <p className="text-sm text-white/60 mt-4">
-          Last security audit: {new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
-        </p>
       </div>
     </div>
   );
