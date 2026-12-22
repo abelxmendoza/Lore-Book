@@ -356,6 +356,25 @@ router.post('/activity', requireAuth, async (req: AuthenticatedRequest, res) => 
     const ipAddress = Array.isArray(rawIp) ? rawIp[0] : String(rawIp).split(',')[0].trim();
     const userAgent = req.headers['user-agent'] || 'unknown';
 
+    // Supabase re-fires SIGNED_IN on token refresh / tab focus, so the
+    // frontend logs a "Login" far more often than the user actually signs
+    // in. Collapse repeat logins from the same IP within 10 minutes.
+    if (action === 'Login') {
+      const since = new Date(Date.now() - 10 * 60_000).toISOString();
+      const { data: recent } = await supabaseAdmin
+        .from('user_activity_logs')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('action', 'Login')
+        .eq('ip_address', ipAddress)
+        .gte('timestamp', since)
+        .limit(1)
+        .then((r) => r, () => ({ data: null }));
+      if (recent && recent.length > 0) {
+        return res.json({ success: true, deduped: true });
+      }
+    }
+
     const activityInsert = supabaseAdmin
       .from('user_activity_logs')
       .insert({

@@ -366,7 +366,12 @@ export function XConnectionPanel() {
           <div className="flex flex-wrap items-center gap-2">
             <Twitter className="h-4 w-4 text-sky-400 sm:hidden" />
             <h3 className="text-base font-semibold text-white tracking-tight">X → LoreBook</h3>
-            {status?.connected ? (
+            {loading && !status ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.03] px-2.5 py-0.5 text-xs font-medium text-white/50">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Checking…
+              </span>
+            ) : status?.connected ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
                 <CheckCircle2 className="h-3 w-3" />
                 Connected
