@@ -88,7 +88,7 @@ describe('routeMapping', () => {
     });
 
     it('returns /privacy for privacy-settings surface', () => {
-      expect(getRouteFromSurface('privacy-settings')).toBe('/privacy');
+      expect(getRouteFromSurface('privacy-settings')).toBe('/account?tab=privacy');
     });
   });
 

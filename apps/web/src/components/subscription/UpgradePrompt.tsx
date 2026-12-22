@@ -21,7 +21,7 @@ export const UpgradePrompt = ({
     if (onUpgrade) {
       onUpgrade();
     } else {
-      window.location.href = '/pricing';
+      window.location.href = '/upgrade';
     }
   };
 

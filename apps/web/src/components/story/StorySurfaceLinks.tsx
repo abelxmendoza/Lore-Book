@@ -13,7 +13,7 @@ const SURFACES: Array<{
   {
     id: 'moments',
     label: 'Moments',
-    href: '/events',
+    href: '/memories',
     icon: Sparkles,
     hint: 'Life scenes from conversations',
   },

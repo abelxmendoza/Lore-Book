@@ -58,7 +58,7 @@ import { OrganizationsBook } from '../components/organizations/OrganizationsBook
 import { FamilyBook } from '../components/family/FamilyBook';
 import { DocumentsBook } from '../components/documents/DocumentsBook';
 import { SkillsBook } from '../components/skills/SkillsBook';
-import { PrivacySettings } from '../components/security/PrivacySettings';
+/* PrivacySettings preserved in tree; canonical surface is Account Center privacy tab. */
 import { PrivacyPolicy } from '../components/security/PrivacyPolicy';
 import { DiscoveryHub } from '../components/discovery/DiscoveryHub';
 import { GuestBanner } from '../components/guest/GuestBanner';
@@ -511,9 +511,16 @@ const AppContent = ({ defaultSurface: _defaultSurface }: AppContentProps) => {
             <PrivacySecurityPage onSurfaceChange={(surface) => setActiveSurface(surface as SurfaceKey)} />
           </div>
         )}
+        {/* privacy-settings surface retired: canonical privacy controls live
+            in Account Center. PrivacySettings component preserved in tree. */}
         {activeSurface === 'privacy-settings' && (
-          <div data-route-scroll-root className="rounded-lg sm:rounded-2xl border border-border/60 bg-black/40 shadow-panel min-h-[calc(100vh-8rem)] sm:min-h-[calc(100vh-4rem)] overflow-auto p-4 sm:p-6">
-            <PrivacySettings onBack={() => setActiveSurface('security')} />
+          <div className="p-4 sm:p-6">
+            <p className="text-sm text-white/70">
+              Privacy controls moved to your account.{' '}
+              <button className="underline" onClick={() => navigate('/account?tab=privacy')}>
+                Open privacy settings
+              </button>
+            </p>
           </div>
         )}
         {activeSurface === 'privacy-policy' && (

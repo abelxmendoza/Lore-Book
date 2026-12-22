@@ -41,7 +41,7 @@ export const TrialBanner = () => {
         <Button
           variant="default"
           size="sm"
-          onClick={() => (window.location.href = '/subscription')}
+          onClick={() => (window.location.href = '/account?tab=subscription')}
         >
           Manage Subscription
         </Button>

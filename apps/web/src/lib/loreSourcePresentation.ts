@@ -65,7 +65,7 @@ export function loreEntityRoute(entity: LoreEntityRef): string | null {
     case 'project':
       return '/projects';
     case 'event':
-      return '/events';
+      return '/memories';
     case 'relationship':
       return '/love';
     default:
