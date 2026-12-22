@@ -3,7 +3,14 @@ import { fetchJson } from '../lib/api';
 export type CareerSummary = {
   generatedAt: string;
   hasResumeData: boolean;
-  currentRole: { title: string; company: string; startDate?: string | null } | null;
+  currentRole: {
+    title: string;
+    company: string;
+    startDate?: string | null;
+    endDate?: string | null;
+    basis: 'marked-current' | 'most-recent';
+    sourceUploadedAt: string | null;
+  } | null;
   contact: {
     fullName?: string;
     email?: string;

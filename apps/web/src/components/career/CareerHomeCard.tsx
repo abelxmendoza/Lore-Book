@@ -69,11 +69,18 @@ export function CareerHomeCard() {
       </div>
 
       {role && (
-        <p className="text-lg font-semibold text-white group-hover:text-amber-100 transition-colors">
-          {role.title}
-          <span className="text-white/50 font-normal"> at </span>
-          {role.company}
-        </p>
+        <>
+          {role.basis === 'most-recent' && (
+            <p className="text-[11px] uppercase tracking-wider text-white/35 mb-0.5">
+              Most recent role in your documents
+            </p>
+          )}
+          <p className="text-lg font-semibold text-white group-hover:text-amber-100 transition-colors">
+            {role.title}
+            <span className="text-white/50 font-normal"> at </span>
+            {role.company}
+          </p>
+        </>
       )}
 
       <div className="mt-3 flex flex-wrap gap-2 text-xs text-white/45">
