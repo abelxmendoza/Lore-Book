@@ -1,19 +1,25 @@
 import { useState } from 'react';
+import { fetchJson } from '../../lib/api';
 import { Github, Loader2, RefreshCw } from 'lucide-react';
 
 export function GithubPanel() {
-  const [status, setStatus] = useState<string>('');
+  const [status, setStatus] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [working, setWorking] = useState(false);
 
   const sync = async () => {
     setWorking(true);
-    setStatus('');
+    setStatus(null);
     try {
-      const res = await fetch('/api/integrations/github/sync');
-      const data = await res.json();
-      setStatus(`Synced ${data.count ?? 0} events from GitHub.`);
+      // fetchJson attaches the session token + API base and throws on
+      // non-2xx. The previous raw fetch sent no auth, so the endpoint
+      // always rejected — and the error body rendered as green success.
+      const data = await fetchJson<{ count?: number }>('/api/integrations/github/sync', undefined, { cache: false });
+      setStatus({ kind: 'success', text: `Synced ${data.count ?? 0} events from GitHub.` });
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Sync failed');
+      setStatus({
+        kind: 'error',
+        text: error instanceof Error ? `Sync failed: ${error.message}` : 'Sync failed. Is GitHub connected?',
+      });
     } finally {
       setWorking(false);
     }
@@ -35,8 +41,15 @@ export function GithubPanel() {
           </p>
 
           {status && (
-            <div className="mt-3 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-1.5 text-sm text-emerald-300">
-              {status}
+            <div
+              role={status.kind === 'error' ? 'alert' : 'status'}
+              className={
+                status.kind === 'error'
+                  ? 'mt-3 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-1.5 text-sm text-red-300'
+                  : 'mt-3 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-1.5 text-sm text-emerald-300'
+              }
+            >
+              {status.text}
             </div>
           )}
         </div>

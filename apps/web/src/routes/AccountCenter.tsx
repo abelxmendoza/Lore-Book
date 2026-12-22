@@ -125,7 +125,7 @@ export default function AccountCenter() {
   const { user } = useAuth();
   const { isGuest, endGuestSession } = useGuest();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const displayEmail = getDisplayEmail(user);
   const { authority } = useAccountAuthority();
@@ -141,6 +141,15 @@ export default function AccountCenter() {
       ? requested as Tab
       : 'profile';
   });
+  // Keep ?tab= in sync so refresh/back/share land on the same tab.
+  const selectTab = (tab: Tab) => {
+    setActiveTab(tab);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', tab);
+      return next;
+    }, { replace: true });
+  };
   const [loading, setLoading]   = useState(true);
   const [saving, setSaving]     = useState(false);
   const [error, setError]       = useState<string | null>(null);
@@ -421,7 +430,7 @@ export default function AccountCenter() {
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setActiveTab(t.id)}
+                  onClick={() => selectTab(t.id)}
                   className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap flex-shrink-0 transition-all ${
                     activeTab === t.id
                       ? 'bg-primary/15 text-primary border border-primary/25'
@@ -438,7 +447,7 @@ export default function AccountCenter() {
           {/* Desktop: vertical sidebar */}
           <nav className="hidden lg:flex lg:w-48 flex-shrink-0 lg:flex-col gap-1">
             {tabs.map(t => (
-              <NavItem key={t.id} {...t} active={activeTab === t.id} onClick={() => setActiveTab(t.id)} />
+              <NavItem key={t.id} {...t} active={activeTab === t.id} onClick={() => selectTab(t.id)} />
             ))}
           </nav>
 
@@ -604,6 +613,8 @@ export default function AccountCenter() {
 
                     <IntegrationsStack />
 
+                    {userIsAdmin && (
+                    <>
                     <div className="pt-2">
                       <h3 className="text-sm font-semibold uppercase tracking-[0.5px] text-white/50">Development & Admin</h3>
                       <p className="mt-1 text-sm text-white/45">Quick links to the platforms powering LoreBook (Supabase, Railway, Vercel, Stripe, OpenAI, GitHub, etc).</p>
@@ -636,6 +647,8 @@ export default function AccountCenter() {
                       </div>
                       <p className="mt-3 text-[11px] text-white/35">These are read-only links for development and operations. No personal data leaves LoreBook.</p>
                     </div>
+                    </>
+                    )}
                   </div>
                 )}
 

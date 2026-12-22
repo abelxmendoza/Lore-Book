@@ -20,8 +20,10 @@ type Phase = 'hidden' | 'visible' | 'leaving';
 
 /**
  * Welcome splash with the ghost-from-the-book animation. Shown once per browser
- * session for real, guest, and demo users — persists across refresh and resets
- * on logout (see lib/welcomeSplash + AuthGate / GuestContext).
+ * session for guest and demo users only — signed-in users go straight to the
+ * app (the 3.4s overlay on every fresh session was pure friction for them).
+ * Persists across refresh and resets on logout (see lib/welcomeSplash +
+ * AuthGate / GuestContext).
  *
  * Mounted globally from Router so it can appear immediately when Guest/Demo is
  * clicked on the login screen, before lazy-loaded routes finish loading.
@@ -34,8 +36,8 @@ export function WelcomeSplash() {
   const { is } = useRuntimeIdentity();
 
   const wantsSplash = useCallback(
-    () => shouldShowWelcomeSplash(pathname),
-    [pathname],
+    () => !is.realUser && shouldShowWelcomeSplash(pathname),
+    [pathname, is.realUser],
   );
 
   const [phase, setPhase] = useState<Phase>(() =>
@@ -78,9 +80,7 @@ export function WelcomeSplash() {
   const title = is.demo ? 'Welcome to the LoreBook demo' : 'Welcome to LoreBook';
   const subtitle = is.demo
     ? 'Exploring with sample data…'
-    : is.guest
-      ? 'Your guest story begins…'
-      : 'Summoning your story from the pages…';
+    : 'Your guest story begins…';
 
   return (
     <div
