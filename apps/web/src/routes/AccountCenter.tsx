@@ -104,12 +104,15 @@ function ToggleRow({
       </div>
       <button
         type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
         onClick={() => onChange(!checked)}
         className={`relative w-10 h-5.5 rounded-full transition-colors shrink-0 ${checked ? 'bg-primary' : 'bg-white/15'}`}
         style={{ height: '22px' }}
       >
         <span
-          className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0.5'}`}
+          className={`absolute left-0 top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0.5'}`}
         />
       </button>
     </div>
@@ -260,7 +263,7 @@ export default function AccountCenter() {
       <div className="min-h-screen bg-[#080510] text-white">
         <div className="relative z-10 max-w-lg mx-auto px-4 py-10 sm:py-14">
           <button
-            onClick={() => navigate('/')}
+            onClick={() => navigate('/home')}
             className="text-white/35 hover:text-white text-sm mb-8 transition flex items-center gap-1"
           >
             ← Back to app
@@ -315,9 +318,17 @@ export default function AccountCenter() {
 
           {/* Avatar + name */}
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-primary/15 border border-primary/20 flex items-center justify-center text-primary font-bold text-sm select-none shrink-0">
-              {getAvatarInitial(profile.name, displayEmail)}
-            </div>
+            {(user?.user_metadata?.custom_avatar_url || profile.avatar || user?.user_metadata?.avatar_url) ? (
+              <img
+                src={user?.user_metadata?.custom_avatar_url || profile.avatar || user?.user_metadata?.avatar_url}
+                alt=""
+                className="w-9 h-9 rounded-lg border border-primary/20 object-cover select-none shrink-0"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-lg bg-primary/15 border border-primary/20 flex items-center justify-center text-primary font-bold text-sm select-none shrink-0">
+                {getAvatarInitial(profile.name, displayEmail)}
+              </div>
+            )}
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-sm font-bold text-white truncate">{profile.name || displayEmail}</span>
@@ -710,11 +721,11 @@ export default function AccountCenter() {
                         <div className="space-y-3">
                           <div className="flex justify-between text-sm">
                             <span className="text-white/50">Memories</span>
-                            <span className="text-white tabular-nums">{storageUsage.memories.toLocaleString()} items</span>
+                            <span className="text-white tabular-nums">{(storageUsage.memories / 1024).toFixed(1)} KB</span>
                           </div>
                           <div className="flex justify-between text-sm">
                             <span className="text-white/50">Attachments</span>
-                            <span className="text-white tabular-nums">{storageUsage.attachments.toLocaleString()} items</span>
+                            <span className="text-white tabular-nums">{(storageUsage.attachments / 1024).toFixed(1)} KB</span>
                           </div>
                           <div className="flex justify-between text-sm font-medium border-t border-white/8 pt-2 mt-1">
                             <span className="text-white/70">Total used</span>

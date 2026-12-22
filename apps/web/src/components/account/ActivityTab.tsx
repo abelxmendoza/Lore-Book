@@ -183,7 +183,7 @@ export function ActivityTab({ logs, loading, user, onRefresh, onLogEvent }: Acti
                       <DeviceIcon className="h-3 w-3" />
                       {deviceLabel}
                     </span>
-                    {log.location && log.location !== 'Unknown' && log.location !== deviceLabel && (
+                    {log.location && log.location !== 'Unknown' && log.location !== deviceLabel && log.location !== log.ip_address && (
                       <span className="flex items-center gap-1 text-xs text-white/40">
                         <MapPin className="h-3 w-3" />
                         {log.location}

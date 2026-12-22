@@ -329,9 +329,11 @@ export const HomeScreen = () => {
   // ── Data state ─────────────────────────────────────────────────────────────
   const [topChars,       setTopChars]       = useState<Character[]>([]);
   const [topSkills,      setTopSkills]      = useState<Skill[]>([]);
+  const [charsState,     setCharsState]     = useState<'loading' | 'ready' | 'error'>('loading');
+  const [skillsState,    setSkillsState]    = useState<'loading' | 'ready' | 'error'>('loading');
   const refreshSeq = useRef(0);
 
-  const { data: board, refetch: refetchQuestBoard } = useQuestBoard();
+  const { data: board, isLoading: boardLoading, error: boardError, refetch: refetchQuestBoard } = useQuestBoard();
 
   // Top 3 active quests — main quests first, then side quests
   const topQuests = useMemo<Quest[]>(() => {
@@ -354,8 +356,9 @@ export const HomeScreen = () => {
         const sorted = uniqueCharactersForHome(characters)
           .sort((a, b) => (b.importance_score ?? 0) - (a.importance_score ?? 0));
         setTopChars(sorted.slice(0, 3));
+        setCharsState('ready');
       })
-      .catch(() => {});
+      .catch(() => { if (seq === refreshSeq.current) setCharsState('error'); });
 
     void skillsApi.getSkills({ active_only: true })
       .then(skills => {
@@ -363,8 +366,9 @@ export const HomeScreen = () => {
         const sorted = [...skills]
           .sort((a, b) => b.current_level - a.current_level);
         setTopSkills(sorted.slice(0, 3));
+        setSkillsState('ready');
       })
-      .catch(() => {});
+      .catch(() => { if (seq === refreshSeq.current) setSkillsState('error'); });
 
     if (forceServerRefresh) {
       void refetchQuestBoard?.();
@@ -463,7 +467,7 @@ export const HomeScreen = () => {
                   />
                 ))
               ) : (
-                <EmptySlot label="People will appear as you share your story" />
+                <EmptySlot label={charsState === 'loading' ? 'Loading people…' : charsState === 'error' ? 'People unavailable right now' : 'People will appear as you share your story'} />
               )}
             </div>
           </div>
@@ -486,7 +490,7 @@ export const HomeScreen = () => {
                   />
                 ))
               ) : (
-                <EmptySlot label="Active quests will appear here" />
+                <EmptySlot label={boardLoading ? 'Loading quests…' : boardError ? 'Quests unavailable right now' : 'Active quests will appear here'} />
               )}
             </div>
           </div>
@@ -509,7 +513,7 @@ export const HomeScreen = () => {
                   />
                 ))
               ) : (
-                <EmptySlot label="Skills appear as LoreBook notices patterns" />
+                <EmptySlot label={skillsState === 'loading' ? 'Loading skills…' : skillsState === 'error' ? 'Skills unavailable right now' : 'Skills appear as LoreBook notices patterns'} />
               )}
             </div>
           </div>
