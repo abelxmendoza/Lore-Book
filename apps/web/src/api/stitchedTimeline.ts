@@ -144,7 +144,7 @@ export const stitchedTimelineApi = {
     scope_type?: 'global' | 'life_arc';
     /** Restrict the global scope to events involving this character. */
     character_id?: string;
-  }) => {
+  }, options?: { cache?: boolean }) => {
     const qs = new URLSearchParams();
     if (params?.life_arc_id) qs.set('life_arc_id', params.life_arc_id);
     if (params?.start_time) qs.set('start_time', params.start_time);
@@ -152,7 +152,11 @@ export const stitchedTimelineApi = {
     if (params?.scope_type) qs.set('scope_type', params.scope_type);
     if (params?.character_id) qs.set('character_id', params.character_id);
     const query = qs.toString();
-    return fetchJson<StitchedTimelineResult>(`/api/chronology/stitched${query ? `?${query}` : ''}`);
+    return fetchJson<StitchedTimelineResult>(
+      `/api/chronology/stitched${query ? `?${query}` : ''}`,
+      undefined,
+      options?.cache === false ? { cache: false } : undefined,
+    );
   },
 
   saveOrder: (body: {

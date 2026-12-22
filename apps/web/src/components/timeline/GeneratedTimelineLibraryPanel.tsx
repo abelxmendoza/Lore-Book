@@ -216,9 +216,9 @@ export function GeneratedTimelineLibraryPanel({
             >
               <Clock3 className="h-9 w-9 sm:h-10 sm:w-10 text-cyan-400/35" />
               <div className="max-w-sm space-y-1.5">
-                <p className="text-sm font-medium text-white/80">No generated timelines yet</p>
-                <p className="text-xs text-white/45 leading-relaxed">
-                  Search from Omni Timeline (nightlife, a person, a year) and every result is saved here as history you can reopen.
+                <p className="text-sm font-medium text-white/80">No saved generated timelines on this device</p>
+                <p className="text-xs text-white/50 leading-relaxed">
+                  This library holds generated searches you save from Omni Timeline (nightlife, a person, a year) — stored on this device only, not synced to your account. Your arcs and memories live in Swimlanes and Chronology.
                 </p>
               </div>
               {onGenerateNew && (
@@ -236,7 +236,7 @@ export function GeneratedTimelineLibraryPanel({
               <div className="flex items-center justify-between gap-2 mb-3">
                 <p className="text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.2em] text-white/35 flex items-center gap-1.5 min-w-0">
                   <Sparkles className="h-3 w-3 text-cyan-400/50 shrink-0" />
-                  <span className="truncate">Your generated timeline history</span>
+                  <span className="truncate">Saved generated searches · this device</span>
                 </p>
                 <span className="text-[10px] font-mono text-white/25 shrink-0">
                   {timelines.length} saved

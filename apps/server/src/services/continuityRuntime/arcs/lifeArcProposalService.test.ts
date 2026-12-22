@@ -7,6 +7,7 @@ import {
   buildArcProposalsFromItems,
   buildMergeUpdatePatch,
   LifeArcProposalService,
+  proposalArcLifecycle,
   proposalMatchesPriorDecision,
   proposalReadyForAutoCreate,
 } from './lifeArcProposalService';
@@ -234,6 +235,53 @@ describe('buildMergeUpdatePatch', () => {
     );
     expect(patch.arc_type).toBeUndefined();
     expect(patch.end_date).toBe('2025-06-01');
+  });
+});
+
+describe('proposalArcLifecycle', () => {
+  const now = new Date('2026-12-22T12:00:00Z');
+
+  it('materializes present-reaching clusters as active, open-ended arcs', () => {
+    expect(proposalArcLifecycle({ end_date: '2026-12-10' }, now)).toEqual({
+      is_active: true,
+      end_date: null,
+    });
+    expect(proposalArcLifecycle({ end_date: '2026-11-16' }, now)).toEqual({
+      is_active: true,
+      end_date: null,
+    });
+  });
+
+  it('keeps historical clusters closed and inactive', () => {
+    expect(proposalArcLifecycle({ end_date: '2025-06-01' }, now)).toEqual({
+      is_active: false,
+      end_date: '2025-06-01',
+    });
+  });
+
+  it('merge patch reopens a present-reaching proposal as ongoing', () => {
+    const patch = buildMergeUpdatePatch(
+      {
+        arc_type: 'work',
+        track: 'career',
+        start_date: '2026-11-16',
+        end_date: '2026-11-20',
+        confidence: 0.7,
+        metadata: { source_record_ids: ['resolved_event:one'] },
+      },
+      {
+        arc_type: 'work',
+        track: 'career',
+        start_date: '2026-11-16',
+        end_date: '2026-12-10',
+        confidence: 0.85,
+        source_record_ids: ['resolved_event:two'],
+        fingerprint: 'fp-current',
+      },
+      now,
+    );
+    expect(patch.is_active).toBe(true);
+    expect(patch.end_date).toBeNull();
   });
 });
 

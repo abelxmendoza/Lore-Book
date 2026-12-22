@@ -7,7 +7,8 @@ import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { LayoutTemplate, Search, Sparkles, Menu, CalendarDays, Calendar, X, Clock3, ChevronLeft } from 'lucide-react';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import { useLifeArcs, type LifeArc } from '../../hooks/useLifeArcs';
+import { useLifeArcs, type ArcTrack, type LifeArc } from '../../hooks/useLifeArcs';
+import { shouldDrawSwimlaneArcBar } from './timelineRangeAuthority';
 import { useStitchedTimeline } from '../../hooks/useStitchedTimeline';
 import { useMockData } from '../../contexts/MockDataContext';
 import { useAuth } from '../../lib/supabase';
@@ -133,17 +134,6 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
     setViewState((prev) => (prev === next ? prev : next));
   }, [navigate, searchParams]);
 
-  const setView = useCallback(
-    (next: View) => {
-      setViewState(next);
-      const params = new URLSearchParams(searchParams);
-      if (next === 'swimlanes') params.delete('view');
-      else params.set('view', next);
-      setSearchParams(params, { replace: true });
-    },
-    [searchParams, setSearchParams],
-  );
-
   const [genInput, setGenInput] = useState(urlQuery);
   const [dateInput, setDateInput] = useState(/^\d{4}-\d{2}-\d{2}$/.test(urlQuery) ? urlQuery : '');
   const [genQuery, setGenQuery] = useState(urlQuery);
@@ -175,6 +165,30 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
   const selectedCompileSubjectRef = useRef<ResolvedTimelineSubject | null>(null);
   const shouldPersistRef = useRef(false);
   const demoLibrarySeededRef = useRef(false);
+
+  const setView = useCallback(
+    (next: View) => {
+      // Switching peer views dismisses any generated-timeline reveal —
+      // otherwise it hijacks every view and the tab tap looks broken.
+      setGenQuery('');
+      setGenInput('');
+      setGenPhase('idle');
+      setActiveTimelineId(null);
+      setRevealCollapsed(false);
+      setDateInput('');
+      setSubjectCompilation(null);
+      setSubjectCompileError(null);
+      compileRequestIdRef.current += 1;
+      selectedCompileSubjectRef.current = null;
+      setViewState(next);
+      const params = new URLSearchParams(searchParams);
+      params.delete('q');
+      if (next === 'swimlanes') params.delete('view');
+      else params.set('view', next);
+      setSearchParams(params, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
 
   const {
     library: savedTimelines,
@@ -240,6 +254,33 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
     });
   }, [entries, selectedEra]);
 
+  // Era pills filter arcs as well as memories: an arc belongs to the era
+  // when its span (open-ended/active = through today) overlaps the window.
+  const displayArcs = useMemo(() => {
+    if (!selectedEra) return arcs;
+    const from = new Date(selectedEra.start_date).getTime();
+    const to = new Date(selectedEra.end_date).getTime();
+    return arcs.filter((arc) => {
+      if (!arc.start_date) return false;
+      const start = new Date(arc.start_date).getTime();
+      const end = !arc.end_date || arc.is_active ? Date.now() : new Date(arc.end_date).getTime();
+      return Number.isFinite(start) && Number.isFinite(end) && start <= to && end >= from;
+    });
+  }, [arcs, selectedEra]);
+  const displayArcsByTrack = useMemo(() => {
+    if (!selectedEra) return arcsByTrack;
+    const grouped: Partial<Record<ArcTrack, LifeArc[]>> = {};
+    for (const arc of displayArcs) {
+      const track = arc.track ?? 'inner';
+      (grouped[track] ??= []).push(arc);
+    }
+    return grouped;
+  }, [arcsByTrack, displayArcs, selectedEra]);
+  const drawnArcCount = useMemo(
+    () => displayArcs.filter(shouldDrawSwimlaneArcBar).length,
+    [displayArcs],
+  );
+
   const loading = arcsLoading || entriesLoading;
 
   const dataError = useMemo(() => {
@@ -254,10 +295,12 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
 
   const statsLabel = useMemo(() => {
     if (isDemoMode) return 'Demo';
-    if (arcs.length > 0) return `${arcs.length} · ${entries.length}`;
-    if (entries.length > 0) return `${entries.length}`;
+    if (displayArcs.length > 0) {
+      return `${displayArcs.length} arcs · ${drawnArcCount} drawn · ${displayEntries.length} memories`;
+    }
+    if (displayEntries.length > 0) return `${displayEntries.length} memories`;
     return null;
-  }, [isDemoMode, arcs.length, entries.length]);
+  }, [isDemoMode, displayArcs.length, drawnArcCount, displayEntries.length]);
 
   const genTerms = genQuery.trim().toLowerCase().split(/\s+/).filter((t) => t.length > 2);
 
@@ -777,8 +820,8 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
               onDeleteArc={deleteArc}
             />
             <TimelineSwimlanes
-              arcs={arcs}
-              arcsByTrack={arcsByTrack}
+              arcs={displayArcs}
+              arcsByTrack={displayArcsByTrack}
               activeArcs={activeArcs}
               entries={displayEntries}
               loading={loading}
@@ -931,11 +974,12 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
               <p className="omni-timeline-subtitle">
                 Your life in time — arcs, chronology, and calendar.
               </p>
-              {(arcs.length > 0 || entries.length > 0) && (
-                <p className="mt-0.5 text-xs text-white/35">
-                  {arcs.length > 0
-                    ? `${arcs.length} arc${arcs.length !== 1 ? 's' : ''} · ${entries.length} memories`
-                    : `${entries.length} memories`}
+              {(displayArcs.length > 0 || displayEntries.length > 0) && (
+                <p className="mt-0.5 text-xs text-white/50">
+                  {selectedEra ? `${selectedEra.chapter_title}: ` : ''}
+                  {displayArcs.length > 0
+                    ? `${displayArcs.length} arc${displayArcs.length !== 1 ? 's' : ''} · ${drawnArcCount} drawn · ${displayEntries.length} memories`
+                    : `${displayEntries.length} memories`}
                 </p>
               )}
               <StorySurfaceLinks current="timeline" className="mt-2" />
@@ -1047,7 +1091,7 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
                     <span className={`ml-1 ${active ? 'text-white/70' : 'text-white/40'}`}>
                       {startYear === endYear ? startYear : `${startYear}–${endYear}`}
                     </span>
-                    {count > 0 && <span className={`ml-1 ${active ? 'text-white/60' : 'text-white/30'}`}>· {count}</span>}
+                    {count > 0 && <span className={`ml-1 ${active ? 'text-white/70' : 'text-white/50'}`}>· {count} memories</span>}
                   </button>
                 );
               })}
@@ -1073,7 +1117,7 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
       </div>
 
       {/* ── Mobile bottom navigation ───────────────────────────────────── */}
-      {isMobile && !genQuery && (
+      {isMobile && (
         <OmniTimelineBottomNav view={view} onViewChange={setView} items={BOTTOM_NAV} />
       )}
 

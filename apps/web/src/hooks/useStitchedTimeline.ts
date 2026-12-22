@@ -25,7 +25,7 @@ export function useStitchedTimeline(opts: UseStitchedTimelineOptions = {}) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (forceRefresh = false) => {
     if (opts.enabled === false) return;
     setLoading(true);
     setError(null);
@@ -40,11 +40,15 @@ export function useStitchedTimeline(opts: UseStitchedTimelineOptions = {}) {
         return;
       }
 
-      const result = await stitchedTimelineApi.get({
-        life_arc_id: opts.life_arc_id,
-        scope_type: opts.scope_type ?? (opts.life_arc_id ? 'life_arc' : 'global'),
-        character_id: opts.character_id,
-      });
+      const result = await stitchedTimelineApi.get(
+        {
+          life_arc_id: opts.life_arc_id,
+          scope_type: opts.scope_type ?? (opts.life_arc_id ? 'life_arc' : 'global'),
+          character_id: opts.character_id,
+        },
+        // Refresh/retry and temporal-change reloads bypass the GET cache.
+        forceRefresh ? { cache: false } : undefined,
+      );
       setData(result);
       setItems(result.items);
     } catch (err) {
@@ -59,7 +63,7 @@ export function useStitchedTimeline(opts: UseStitchedTimelineOptions = {}) {
     void load();
   }, [load]);
 
-  useEffect(() => subscribeTemporalRefresh(() => void load()), [load]);
+  useEffect(() => subscribeTemporalRefresh(() => void load(true)), [load]);
 
   const reorderItems = useCallback((next: StitchedTimelineItem[]) => {
     setItems(next);
@@ -99,7 +103,7 @@ export function useStitchedTimeline(opts: UseStitchedTimelineOptions = {}) {
     loading,
     saving,
     error,
-    reload: load,
+    reload: () => load(true),
     reorderItems,
     persistOrder,
   };

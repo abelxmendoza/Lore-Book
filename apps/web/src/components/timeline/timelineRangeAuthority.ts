@@ -34,8 +34,11 @@ export function isReliableArcForRange(arc: LifeArc): boolean {
   }
   if (!arc.start_date) return false;
   const start = new Date(arc.start_date).getTime();
-  const end = new Date(arc.end_date || arc.start_date).getTime();
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
+  if (!Number.isFinite(start)) return false;
+  // Ongoing arcs (open-ended or active) anchor the range to today.
+  if (!arc.end_date || arc.is_active) return start <= Date.now();
+  const end = new Date(arc.end_date).getTime();
+  if (!Number.isFinite(end)) return false;
   // Prefer multi-day arcs for range; same-day occasions already excluded
   return end - start >= DAY_MS || arc.arc_type === 'work' || arc.arc_type === 'life_era';
 }
@@ -139,7 +142,10 @@ export function defaultScaleForSpanDays(spanDays: number): TimelineZoomScaleId {
 export type SwimlaneArcBarEligibility = NonNullable<LifeArc['bar_eligibility']>;
 
 /** Shared bar decision plus the reason needed by empty states and diagnostics. */
-export function getSwimlaneArcBarEligibility(arc: LifeArc): SwimlaneArcBarEligibility {
+export function getSwimlaneArcBarEligibility(
+  arc: LifeArc,
+  now: Date = new Date(),
+): SwimlaneArcBarEligibility {
   if (arc.bar_eligibility) return arc.bar_eligibility;
   if (arc.arc_type === 'occasion') return { drawable: false, reason: 'occasion' };
   if (arc.metadata && (arc.metadata as { omni_draw_bar?: boolean }).omni_draw_bar === false) {
@@ -147,14 +153,21 @@ export function getSwimlaneArcBarEligibility(arc: LifeArc): SwimlaneArcBarEligib
   }
   if (!arc.start_date) return { drawable: false, reason: 'missing_start_date' };
   const start = new Date(arc.start_date).getTime();
-  const end = new Date(arc.end_date || arc.start_date).getTime();
+  // Mirror of server lifeArcBarEligibility: open-ended or active arcs are
+  // ongoing (start -> today) and draw; same-day suppression is closed-only.
+  const ongoing = !arc.end_date || arc.is_active === true;
+  const end = ongoing ? now.getTime() : new Date(arc.end_date as string).getTime();
   if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
     return { drawable: false, reason: 'invalid_dates' };
   }
-  const days = Math.round((end - start) / DAY_MS);
-  return days >= 2
-    ? { drawable: true, reason: null }
-    : { drawable: false, reason: 'single_day_span' };
+  if (!ongoing && Math.round((end - start) / DAY_MS) < 2) {
+    return { drawable: false, reason: 'single_day_span' };
+  }
+  const sourceIds = (arc.metadata as { source_record_ids?: unknown } | undefined)?.source_record_ids;
+  if (Array.isArray(sourceIds) && sourceIds.length < 2) {
+    return { drawable: false, reason: 'insufficient_evidence' };
+  }
+  return { drawable: true, reason: null };
 }
 
 /** Whether an arc should be drawn as a swimlane duration bar. */

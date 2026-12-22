@@ -282,6 +282,9 @@ export const SagaScreen = ({ onOpenAppSidebar }: { onOpenAppSidebar?: () => void
     0,
   );
   const copyDisabled = !saga || (!saga.currentStorylines.length && totalStorylineCount === 0);
+  // A successful-but-empty projection is an empty saga, not a blank page.
+  const sagaIsEmpty =
+    Boolean(saga) && !isMock && totalStorylineCount === 0 && saga!.currentStorylines.length === 0;
 
   return (
     <>
@@ -416,10 +419,13 @@ export const SagaScreen = ({ onOpenAppSidebar }: { onOpenAppSidebar?: () => void
 
           {/* Loading skeleton */}
           {loading && !saga && (
-            <div className="space-y-6 animate-pulse">
-              <div className="h-32 rounded-2xl bg-white/5" />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {[1, 2, 3, 4].map((i) => <div key={i} className="h-32 rounded-2xl bg-white/5" />)}
+            <div className="space-y-6" aria-busy="true" role="status" aria-label="Building your saga">
+              <p className="text-sm text-white/50">Building your saga…</p>
+              <div className="space-y-6 animate-pulse" aria-hidden="true">
+                <div className="h-32 rounded-2xl bg-white/5" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {[1, 2, 3, 4].map((i) => <div key={i} className="h-32 rounded-2xl bg-white/5" />)}
+                </div>
               </div>
             </div>
           )}
@@ -439,11 +445,11 @@ export const SagaScreen = ({ onOpenAppSidebar }: { onOpenAppSidebar?: () => void
           )}
 
           {/* Empty state */}
-          {!loading && !saga && (
+          {!loading && (!saga || sagaIsEmpty) && (
             <div className="flex flex-col items-center justify-center py-20 text-center">
               <BookOpen className="h-12 w-12 text-white/15 mb-4" />
               <p className="text-white/40 text-sm max-w-xs">
-                Your saga will appear here once you have life storylines and chapters. Start by chatting about your story.
+                No storylines yet. Your saga will appear here once your lore has life storylines and chapters — start by chatting about your story, or explore your arcs in the timeline.
               </p>
               <Button
                 variant="ghost"
@@ -457,7 +463,7 @@ export const SagaScreen = ({ onOpenAppSidebar }: { onOpenAppSidebar?: () => void
             </div>
           )}
 
-          {saga && (
+          {saga && !sagaIsEmpty && (
             <div className="space-y-10">
 
               {/* Current Storylines — clickable, navigate to timeline */}

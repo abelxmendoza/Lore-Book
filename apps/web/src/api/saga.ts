@@ -124,7 +124,11 @@ function toStoryline(dto: LifeSagaStorylineDto): SagaStoryline {
 }
 
 export const fetchSaga = async (): Promise<{ saga: SagaOverview }> => {
-  const response = await fetchJson<LifeSagaResponse>('/api/story/life-saga');
+  const response = await fetchJson<LifeSagaResponse>('/api/story/life-saga', undefined, {
+    // Bounded wait: a hung projection read must surface as error/retry,
+    // not an endless skeleton.
+    timeoutMs: 15_000,
+  });
   const eras: SagaEra[] = (response.saga.eras ?? []).map((eraDto) => ({
     id: eraDto.id,
     title: eraDto.title,

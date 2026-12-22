@@ -149,8 +149,25 @@ describe('timelineRangeAuthority', () => {
       title: 'Reversed',
       start_date: '2026-07-20',
       end_date: '2026-07-10',
+      is_active: false,
     }))).toEqual({ drawable: false, reason: 'invalid_dates' });
     expect(getSwimlaneArcBarEligibility(arc({ id: 'valid', title: 'Valid' })))
       .toEqual({ drawable: true, reason: null });
+  });
+
+  it('draws open-ended and active arcs start -> today, suppresses closed single-day', () => {
+    const now = new Date('2026-12-22T12:00:00Z');
+    expect(getSwimlaneArcBarEligibility(
+      arc({ id: 'ongoing', title: 'Current role', start_date: '2026-11-16', end_date: null, is_active: false }),
+      now,
+    )).toEqual({ drawable: true, reason: null });
+    expect(getSwimlaneArcBarEligibility(
+      arc({ id: 'active', title: 'Active', start_date: '2026-11-16', end_date: '2026-11-17', is_active: true }),
+      now,
+    )).toEqual({ drawable: true, reason: null });
+    expect(getSwimlaneArcBarEligibility(
+      arc({ id: 'closed1', title: 'Closed', start_date: '2026-12-01', end_date: '2026-12-02', is_active: false }),
+      now,
+    )).toEqual({ drawable: false, reason: 'single_day_span' });
   });
 });

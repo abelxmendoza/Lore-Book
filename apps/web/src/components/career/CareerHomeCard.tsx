@@ -90,7 +90,7 @@ export function CareerHomeCard() {
         {summary.stats.timelineEventCount > 0 && (
           <>
             <span>·</span>
-            <span>{summary.stats.timelineEventCount} timeline events</span>
+            <span>{summary.stats.timelineEventCount} résumé events</span>
           </>
         )}
       </div>

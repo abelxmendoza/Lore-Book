@@ -145,10 +145,32 @@ function arcTypeForTrack(track: ArcTrack): Exclude<ArcType, 'occasion'> {
   return 'life_era';
 }
 
+export const PROPOSAL_PRESENT_REACHING_DAYS = 45;
+
+/**
+ * Lifecycle for an arc materialized from a proposal. A cluster whose latest
+ * evidence reaches the present is an ongoing chapter, not a closed one:
+ * persist it active with an open end so it draws start -> today and appears
+ * in "Active now" instead of ending at its last evidence date.
+ */
+export function proposalArcLifecycle(
+  proposal: Pick<LifeArcProposalDraft, 'end_date'>,
+  now: Date = new Date(),
+): { is_active: boolean; end_date: string | null } {
+  const end = new Date(proposal.end_date).getTime();
+  const presentReaching =
+    Number.isFinite(end) && now.getTime() - end <= PROPOSAL_PRESENT_REACHING_DAYS * DAY_MS;
+  return presentReaching
+    ? { is_active: true, end_date: null }
+    : { is_active: false, end_date: proposal.end_date };
+}
+
 /** Pure merge patch — promote multi-day occasions so they can render as bars. */
 export function buildMergeUpdatePatch(
-  target: Pick<LifeArc, 'arc_type' | 'track' | 'start_date' | 'end_date' | 'confidence' | 'metadata'>,
+  target: Pick<LifeArc, 'arc_type' | 'track' | 'start_date' | 'end_date' | 'confidence' | 'metadata'> &
+    Partial<Pick<LifeArc, 'is_active'>>,
   proposal: Pick<LifeArcProposalDraft, 'arc_type' | 'track' | 'start_date' | 'end_date' | 'confidence' | 'source_record_ids' | 'fingerprint'>,
+  now: Date = new Date(),
 ): Partial<LifeArc> {
   const startDate = [target.start_date, proposal.start_date].filter(Boolean).sort()[0] ?? proposal.start_date;
   const endDate = [target.end_date, proposal.end_date].filter(Boolean).sort().at(-1) ?? proposal.end_date;
@@ -176,9 +198,13 @@ export function buildMergeUpdatePatch(
     delete metadata.occasion_day;
     metadata.promoted_from_occasion = true;
   }
+  const lifecycle = proposalArcLifecycle(proposal, now);
   return {
     start_date: startDate,
-    end_date: endDate,
+    // Present-reaching evidence reopens the merged arc as ongoing; an
+    // already-active target stays active and open-ended.
+    end_date: lifecycle.is_active || target.is_active ? null : endDate,
+    is_active: lifecycle.is_active || target.is_active === true,
     confidence: Math.max(target.confidence, proposal.confidence),
     ...(promoteOccasion
       ? { arc_type: proposal.arc_type, track: proposal.track }
@@ -512,6 +538,7 @@ export class LifeArcProposalService {
       proposal_fingerprint: proposal.fingerprint,
       source_record_ids: proposal.source_record_ids,
     };
+    const lifecycle = proposalArcLifecycle(proposal);
     const { data, error } = await supabaseAdmin
       .from('life_arcs')
       .insert({
@@ -520,7 +547,8 @@ export class LifeArcProposalService {
         arc_type: proposal.arc_type,
         track: proposal.track,
         start_date: proposal.start_date,
-        end_date: proposal.end_date,
+        end_date: lifecycle.end_date,
+        is_active: lifecycle.is_active,
         confidence: proposal.confidence,
         summary: proposal.explanation,
         source: 'inferred',
