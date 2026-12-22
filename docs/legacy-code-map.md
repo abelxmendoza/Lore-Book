@@ -131,3 +131,19 @@ Newly unreachable, preserved in tree as drafts:
   renderable in `pages/App.tsx` but no route or sidebar entry leads to
   them; `SubscriptionManagement`, `PricingPage`, and
   `ContinuityDashboard` (also live via Discovery) are preserved.
+
+## Newly aside — home rebuild (2026-12-22)
+
+Home now leads with connected AIs + biography/current role, one review
+queue, recent conversations. Removed from home, preserved in tree:
+
+- Ranking panels (Who matters most / Working toward / How you're growing)
+  — were inline in `HomeScreen.tsx`; data hooks (`useQuests`,
+  `skillsApi`, `fetchCharacterList`) remain live elsewhere.
+- `WhatChangedHomeCard` (inline) + `api/whatChanged.ts` — "while you
+  were away" card; revisit as a review-queue section if wanted.
+- Full `XConnectionPanel` on home — still live in Account →
+  Integrations; home links there instead.
+- `components/career/CareerHomeCard.tsx` — replaced on home by
+  `components/home/CurrentRoleLine.tsx` with honest basis labeling
+  (marked-current vs most-recent-in-documents).

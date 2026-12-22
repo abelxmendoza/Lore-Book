@@ -29,6 +29,7 @@ export const LivingBiographyCard = () => {
   const [card, setCard] = useState<LivingBiographyCardData | null>(null);
   const [identitySnapshot, setIdentitySnapshot] = useState<IdentitySnapshotSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const navigate = useNavigate();
   const { compiledBooks } = useLoreReadiness();
   const editorUrl = lorebookEditorUrlForCompiledBooks(compiledBooks);
@@ -40,7 +41,8 @@ export const LivingBiographyCard = () => {
         setCard(data.card);
         setIdentitySnapshot(data.identitySnapshot ?? null);
       })
-      .catch(() => {})
+      .then(() => setLoadError(false))
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
   }, []);
 
@@ -59,21 +61,33 @@ export const LivingBiographyCard = () => {
   if (loading) {
     return (
       <div
-        className="w-full rounded-2xl border border-white/8 bg-gradient-to-br from-cyan-500/5 via-black/40 to-violet-500/5 p-5 animate-pulse"
-        aria-hidden
+        className="w-full rounded-2xl border border-white/8 bg-gradient-to-br from-cyan-500/5 via-black/40 to-violet-500/5 p-5"
+        role="status"
       >
-        <div className="h-3 w-36 rounded bg-white/10 mb-4" />
-        <div className="h-6 w-2/3 rounded bg-white/10 mb-5" />
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="h-16 rounded-xl bg-white/5" />
-          <div className="h-16 rounded-xl bg-white/5" />
-          <div className="h-16 rounded-xl bg-white/5" />
-        </div>
+        <p className="text-xs text-white/35">Loading your story…</p>
       </div>
     );
   }
 
-  if (!card || !card.hasEnoughData) return null;
+  if (loadError) {
+    return (
+      <div className="w-full rounded-2xl border border-white/8 bg-black/30 p-5" role="alert">
+        <p className="text-xs font-semibold uppercase tracking-wider text-white/40 mb-1">Your Story Right Now</p>
+        <p className="text-sm text-white/50">Your story is unavailable right now.</p>
+      </div>
+    );
+  }
+
+  if (!card || !card.hasEnoughData) {
+    return (
+      <div className="w-full rounded-2xl border border-dashed border-cyan-500/25 bg-cyan-500/5 p-5">
+        <p className="text-xs font-semibold uppercase tracking-wider text-white/40 mb-1">Your Story Right Now</p>
+        <p className="text-sm text-white/60">
+          Not enough lore yet to tell your current chapter. Chat with a connected AI and it fills in.
+        </p>
+      </div>
+    );
+  }
 
   // Bridge: send a Living Biography chapter/person straight into lorebook
   // generation via the `focus` query param LoreBook already listens for.
@@ -96,10 +110,6 @@ export const LivingBiographyCard = () => {
   const identityThreads = identitySnapshot?.threads
     .filter(thread => thread.salience !== 'supporting')
     .slice(0, 4) ?? [];
-  const developingCoverage = identitySnapshot?.coverage.filter(item => item.band !== 'unknown') ?? [];
-  const coverageScore = developingCoverage.length > 0
-    ? Math.round(developingCoverage.reduce((sum, item) => sum + item.score, 0) / developingCoverage.length)
-    : null;
 
   return (
     <div
@@ -172,7 +182,7 @@ export const LivingBiographyCard = () => {
                   ? identityThreads.map(thread => ({
                       key: thread.id,
                       label: thread.name,
-                      detail: `${thread.momentum} · ${thread.strength}%`,
+                      detail: thread.momentum,
                     }))
                   : card.topThemes.map(theme => ({ key: theme, label: theme, detail: '' })))
                   .map(thread => (
@@ -182,11 +192,6 @@ export const LivingBiographyCard = () => {
                     </div>
                   ))}
               </div>
-              {coverageScore != null && (
-                <p className="mt-2.5 border-t border-white/6 pt-2 text-[10px] text-white/30">
-                  Identity evidence coverage · {coverageScore}%
-                </p>
-              )}
             </div>
           )}
 

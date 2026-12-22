@@ -61,6 +61,10 @@ vi.mock('../contexts/GuestContext', () => ({
 }));
 
 // Controls demo mode per-test (default: real mode)
+vi.mock('../hooks/useDiscoverySummary', () => ({
+  useDiscoverySummary: vi.fn(() => ({ summary: null, loading: false })),
+}));
+
 vi.mock('../hooks/useShouldUseMockData', () => ({
   useShouldUseMockData: vi.fn(() => false),
 }));
@@ -136,55 +140,20 @@ describe('HomeScreen', () => {
     });
   });
 
-  it('renders the characters section heading when characters load', async () => {
+  it('leads with connected AIs and one review queue, no ranking panels', async () => {
     const { fetchJson } = await import('../lib/api');
-    vi.mocked(fetchJson).mockResolvedValue({
-      characters: [
-        { id: 'c1', name: 'Sarah Chen', importance_score: 90, avatar_url: null },
-        { id: 'c2', name: 'Marcus', importance_score: 75, avatar_url: null },
-      ],
+    vi.mocked(fetchJson).mockResolvedValue({ apps: [], items: [], characters: [] });
+
+    wrap(<HomeScreen />);
+    await waitFor(() => {
+      expect(screen.getByText(/Connected AIs/i)).toBeInTheDocument();
     });
-
-    wrap(<HomeScreen />);
-    await waitFor(() => {
-      // Section heading for key people
-      expect(screen.getByText(/Sarah Chen/i)).toBeInTheDocument();
-    }, { timeout: 3000 });
-  });
-
-  it('renders quests section heading', async () => {
-    const { fetchJson } = await import('../lib/api');
-    vi.mocked(fetchJson).mockResolvedValue({ characters: [] });
-
-    const { useQuestBoard } = await import('../hooks/useQuests');
-    vi.mocked(useQuestBoard).mockReturnValue({
-      data: {
-        main_quests: [{ id: 'q1', title: 'Launch MVP', status: 'active' }],
-        side_quests: [],
-      },
-      isLoading: false,
-      error: null,
-      refetch: vi.fn(),
-    } as any);
-
-    wrap(<HomeScreen />);
-    await waitFor(() => {
-      expect(screen.getByText(/Launch MVP/i)).toBeInTheDocument();
-    }, { timeout: 3000 });
-  });
-
-  it('renders skills section when skills are present', async () => {
-    const { fetchJson } = await import('../lib/api');
-    const { skillsApi } = await import('../api/skills');
-    vi.mocked(fetchJson).mockResolvedValue({ characters: [] });
-    vi.mocked(skillsApi.getSkills).mockResolvedValue([
-      { id: 's1', skill_name: 'Product Design', skill_level: 4, skill_category: 'professional' } as any,
-    ]);
-
-    wrap(<HomeScreen />);
-    await waitFor(() => {
-      expect(screen.getByText(/Product Design/i)).toBeInTheDocument();
-    }, { timeout: 3000 });
+    expect(screen.getByText(/Review queue/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Who matters most/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Working toward/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/How you're growing/i)).not.toBeInTheDocument();
+    // Exactly one New chat CTA
+    expect(screen.getAllByRole('button', { name: /new chat/i })).toHaveLength(1);
   });
 
   it('handles character fetch error gracefully', async () => {
@@ -198,29 +167,13 @@ describe('HomeScreen', () => {
     });
   });
 
-  it('shows the full X integration panel with mock data in demo mode', async () => {
-    const { useShouldUseMockData } = await import('../hooks/useShouldUseMockData');
-    vi.mocked(useShouldUseMockData).mockReturnValue(true);
-    try {
-      vi.mocked((await import('../lib/api')).fetchJson).mockResolvedValue({ characters: [] });
-      wrap(<HomeScreen />);
-      await waitFor(() => {
-        // Panel self-mocks in demo mode: connected as @demo_user with intake modes
-        expect(screen.getByText('@demo_user')).toBeInTheDocument();
-      }, { timeout: 3000 });
-      expect(screen.getByText(/Link only/i)).toBeInTheDocument();
-      expect(screen.getByText(/Ask me first/i)).toBeInTheDocument();
-    } finally {
-      vi.mocked(useShouldUseMockData).mockReturnValue(false);
-    }
-  });
-
-  it('hides the X integration panel for non-admin real accounts', async () => {
-    vi.mocked((await import('../lib/api')).fetchJson).mockResolvedValue({ characters: [] });
+  it('links to integrations instead of embedding the full X panel', async () => {
+    vi.mocked((await import('../lib/api')).fetchJson).mockResolvedValue({ apps: [] });
     wrap(<HomeScreen />);
     await waitFor(() => {
-      expect(screen.queryByText(/syncs add on their own/i)).not.toBeInTheDocument();
+      expect(screen.getByText(/integrations live in Account/i)).toBeInTheDocument();
     });
+    expect(screen.queryByText('@demo_user')).not.toBeInTheDocument();
   });
 
   it('does not claim there are no conversations while the thread list is loading', async () => {

@@ -22,7 +22,18 @@ export type CareerTimelineItem = {
 export type CareerSummary = {
   generatedAt: string;
   hasResumeData: boolean;
-  currentRole: { title: string; company: string; startDate?: string | null } | null;
+  currentRole: {
+    title: string;
+    company: string;
+    startDate?: string | null;
+    endDate?: string | null;
+    /** 'marked-current': a document says Present/current. 'most-recent': no
+     * document proves current; this is simply the latest-dated role and must
+     * be labeled as such, never presented as the current job. */
+    basis: 'marked-current' | 'most-recent';
+    /** Upload date of the document this role came from (provenance). */
+    sourceUploadedAt: string | null;
+  } | null;
   contact: ResumeContact;
   employment: ResumeEmployment[];
   education: ParsedResume['education'];
@@ -53,14 +64,52 @@ function pickStructured(resume: { parsed_data: Record<string, unknown> }): Parse
   return structured;
 }
 
-function resolveCurrentRole(employment: ResumeEmployment[]): CareerSummary['currentRole'] {
-  const current = employment.find((e) => e.isCurrent) ?? employment[0];
-  if (!current) return null;
+export type SourcedEmployment = ResumeEmployment & { sourceUploadedAt: string | null };
+
+function roleDateKey(e: ResumeEmployment): string {
+  return normalizeResumeDate(e.endDate) ?? normalizeResumeDate(e.startDate) ?? '0000';
+}
+
+/**
+ * Current role across ALL uploaded documents, by date evidence — never
+ * "first job on the most recently uploaded resume" (that presented a stale
+ * historical role as current when an old resume was uploaded last).
+ */
+export function resolveCurrentRole(employment: SourcedEmployment[]): CareerSummary['currentRole'] {
+  if (!employment.length) return null;
+  const markedCurrent = employment
+    .filter((e) => e.isCurrent && !normalizeResumeDate(e.endDate))
+    .sort((a, b) => (normalizeResumeDate(b.startDate) ?? '').localeCompare(normalizeResumeDate(a.startDate) ?? ''));
+  const picked = markedCurrent[0]
+    ?? [...employment].sort((a, b) => roleDateKey(b).localeCompare(roleDateKey(a)))[0];
   return {
-    title: current.title,
-    company: current.company,
-    startDate: current.startDate ?? null,
+    title: picked.title,
+    company: picked.company,
+    startDate: picked.startDate ?? null,
+    endDate: picked.endDate ?? null,
+    basis: markedCurrent[0] ? 'marked-current' : 'most-recent',
+    sourceUploadedAt: picked.sourceUploadedAt ?? null,
   };
+}
+
+/** Merge employment across every resume; dedupe same title/company/start. */
+export function mergeEmployment(
+  resumes: Array<{ uploaded_at: string; parsed_data: Record<string, unknown> }>
+): SourcedEmployment[] {
+  const byKey = new Map<string, SourcedEmployment>();
+  for (const resume of resumes) {
+    const structured = pickStructured(resume);
+    for (const job of structured?.employment ?? []) {
+      const key = [job.title, job.company, normalizeResumeDate(job.startDate) ?? '']
+        .join('|').toLowerCase().replace(/\s+/g, ' ');
+      const existing = byKey.get(key);
+      // Prefer the record with an end date / current flag (more complete).
+      if (!existing || (job.isCurrent && !existing.isCurrent) || (job.endDate && !existing.endDate)) {
+        byKey.set(key, { ...job, sourceUploadedAt: resume.uploaded_at ?? null });
+      }
+    }
+  }
+  return [...byKey.values()].sort((a, b) => roleDateKey(b).localeCompare(roleDateKey(a)));
 }
 
 function buildTimeline(
@@ -151,6 +200,7 @@ class CareerSummaryService {
 
     const latestResume = resumes[0] ?? null;
     let structured = latestResume ? pickStructured(latestResume) : null;
+    const mergedEmployment = mergeEmployment(resumes);
 
     if (structured && (!structured.employmentGaps?.length) && structured.employment.length > 1) {
       structured = {
@@ -175,10 +225,10 @@ class CareerSummaryService {
 
     return {
       generatedAt: new Date().toISOString(),
-      hasResumeData: Boolean(structured?.employment?.length),
-      currentRole: structured ? resolveCurrentRole(structured.employment) : null,
+      hasResumeData: mergedEmployment.length > 0,
+      currentRole: resolveCurrentRole(mergedEmployment),
       contact: structured?.contact ?? {},
-      employment: structured?.employment ?? [],
+      employment: mergedEmployment,
       education: structured?.education ?? [],
       employmentGaps: structured?.employmentGaps ?? [],
       skills: skills.slice(0, 25).map((s) => ({
@@ -194,7 +244,7 @@ class CareerSummaryService {
         .map((o) => ({ id: o.id, name: o.name, status: o.status })),
       timeline: buildTimeline(structured, eventsResult ?? []),
       stats: {
-        jobCount: structured?.employment?.length ?? 0,
+        jobCount: mergedEmployment.length,
         schoolCount: structured?.education?.length ?? 0,
         skillCount: skills.length,
         employerCount: visibleOrganizations.length,
