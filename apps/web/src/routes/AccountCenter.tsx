@@ -310,7 +310,7 @@ export default function AccountCenter() {
           {/* Back to app — visible button, not a text link */}
           <button
             type="button"
-            onClick={() => navigate('/')}
+            onClick={() => navigate('/home')}
             className="inline-flex w-fit items-center gap-1.5 px-3 py-2 rounded-lg border border-white/15 bg-white/[0.05] hover:bg-white/10 hover:text-white text-white/60 text-sm font-medium transition"
           >
             ← App
