@@ -178,3 +178,20 @@ Removed from the UI, preserved in tree / server:
 - Discovery's Living Memory panel entry: `LivingMemoryPanel.tsx`
   itself is live again inside Account → Memory & Data; only its
   Discovery route/registry entry was replaced by a redirect.
+
+## Newly aside — ChatGPT export reminder popup (2026-12-22)
+
+Removed from rendering at Abel's direction: the floating
+"Your ChatGPT export may be ready" reminder (Import export /
+Remind in 3 days / Stop reminders) no longer mounts in
+`apps/web/src/pages/App.tsx`. Nothing deleted:
+
+- `apps/web/src/components/account/ChatGPTExportReminder.tsx`
+  (+ its test) preserved, now unmounted.
+- Reminder state/API/server service
+  (`api/chatGPTExportReminder.ts`,
+  `chatGPTExportReminderService.ts`) untouched; onboarding and
+  ChatGPT lore migration still record `requested` state.
+- ChatGPT export import itself stays reachable via Account →
+  Connected AIs & Imports. Re-adopt by re-mounting the component
+  in `App.tsx`.

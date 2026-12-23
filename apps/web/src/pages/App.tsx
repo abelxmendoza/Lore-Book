@@ -73,7 +73,6 @@ import { ContinuityDashboard } from '../components/continuity/ContinuityDashboar
 import { HomeScreen } from '../components/HomeScreen';
 import { PhotoGallery } from '../components/PhotoGallery';
 import { GlobalEntityModalHost } from '../components/entity/GlobalEntityModalHost';
-import { ChatGPTExportReminder } from '../components/account/ChatGPTExportReminder';
 import { ChatGPTImportDemoSimulator } from '../components/account/ChatGPTImportDemoSimulator';
 import { OnboardingDemoSimulator } from '../components/onboarding/OnboardingDemoSimulator';
 import { getSurfaceFromRoute, getRuntimeRouteFromSurface, type SurfaceKey } from '../utils/routeMapping';
@@ -609,11 +608,10 @@ const AppContent = ({ defaultSurface: _defaultSurface }: AppContentProps) => {
       </div>
       <ModeBadge />
       <GlobalEntityModalHost />
-      {/* These float fixed at bottom-right, the same corner the chat composer's
+      {/* This floats fixed at bottom-right, the same corner the chat composer's
           send button occupies — on the chat surface they sit on top of it and
           silently swallow send clicks (composer isn't itself position:fixed,
           so it has no z-index to contest with). */}
-      {activeSurface !== 'chat' && <ChatGPTExportReminder />}
       {activeSurface !== 'chat' && <OnboardingDemoSimulator />}
       <ChatGPTImportDemoSimulator />
     </div>
