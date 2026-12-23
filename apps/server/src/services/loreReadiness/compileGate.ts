@@ -133,7 +133,7 @@ export function evaluationToQuestPrompts(
 
   if (quests.length === 0) {
     const nearest = summary.topics
-      .filter((t) => !t.canGenerate)
+      .filter((t) => !t.canGenerate && t.progress > 0)
       .sort((a, b) => b.progress - a.progress)[0];
     if (nearest) {
       quests.push({

@@ -92,6 +92,26 @@ export function weightedProgress(dimensions: ReadinessDimensionScores): number {
   return clampProgress(total);
 }
 
+/**
+ * Progress over only the dimensions a profile actually constrains.
+ * Unconstrained dimensions default to 1 in scoreDimensions; counting them
+ * gave empty topics a fake floor (Health 70%, Family 50% at zero atoms).
+ */
+export function constrainedProgress(
+  dimensions: ReadinessDimensionScores,
+  profile: ReadinessProfile
+): number {
+  const weights = { volume: 0.3, diversity: 0.2, anchoring: 0.25, temporal: 0.15, evidence: 0.1 };
+  const active: Array<keyof ReadinessDimensionScores> = ['volume'];
+  if (profile.minAtomTypes && Object.keys(profile.minAtomTypes).length > 0) active.push('diversity');
+  if (profile.minEntities?.characters || profile.minEntities?.locations) active.push('anchoring');
+  if (profile.minTimeSpanMonths) active.push('temporal');
+  if (profile.minEvidenceScore) active.push('evidence');
+  const totalWeight = active.reduce((sum, key) => sum + weights[key], 0);
+  const total = active.reduce((sum, key) => sum + dimensions[key] * weights[key], 0);
+  return totalWeight > 0 ? clampProgress(total / totalWeight) : 0;
+}
+
 export function buildGaps(
   metrics: AtomSliceMetrics,
   profile: ReadinessProfile,

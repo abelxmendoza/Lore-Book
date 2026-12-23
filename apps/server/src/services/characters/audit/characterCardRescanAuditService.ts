@@ -83,6 +83,8 @@ function isConfidentAutoFix(result: CharacterCardAuditResult, metadata: Record<s
 }
 
 function isUncertainForReview(result: CharacterCardAuditResult, metadata: Record<string, unknown>): boolean {
+  if (metadata.is_self === true || metadata.is_user === true) return false;
+  if (result.recommendedAction === 'keep') return false;
   if (isCharacterCardUserReviewed(metadata)) return false;
   if (isConfidentAutoFix(result, metadata)) return false;
   return (

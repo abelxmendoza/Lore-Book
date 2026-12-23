@@ -30,7 +30,7 @@ import {
   levelFromProgress,
   scoreDimensions,
   topicToProfile,
-  weightedProgress,
+  constrainedProgress,
   type ReadinessProfile,
 } from './readinessScorer';
 import { resolveCompileTarget } from './topicResolver';
@@ -113,7 +113,7 @@ export class LoreReadinessService {
     const metrics = sliceMetrics(filtered);
     const evidenceScore = await this.computeEvidenceScore(userId, target.spec);
     const dimensions = scoreDimensions(metrics, profile, evidenceScore);
-    const progress = weightedProgress(dimensions);
+    const progress = constrainedProgress(dimensions, profile);
     const gaps = buildGaps(metrics, profile, evidenceScore, target.label);
     const depth = target.spec.depth ?? 'detailed';
 
@@ -360,7 +360,7 @@ export class LoreReadinessService {
     }
 
     const dimensions = scoreDimensions(metrics, profile, evidenceScore);
-    let progress = weightedProgress(dimensions);
+    let progress = constrainedProgress(dimensions, profile);
 
     // When focus options exist, lift progress toward the best focus score (optioned topics)
     if (focusCandidates.length > 0 && topic.id !== 'full_life') {

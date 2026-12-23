@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { aggregateDomainCoverage } from './domainMapping';
-import { buildGaps, scoreDimensions, topicToProfile, weightedProgress } from './readinessScorer';
+import { buildGaps, constrainedProgress, scoreDimensions, topicToProfile, weightedProgress } from './readinessScorer';
 import { getTopicById } from './topics';
 import type { AtomSliceMetrics } from './atomIndexService';
 
@@ -36,6 +36,19 @@ describe('loreReadiness scorer', () => {
     expect(progress).toBeGreaterThanOrEqual(1);
     const gaps = buildGaps(baseMetrics, profile, 100, topic.label);
     expect(gaps.filter((g) => g.severity === 'blocker')).toHaveLength(0);
+  });
+
+  it('scores zero-data topics at 0, not a default-dimension floor', () => {
+    const empty: AtomSliceMetrics = {
+      atoms: [], atomCount: 0, entryCount: 0, wordCount: 0,
+      atomTypeCounts: {}, timeSpanMonths: 0,
+      entityIds: { characters: [], locations: [] },
+    };
+    for (const id of ['health', 'family']) {
+      const topic = getTopicById(id)!;
+      const profile = topicToProfile(topic);
+      expect(constrainedProgress(scoreDimensions(empty, profile), profile)).toBe(0);
+    }
   });
 
   it('reports atom gaps when under threshold', () => {

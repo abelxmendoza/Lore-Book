@@ -40,9 +40,14 @@ export function filterFamilyTreeByDepth(tree: FamilyTree, depth: FamilyTreeDepth
   };
 }
 
+/** Relatives are everyone except the seeded self node and placeholders. */
+export function countRelatives(members: FamilyMember[]): number {
+  return members.filter((member) => !member.is_self && !member.is_placeholder).length;
+}
+
 export function familyTreeDepthCounts(tree: FamilyTree): { close: number; full: number } {
   return {
-    close: tree.members.filter(isCloseFamilyMember).length,
-    full: tree.members.length,
+    close: countRelatives(tree.members.filter(isCloseFamilyMember)),
+    full: countRelatives(tree.members),
   };
 }
