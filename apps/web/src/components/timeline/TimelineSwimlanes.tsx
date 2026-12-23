@@ -80,6 +80,11 @@ import {
   shouldDrawSwimlaneArcBar,
 } from './timelineRangeAuthority';
 import type { StitchedTimelineItem } from '../../api/stitchedTimeline';
+import {
+  SWIMLANE_BANDS_H,
+  SwimlaneEraBands,
+  type SwimlaneBand,
+} from './SwimlaneEraBands';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -463,6 +468,10 @@ interface TimelineSwimlanesProps {
   loading: boolean;
   /** Birth-year life-stage eras for background bands at Year+ scales. */
   lifeEras?: SwimlaneLifeEra[];
+  /** Selected life era — same state as Omni's Life Chapters pills. */
+  selectedEraId?: string | null;
+  /** Toggle era selection (unified with the era pills; no second filter). */
+  onSelectEra?: (eraId: string) => void;
   /** Temporally unresolved items (Chronology Authority tray). */
   unresolvedItems?: StitchedTimelineItem[];
   onOpenArcTimeline?: (arc: LifeArc) => void;
@@ -481,6 +490,8 @@ export const TimelineSwimlanes = ({
   entries,
   loading,
   lifeEras = [],
+  selectedEraId = null,
+  onSelectEra,
   unresolvedItems = [],
   onOpenArcTimeline,
   onCreateLorebook,
@@ -642,16 +653,57 @@ export const TimelineSwimlanes = ({
       .filter((b): b is NonNullable<typeof b> => Boolean(b));
   }, [lifeEras, scale.showEraBands, xOf]);
 
+  // Selectable era/arc band rows (adapted from the preserved EraBands draft)
+  // embedded in the canvas below the ruler at Year+ scales. Era selection is
+  // Omni's selectedEraId — the same state the Life Chapters pills drive.
+  const showBandRows = scale.showEraBands && (lifeEras.length > 0 || drawableCount > 0);
+  const bandsH = showBandRows ? SWIMLANE_BANDS_H : 0;
+  const selectableEraBands = useMemo<SwimlaneBand[]>(() => {
+    if (!showBandRows) return [];
+    return lifeEras.flatMap((era) => {
+      const start = new Date(era.startDate);
+      const end = new Date(era.endDate);
+      if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) return [];
+      const x = xOf(start);
+      return [{
+        id: era.id,
+        label: era.label,
+        kind: 'era' as const,
+        x,
+        width: Math.max(0, xOf(end) - x),
+        selected: era.id === selectedEraId,
+      }];
+    });
+  }, [showBandRows, lifeEras, selectedEraId, xOf]);
+  const selectableArcBands = useMemo<SwimlaneBand[]>(() => {
+    if (!showBandRows) return [];
+    return visibleTracks.flatMap((track) =>
+      (drawableArcsByTrack[track] ?? []).flatMap((arc) => {
+        if (!arc.start_date) return [];
+        const x = xOf(arc.start_date);
+        const end = !arc.end_date || arc.is_active ? today : new Date(arc.end_date);
+        return [{
+          id: arc.id,
+          label: arc.title,
+          kind: 'arc' as const,
+          x,
+          width: Math.max(0, xOf(end) - x),
+          selected: selectedArc?.id === arc.id,
+        }];
+      }),
+    );
+  }, [showBandRows, visibleTracks, drawableArcsByTrack, selectedArc, today, xOf]);
+
   // Cumulative top-offset per track (since each track has dynamic height)
   const { trackTops, totalTracksHeight } = useMemo(() => {
-    let offset = AXIS_H;
+    let offset = AXIS_H + bandsH;
     const tops: Partial<Record<ArcTrack, number>> = {};
     for (const track of visibleTracks) {
       tops[track] = offset;
       offset += trackHeight(subLaneData[track]?.count ?? 1);
     }
-    return { trackTops: tops, totalTracksHeight: offset - AXIS_H };
-  }, [subLaneData, visibleTracks]);
+    return { trackTops: tops, totalTracksHeight: offset - AXIS_H - bandsH };
+  }, [subLaneData, visibleTracks, bandsH]);
 
   // ── Zoom helpers ─────────────────────────────────────────────────────────────
   // All zoom changes preserve an anchor point (cursor position for wheel-zoom,
@@ -964,7 +1016,7 @@ export const TimelineSwimlanes = ({
     );
   }
 
-  const totalH = AXIS_H + totalTracksHeight + MEM_H;
+  const totalH = AXIS_H + bandsH + totalTracksHeight + MEM_H;
 
   const displayArc = selectedArc ?? hoveredArc;
   const displayEntry = selectedEntry ?? hoveredEntry;
@@ -1174,6 +1226,20 @@ export const TimelineSwimlanes = ({
           }`}
         >
           <div style={{ height: AXIS_H }} className="border-b border-white/6 flex-shrink-0" />
+          {showBandRows && (
+            <div
+              style={{ height: bandsH }}
+              className="border-b border-white/6 flex-shrink-0 flex flex-col justify-around py-0.5"
+              aria-hidden="true"
+            >
+              <span className={`text-[10px] font-semibold uppercase tracking-wider text-white/50 ${isMobile ? 'text-center' : 'px-3'}`}>
+                {isMobile ? 'Era' : 'Eras'}
+              </span>
+              <span className={`text-[10px] font-semibold uppercase tracking-wider text-white/50 ${isMobile ? 'text-center' : 'px-3'}`}>
+                {isMobile ? 'Arc' : 'Arcs'}
+              </span>
+            </div>
+          )}
 
           {visibleTracks.map(track => {
             const c      = TRACK_COLORS[track];
@@ -1263,22 +1329,36 @@ export const TimelineSwimlanes = ({
               />
             ))}
 
-            {/* ── Life-era background bands (Year+ scales) ─────────────── */}
+            {/* ── Life-era background tint (Year+ scales) ──────────────── */}
             {eraBands.map((band) => (
               <div
                 key={band.id}
                 data-testid="swimlane-era-band"
                 title={band.label}
                 className="absolute top-0 bottom-0 pointer-events-none border-l border-white/[0.04]"
-                style={{ left: band.x, width: band.width, background: band.color, zIndex: 0 }}
-              >
-                {band.width > 64 && (
-                  <span className="absolute top-[58px] left-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/50 truncate max-w-[calc(100%-8px)]">
-                    {band.label}
-                  </span>
-                )}
-              </div>
+                style={{
+                  left: band.x,
+                  width: band.width,
+                  background: band.color,
+                  opacity: !selectedEraId || band.id === selectedEraId ? 1 : 0.35,
+                  zIndex: 0,
+                }}
+              />
             ))}
+
+            {/* ── Selectable era/arc band rows (EraBands, wired) ───────── */}
+            {showBandRows && (
+              <SwimlaneEraBands
+                eraBands={selectableEraBands}
+                arcBands={selectableArcBands}
+                top={AXIS_H}
+                onSelectEra={(eraId) => onSelectEra?.(eraId)}
+                onSelectArc={(arcId) => {
+                  const arc = arcs.find((a) => a.id === arcId);
+                  if (arc) handleSelectArc(arc);
+                }}
+              />
+            )}
 
             {/* ── Track rows — height expands with sub-lane count ─────── */}
             {visibleTracks.map((track, rowIdx) => {
@@ -1338,7 +1418,7 @@ export const TimelineSwimlanes = ({
             {/* ── Memory dots row ────────────────────────────────────── */}
             <div
               className="absolute left-0 right-0"
-              style={{ top: AXIS_H + totalTracksHeight, height: MEM_H, zIndex: 1 }}
+              style={{ top: AXIS_H + bandsH + totalTracksHeight, height: MEM_H, zIndex: 1 }}
             >
               <div className="absolute inset-0 border-t border-white/6" />
               {entryClusters.map(cluster => {

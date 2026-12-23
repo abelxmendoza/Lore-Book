@@ -64,6 +64,9 @@ half, for the reconstruction backlog:
   layer.
 - **EraBands** — horizontal era/saga/arc bands above the timeline,
   click-to-select, synced to scroll offset and pixels-per-day.
+  **Wired Dec 22, 2026** via the `SwimlaneEraBands` adapter (era + arc
+  rows embedded in the swimlane canvas; saga row awaits a data source).
+  The original draft file stays preserved untouched.
 - **DateRuler** — date axis with adaptive monthly/quadrennial ticks,
   click-to-jump (tick builders survive live in `timelineRulerTicks.ts`).
 - Other modes worth remembering as concepts, not code: color-coded,

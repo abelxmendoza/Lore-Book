@@ -832,6 +832,10 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
                 startDate: era.start_date,
                 endDate: era.end_date,
               }))}
+              selectedEraId={selectedEraId}
+              onSelectEra={(eraId) =>
+                setSelectedEraId((prev) => (prev === eraId ? null : eraId))
+              }
               onOpenArcTimeline={handleOpenArcTimeline}
               onCreateLorebook={handleCreateLorebookFromArc}
               canCreateLorebookForArc={canCreateLorebookForArc}

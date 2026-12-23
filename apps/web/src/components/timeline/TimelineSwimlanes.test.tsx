@@ -254,4 +254,35 @@ describe('TimelineSwimlanes zoom scales', () => {
     expect(banner).toHaveTextContent('1 memory plotted · no arc bars yet');
     expect(banner).toHaveTextContent('single-day occasions');
   });
+
+  it('era band selection drives the same era state as the pills', async () => {
+    const user = userEvent.setup();
+    const onSelectEra = vi.fn();
+    render(
+      <TimelineSwimlanes
+        arcs={[arc]}
+        arcsByTrack={{ career: [arc] }}
+        activeArcs={[arc]}
+        entries={[entry]}
+        loading={false}
+        lifeEras={eras}
+        selectedEraId="era-college"
+        onSelectEra={onSelectEra}
+        onOpenArcTimeline={vi.fn()}
+      />,
+    );
+
+    // Band rows show at Year+ scales; make the scale explicit.
+    await user.click(screen.getByRole('radio', { name: '5 years' }));
+    const eraBand = screen.getByRole('button', {
+      name: 'Life era: College years (selected)',
+    });
+    expect(eraBand).toHaveAttribute('aria-pressed', 'true');
+    await user.click(eraBand);
+    expect(onSelectEra).toHaveBeenCalledWith('era-college');
+
+    // Arc band opens the same arc detail as tapping the bar.
+    await user.click(screen.getByRole('button', { name: 'Arc: Career chapter' }));
+    expect(screen.getByRole('button', { name: /full timeline/i })).toBeInTheDocument();
+  });
 });
