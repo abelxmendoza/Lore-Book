@@ -10,6 +10,7 @@ import { memoryService } from '../memoryService';
 import { perceptionChatService } from '../perceptionChatService';
 import { supabaseAdmin } from '../supabaseClient';
 import type { TemporalPrecision, TemporalSource } from '../temporal/temporalEvidence';
+import { isSoftArchived } from '../reviewableRecord';
 
 export type ConversionContext = {
   userId: string;
@@ -644,6 +645,8 @@ export class SemanticConversionService {
       if (error || !data) return null;
       for (const row of data as Array<Record<string, any>>) {
         const meta = (row.metadata ?? {}) as Record<string, unknown>;
+        // A soft-archived duplicate is not the live copy of the fact.
+        if (isSoftArchived(meta)) continue;
         if (meta.extracted_unit_id === unit.id) return String(row.id);
         const rowPrecision =
           typeof row.time_precision === 'string'

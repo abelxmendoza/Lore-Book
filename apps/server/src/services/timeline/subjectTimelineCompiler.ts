@@ -11,6 +11,7 @@ import type {
   EntitySearchType,
 } from '../search/entitySearchTypes';
 import { supabaseAdmin } from '../supabaseClient';
+import { isSoftArchived } from '../reviewableRecord';
 import {
   classifyPersonAttribution,
   classifyPlaceAttribution,
@@ -754,7 +755,13 @@ export function journalRowsToTimelineItems(
   rows: Array<Record<string, any>>,
 ): StitchedTimelineItem[] {
   return rows
-    .filter((row) => row?.id && typeof row.content === 'string' && row.content.trim())
+    .filter(
+      (row) =>
+        row?.id &&
+        typeof row.content === 'string' &&
+        row.content.trim() &&
+        !isSoftArchived(row.metadata),
+    )
     .map((row) => {
       const meta = (row.metadata ?? {}) as Record<string, unknown>;
       const date = typeof row.date === 'string' ? row.date : null;

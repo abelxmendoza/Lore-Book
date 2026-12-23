@@ -12,6 +12,7 @@
 import { logger } from '../../logger';
 import type { ExtractedUnit } from '../../types/conversationCentered';
 import { supabaseAdmin } from '../supabaseClient';
+import { isSoftArchived } from '../reviewableRecord';
 
 import {
   decideUnitJournal,
@@ -99,13 +100,14 @@ export function selectJournalBackfillCandidates(
 async function loadJournaledUnitIds(userId: string): Promise<Set<string>> {
   const { data, error } = await supabaseAdmin
     .from('journal_entries')
-    .select('unit_id:metadata->>extracted_unit_id')
+    .select('unit_id:metadata->>extracted_unit_id, archived:metadata->>archived')
     .eq('user_id', userId)
     .not('metadata->>extracted_unit_id', 'is', null)
     .limit(10_000);
   if (error) throw error;
   const ids = new Set<string>();
   for (const row of data ?? []) {
+    if ((row as { archived?: unknown }).archived === 'true') continue;
     const unitId = (row as { unit_id?: unknown }).unit_id;
     if (typeof unitId === 'string' && unitId) ids.add(unitId);
   }
@@ -115,13 +117,14 @@ async function loadJournaledUnitIds(userId: string): Promise<Set<string>> {
 async function loadJournaledContentKeys(userId: string): Promise<Set<string>> {
   const { data, error } = await supabaseAdmin
     .from('journal_entries')
-    .select('content, date, time_precision')
+    .select('content, date, time_precision, metadata')
     .eq('user_id', userId)
     .limit(10_000);
   if (error) throw error;
   const keys = new Set<string>();
   for (const row of data ?? []) {
-    const r = row as { content?: unknown; date?: unknown; time_precision?: unknown };
+    const r = row as { content?: unknown; date?: unknown; time_precision?: unknown; metadata?: unknown };
+    if (isSoftArchived(r.metadata)) continue;
     if (typeof r.content !== 'string' || !r.content) continue;
     const precision =
       r.time_precision === 'day' ? 'date' : (r.time_precision as string | undefined);

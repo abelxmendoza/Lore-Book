@@ -458,6 +458,32 @@ router.post(
 );
 
 /**
+ * POST /api/chronology/repair-dedupe
+ * Idempotent owner-scoped timeline repair: journal backfill (dated THOUGHT
+ * plans), date-precision repair, planned-metadata repair, and content-key
+ * dedupe merge of journal_entries + resolved_events (losers soft-archived
+ * via metadata.merged_into, never hard-deleted). Body: { dry_run?: boolean }.
+ */
+router.post(
+  '/repair-dedupe',
+  requireAuth,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const schema = z.object({ dry_run: z.boolean().optional() }).strict();
+    const parsed = schema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+    }
+    const { repairTimelineDuplicates } = await import(
+      '../services/chronologyV2/timelineDedupeRepairService'
+    );
+    const summary = await repairTimelineDuplicates(req.user!.id, {
+      dryRun: parsed.data.dry_run === true,
+    });
+    res.json({ success: true, summary });
+  })
+);
+
+/**
  * GET /api/chronology/buckets
  * Get time buckets at different resolutions
  */

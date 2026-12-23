@@ -23,7 +23,9 @@ import { countUnresolvedTimelineMemories } from '../../lib/reviewQueueCounts';
  *
  * Every count is read fresh (no shared 5-minute GET cache) and a failed or
  * still-loading queue is "unknown", never zero: "Nothing waiting" renders
- * only when every queue is known to be empty.
+ * only when every queue is known to be empty. Counts render only once
+ * every queue has settled — a partial total that ticks up as sources
+ * resolve (1 item… 5 items) reads as the queue changing under the user.
  */
 export function ReviewQueueCard() {
   const navigate = useNavigate();
@@ -83,7 +85,7 @@ export function ReviewQueueCard() {
         </span>
       </div>
 
-      {stillLoading && total === 0 ? (
+      {stillLoading ? (
         <p className="mt-2 text-sm text-white/40" role="status">Loading review counts…</p>
       ) : allKnownEmpty ? (
         <p className="mt-2 text-sm text-white/70">
@@ -94,7 +96,7 @@ export function ReviewQueueCard() {
           {total > 0 && (
             <p className="mt-2 text-lg font-semibold text-white">
               {total} {total === 1 ? 'item' : 'items'} waiting on you
-              {(stillLoading || anyError) && (
+              {anyError && (
                 <span className="text-sm font-normal text-white/45"> so far</span>
               )}
             </p>
@@ -155,9 +157,6 @@ export function ReviewQueueCard() {
                 </span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-white/25 group-hover:text-amber-300 transition-colors" />
               </button>
-            )}
-            {stillLoading && total > 0 && (
-              <p className="text-xs text-white/45" role="status">Loading remaining review counts…</p>
             )}
             {proposalsError && (
               <p className="text-xs text-white/45">Memory proposals unavailable right now.</p>

@@ -5,6 +5,7 @@
 import { supabaseAdmin } from '../supabaseClient';
 import { logger } from '../../logger';
 import { countCanonicalEventsForCharacter } from './canonicalCharacterEventCount';
+import { isSelfCharacterMetadata } from '../relationships/relatedPersonType';
 
 export type ImportanceLevel = 'legendary' | 'major' | 'supporting' | 'minor' | 'background';
 
@@ -107,7 +108,7 @@ async function gatherInputs(userId: string, characterId: string): Promise<Import
     .single();
 
   const meta = (character?.metadata ?? {}) as Record<string, unknown>;
-  const isSelf = meta.is_self === true || /^you$/i.test(character?.name ?? '');
+  const isSelf = isSelfCharacterMetadata(meta, character?.name ?? '');
 
   const [{ count: memoryCount }, eventCount, { data: rels }] =
     await Promise.all([

@@ -6,6 +6,7 @@ import {
   buildDbHealthPayload,
   buildHealthPayload,
   createHealthRouter,
+  resolveBuildVersion,
   resolveDbHealthStatus,
 } from '../../src/routes/health';
 
@@ -53,11 +54,15 @@ describe('buildHealthPayload', () => {
       NODE_ENV: 'production',
       OPENAI_API_KEY: 'secret',
       SUPABASE_SERVICE_ROLE_KEY: 'secret',
+      RAILWAY_GIT_COMMIT_SHA: 'eecdeec6606ef5904c26363886632c03804e0670',
     });
     expect(production).toEqual({
       status: 'ok',
       timestamp: expect.any(String),
+      commit: 'eecdeec6606e',
+      version: expect.any(String),
     });
+    expect(JSON.stringify(production)).not.toContain('secret');
 
     const hosted = buildHealthPayload(0, {
       API_ENV: 'dev',
@@ -67,7 +72,24 @@ describe('buildHealthPayload', () => {
     expect(hosted).toEqual({
       status: 'ok',
       timestamp: expect.any(String),
+      commit: null,
+      version: expect.any(String),
     });
+  });
+
+  it('resolves the build commit from platform env in priority order', () => {
+    expect(
+      resolveBuildVersion({
+        RAILWAY_GIT_COMMIT_SHA: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        GIT_COMMIT_SHA: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      }).commit,
+    ).toBe('aaaaaaaaaaaa');
+    expect(
+      resolveBuildVersion({ GIT_COMMIT_SHA: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' }).commit,
+    ).toBe('bbbbbbbbbbbb');
+    // Non-SHA values are never echoed back.
+    expect(resolveBuildVersion({ RAILWAY_GIT_COMMIT_SHA: 'not-a-sha; secret' }).commit).toBeNull();
+    expect(resolveBuildVersion({}).version).toBeTruthy();
   });
 });
 

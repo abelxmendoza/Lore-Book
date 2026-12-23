@@ -6,3 +6,5 @@ export type {
   TimeBucket,
   TimePrecision
 } from './chronologyService';
+export { repairTimelineDuplicates } from './timelineDedupeRepairService';
+export type { TimelineRepairSummary } from './timelineDedupeRepairService';

@@ -33,6 +33,14 @@ import {
 export type HealthPayload = {
   status: 'ok';
   timestamp: string;
+  /**
+   * Build marker: short git commit of the running build (null when the
+   * platform did not provide one). Lets a deploy be verified from outside
+   * instead of guessed from merge state. Never a secret.
+   */
+  commit: string | null;
+  /** Package version of the running build. */
+  version: string;
   uptimeSeconds?: number;
   deploymentEnv?: string;
   /** Explicit API environment: dev | staging | production */
@@ -52,6 +60,31 @@ export type DbHealthPayload = {
   connection: DatabaseConnectionHints;
 };
 
+/**
+ * Resolve the running build's identity from platform env, falling back to
+ * the package version. Commit values are validated as hex SHAs and
+ * truncated — an arbitrary env string is never echoed back.
+ */
+export function resolveBuildVersion(env: NodeJS.ProcessEnv = process.env): {
+  commit: string | null;
+  version: string;
+} {
+  const rawCommit =
+    env.RAILWAY_GIT_COMMIT_SHA ?? env.GIT_COMMIT_SHA ?? env.GITHUB_SHA ?? env.COMMIT_SHA ?? '';
+  const commit = /^[0-9a-f]{7,64}$/i.test(rawCommit.trim())
+    ? rawCommit.trim().toLowerCase().slice(0, 12)
+    : null;
+  let packageVersion: string | null = null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    packageVersion = (require('../../package.json') as { version?: string }).version ?? null;
+  } catch {
+    packageVersion = null;
+  }
+  const version = env.npm_package_version ?? env.APP_VERSION ?? packageVersion ?? 'unknown';
+  return { commit, version };
+}
+
 export function buildHealthPayload(
   startTime: number,
   env: NodeJS.ProcessEnv = process.env,
@@ -59,6 +92,7 @@ export function buildHealthPayload(
 ): HealthPayload {
   const uptimeSeconds = Math.max(0, Math.floor((now - startTime) / 1000));
   const portRaw = env.PORT ? Number(env.PORT) : NaN;
+  const build = resolveBuildVersion(env);
 
   const apiEnv = (env.API_ENV ?? env.RAILWAY_ENVIRONMENT ?? env.NODE_ENV ?? 'unknown').toLowerCase();
 
@@ -66,12 +100,16 @@ export function buildHealthPayload(
     return {
       status: 'ok',
       timestamp: new Date(now).toISOString(),
+      commit: build.commit,
+      version: build.version,
     };
   }
 
   return {
     status: 'ok',
     timestamp: new Date(now).toISOString(),
+    commit: build.commit,
+    version: build.version,
     uptimeSeconds,
     deploymentEnv: env.NODE_ENV ?? 'unknown',
     environment: apiEnv,

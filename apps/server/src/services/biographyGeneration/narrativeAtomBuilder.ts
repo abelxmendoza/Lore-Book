@@ -8,6 +8,7 @@ import { logger } from '../../logger';
 import { memoryService } from '../memoryService';
 import { supabaseAdmin } from '../supabaseClient';
 import { timelineEngine } from '../timeline';
+import { resolvePersonRefs } from '../characters/characterEvidenceDerivation';
 
 import type { NarrativeAtom, NarrativeAtomType, Domain } from './types';
 
@@ -48,6 +49,19 @@ export async function buildAtomsFromTimeline(userId: string): Promise<NarrativeA
       .select('skill_id, source_id')
       .in('source_id', entryIds);
     
+    // Roster for resolving journal metadata person references (ids, plain
+    // names, and the literal "Me") to character ids.
+    const { data: rosterData } = await supabaseAdmin
+      .from('characters')
+      .select('id, name, alias, metadata')
+      .eq('user_id', userId);
+    const roster = (rosterData ?? []) as Array<{
+      id: string;
+      name?: string | null;
+      alias?: string[] | null;
+      metadata?: Record<string, unknown> | null;
+    }>;
+
     // Create lookup maps
     const characterMap = new Map<string, string[]>();
     const locationMap = new Map<string, string[]>();
@@ -82,6 +96,26 @@ export async function buildAtomsFromTimeline(userId: string): Promise<NarrativeA
       skillMap.get(sp.source_id)!.push(sp.skill_id);
     });
     
+    // Journal moments link people in metadata.character_ids /
+    // character_names / people even when no character_memories row exists
+    // (a move-in moment is the canonical case). Union those references —
+    // resolved, so "Me" credits the self card and a unique name credits
+    // that person — or their atom slice reads as "no atoms" while the
+    // knowledge total says otherwise.
+    for (const entry of entries) {
+      const meta = ((entry as any).metadata ?? {}) as Record<string, unknown>;
+      const refs = [
+        ...(Array.isArray(meta.character_ids) ? meta.character_ids : []),
+        ...(Array.isArray(meta.character_names) ? meta.character_names : []),
+        ...(Array.isArray(meta.people) ? meta.people : []),
+      ].filter((ref): ref is string => typeof ref === 'string' && ref.trim().length > 0);
+      if (refs.length === 0) continue;
+      const resolved = resolvePersonRefs(refs, roster);
+      if (resolved.length === 0) continue;
+      const existing = characterMap.get(entry.id) ?? [];
+      characterMap.set(entry.id, [...new Set([...existing, ...resolved])]);
+    }
+
     for (const entry of entries) {
       // Determine atom type from entry metadata
       const atomType = determineAtomType(entry);
@@ -271,6 +305,17 @@ function extractDomains(entry: any): Domain[] {
   const tags = (entry.tags || []).map((t: string) => t.toLowerCase());
   
   // Domain detection logic
+  // Family / household: kinship words and living-situation changes. Without
+  // this, a mother moving in classified as generic 'personal', so the
+  // family topic evaluated to zero atoms against a healthy knowledge total.
+  if (
+    /\b(mother|mom|father|dad|parent|sibling|brother|sister|grandmother|grandma|grandfather|grandpa|abuela|abuelo|aunt|uncle|cousin|niece|nephew|daughter|son|family|household)\b/.test(content) ||
+    /\b(moved in|moving in|move in|moved out|living with|lives with|roommate|housemate)\b/.test(content) ||
+    tags.includes('family') || tags.includes('household')
+  ) {
+    domains.push('family');
+  }
+
   if (content.includes('fight') || content.includes('bjj') || content.includes('martial') || tags.includes('fighting')) {
     domains.push('fighting');
   }
@@ -279,7 +324,11 @@ function extractDomains(entry: any): Domain[] {
     domains.push('robotics');
   }
   
-  if (content.includes('relationship') || content.includes('friend') || content.includes('partner') || tags.includes('relationship')) {
+  if (
+    content.includes('relationship') || content.includes('friend') || content.includes('partner') ||
+    /\b(spouse|wife|husband|girlfriend|boyfriend|dating|engaged|married|wedding)\b/.test(content) ||
+    tags.includes('relationship')
+  ) {
     domains.push('relationships');
   }
   
@@ -295,8 +344,17 @@ function extractDomains(entry: any): Domain[] {
   if (domains.length === 0) {
     domains.push('personal');
   }
-  
+
   return domains;
+}
+
+/** Exported for synthetic tests: domain derivation for one entry. */
+export function deriveAtomDomains(entry: {
+  content?: string | null;
+  summary?: string | null;
+  tags?: string[] | null;
+}): Domain[] {
+  return extractDomains(entry);
 }
 
 /**

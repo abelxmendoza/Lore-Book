@@ -4,7 +4,7 @@ import { fetchCareerSummary } from '../../api/career';
 import { characterSuggestionsApi } from '../../api/entitySuggestions';
 import { stitchedTimelineApi } from '../../api/stitchedTimeline';
 import { useDiscoverySummary } from '../../hooks/useDiscoverySummary';
-import { fireEvent, render, screen } from '../../test/utils';
+import { act, fireEvent, render, screen } from '../../test/utils';
 
 import { ReviewQueueCard } from './ReviewQueueCard';
 
@@ -142,5 +142,36 @@ describe('ReviewQueueCard', () => {
       await screen.findByText(/Timeline date queue unavailable/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Nothing waiting/)).not.toBeInTheDocument();
+  });
+});
+
+describe('ReviewQueueCard — stable counts', () => {
+  it('never shows a partial total that shifts as queues resolve', async () => {
+    mockCounts(1, 0, 0, 4);
+    let resolveTimeline: (
+      value: Awaited<ReturnType<typeof stitchedTimelineApi.get>>,
+    ) => void = () => undefined;
+    vi.mocked(stitchedTimelineApi.get).mockReturnValue(
+      new Promise((resolve) => { resolveTimeline = resolve; }) as ReturnType<
+        typeof stitchedTimelineApi.get
+      >,
+    );
+    render(<ReviewQueueCard />);
+
+    // Proposals (1) are known, timeline (4) is not: no "1 item" flash.
+    expect(await screen.findByText(/Loading review counts/)).toBeInTheDocument();
+    expect(screen.queryByText(/1 item waiting/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('review-queue-proposals')).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveTimeline({
+        unresolved_items: Array.from({ length: 4 }, (_, i) => ({
+          id: `unresolved-${i}`,
+          title: `Undated memory ${i}`,
+          body: '',
+        })),
+      } as Awaited<ReturnType<typeof stitchedTimelineApi.get>>);
+    });
+    expect(await screen.findByText('5 items waiting on you')).toBeInTheDocument();
   });
 });

@@ -18,6 +18,11 @@ import { characterRegistry } from '../services/characterRegistry';
 import { countCanonicalEventsForCharacters } from '../services/characters/canonicalCharacterEventCount';
 import { queryCharactersForUser } from '../services/characters/characterBookQueryService';
 import { deriveRelationshipDepth } from '../services/characters/relationshipDepthDerivation';
+import {
+  deriveCharacterEvidence,
+  type EvidenceMoment,
+} from '../services/characters/characterEvidenceDerivation';
+import { isReviewPending } from '../services/reviewableRecord';
 import { entityAttributeDetector } from '../services/conversationCentered/entityAttributeDetector';
 import { peoplePlacesService } from '../services/peoplePlacesService';
 import { supabaseAdmin } from '../services/supabaseClient';
@@ -1127,7 +1132,7 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
       // Batch query memory counts for all characters (ONE query instead of N)
       const { data: memoryCountsData } = await supabaseAdmin
         .from('character_memories')
-        .select('character_id')
+        .select('character_id, journal_entry_id')
         .in('character_id', characterIds);
 
       const memoryCounts = new Map<string, number>();
@@ -1149,23 +1154,68 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
         .eq('user_id', req.user!.id)
         .or(`subject_person_id.in.(${characterIds.join(',')}),source_character_id.in.(${characterIds.join(',')})`);
 
-      const evidenceCounts = new Map<string, number>();
-      const addEvidence = (id: string | null | undefined, amount = 1) => {
-        if (!id) return;
-        evidenceCounts.set(id, (evidenceCounts.get(id) || 0) + amount);
+      // Moments also live outside character_memories: journal entries link
+      // people in metadata.character_ids (names / "Me" included) and
+      // resolved events list people by id, name, or "Me". Derive counts
+      // from every source, distinct by moment, so a person whose only
+      // record is a move-in moment does not read as zero everything.
+      const [{ data: journalMomentsData }, { data: resolvedMomentsData }] = await Promise.all([
+        supabaseAdmin
+          .from('journal_entries')
+          .select('id, title, content, metadata, created_at')
+          .eq('user_id', req.user!.id)
+          .order('created_at', { ascending: false })
+          .limit(1000),
+        supabaseAdmin
+          .from('resolved_events')
+          .select('id, title, summary, people, metadata, start_time, created_at')
+          .eq('user_id', req.user!.id)
+          .order('created_at', { ascending: false })
+          .limit(1000),
+      ]);
+      const momentDedupeKey = (title: unknown, date: unknown): string | undefined => {
+        const normalizedTitle = String(title ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        if (!normalizedTitle) return undefined;
+        const day = typeof date === 'string' ? date.slice(0, 10) : '';
+        return `moment:${normalizedTitle}:${day}`;
       };
-      memoryCountsData?.forEach(mem => addEvidence(mem.character_id));
-      canonicalEventCounts.forEach((count, id) => addEvidence(id, count));
-      factCountsData?.forEach(fact => addEvidence(fact.entity_id));
-      perceptionCountsData?.forEach(perception => {
-        addEvidence(perception.subject_person_id);
-        addEvidence(perception.source_character_id);
-      });
-
-      const knowledgeCounts = new Map<string, number>();
-      factCountsData?.forEach(fact => {
-        knowledgeCounts.set(fact.entity_id, (knowledgeCounts.get(fact.entity_id) || 0) + 1);
-      });
+      const derivedMoments: EvidenceMoment[] = [];
+      for (const entry of journalMomentsData ?? []) {
+        const meta = (entry.metadata ?? {}) as Record<string, unknown>;
+        if (isReviewPending(meta)) continue;
+        const refs = [
+          ...(Array.isArray(meta.character_ids) ? meta.character_ids : []),
+          ...(Array.isArray(meta.character_names) ? meta.character_names : []),
+          ...(Array.isArray(meta.people) ? meta.people : []),
+        ].filter((ref): ref is string => typeof ref === 'string' && ref.trim().length > 0);
+        if (refs.length === 0) continue;
+        derivedMoments.push({
+          key: `journal:${entry.id}`,
+          dedupeKey: momentDedupeKey(entry.title, entry.created_at),
+          peopleRefs: refs,
+          title: entry.title ?? null,
+          summary: typeof entry.content === 'string' ? entry.content.slice(0, 240) : null,
+          date: entry.created_at ?? null,
+          entryId: entry.id,
+        });
+      }
+      for (const event of resolvedMomentsData ?? []) {
+        const meta = (event.metadata ?? {}) as Record<string, unknown>;
+        if (isReviewPending(meta)) continue;
+        const sourceEntryId = [meta.journal_entry_id, meta.source_entry_id, meta.entry_id]
+          .find((value): value is string => typeof value === 'string' && value.length > 0);
+        derivedMoments.push({
+          key: sourceEntryId ? `journal:${sourceEntryId}` : `event:${event.id}`,
+          dedupeKey: sourceEntryId
+            ? undefined
+            : momentDedupeKey(event.title, event.start_time ?? event.created_at),
+          peopleRefs: Array.isArray(event.people) ? event.people : [],
+          title: event.title ?? null,
+          summary: event.summary ?? null,
+          date: event.start_time ?? event.created_at ?? null,
+          entryId: sourceEntryId ?? null,
+        });
+      }
 
       // Batch query relationships for all characters (ONE query instead of N)
       const { data: allRelationships } = await supabaseAdmin
@@ -1210,6 +1260,22 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
         });
       });
 
+      const derivedEvidence = deriveCharacterEvidence({
+        characters: charactersData,
+        memoryLinks: memoryCountsData ?? [],
+        moments: derivedMoments,
+        factCharacterIds: (factCountsData ?? []).map((fact) => fact.entity_id),
+        perceptionCharacterIds: (perceptionCountsData ?? []).flatMap((perception) => [
+          ...new Set([perception.subject_person_id, perception.source_character_id]),
+        ]),
+        relationshipPairs: allRelationships ?? [],
+      });
+      // Derived connections (co-participants, relationship-to-user) join the
+      // explicit relationship rows so counts and cards agree.
+      derivedEvidence.forEach((evidence, characterId) => {
+        evidence.connectionIds.forEach((otherId) => addConnection(characterId, otherId));
+      });
+
       // Get all unique character IDs from relationships
       const relatedCharacterIds = new Set<string>();
       allRelationships?.forEach(rel => {
@@ -1228,6 +1294,7 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
       const characterNameMap = new Map<string, string>(
         relatedCharacters?.map((c) => [c.id, c.name] as [string, string]) || []
       );
+      charactersData.forEach((char) => characterNameMap.set(char.id, char.name));
 
       // Batch query memories for all characters (ONE query instead of N)
       const { data: allMemories } = await supabaseAdmin
@@ -1269,6 +1336,38 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
 
         const relationships = relationshipsByCharacter.get(char.id) || [];
         const memories = memoriesByCharacter.get(char.id) || [];
+        // Connections derived from shared moments / relationship-to-user
+        // evidence, for people with no explicit relationship row yet. The
+        // list and relationship_count must tell the same story.
+        const explicitRelatedIds = new Set(
+          relationships.map((rel) =>
+            rel.source_character_id === char.id ? rel.target_character_id : rel.source_character_id,
+          ),
+        );
+        const derivedRelationships = (derivedEvidence.get(char.id)?.connectionIds ?? [])
+          .filter((otherId) => !explicitRelatedIds.has(otherId))
+          .map((otherId) => {
+            const otherMeta = characterMetaById.get(otherId) ?? {};
+            return {
+              id: `derived-${char.id}-${otherId}`,
+              character_id: otherId,
+              character_name: characterNameMap.get(otherId) || 'Unknown',
+              relationship_type: resolveRelatedPersonType({
+                storedType: 'related_to',
+                viewerIsSource: true,
+                viewerIsSelf: selfIds.has(char.id),
+                otherIsSelf: selfIds.has(otherId),
+                viewerRelationshipToYou:
+                  typeof metadata.relationship_to_user === 'string' ? metadata.relationship_to_user : null,
+                otherRelationshipToYou:
+                  typeof otherMeta.relationship_to_user === 'string' ? otherMeta.relationship_to_user : null,
+                otherName: characterNameMap.get(otherId),
+              }),
+              closeness_score: null,
+              summary: null,
+              status: 'active',
+            };
+          });
 
         const characterData = {
           id: char.id,
@@ -1307,9 +1406,16 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
           mentioned_by_character_ids: char.mentioned_by_character_ids ?? [],
           context_of_mention: char.context_of_mention ?? null,
           likelihood_to_meet: char.likelihood_to_meet ?? null,
-          memory_count: Math.max(memoryCounts.get(char.id) || 0, evidenceCounts.get(char.id) || 0),
-          direct_memory_count: memoryCounts.get(char.id) || 0,
-          knowledge_count: knowledgeCounts.get(char.id) || 0,
+          memory_count: Math.max(
+            memoryCounts.get(char.id) || 0,
+            canonicalEventCounts.get(char.id) || 0,
+            derivedEvidence.get(char.id)?.memoryCount || 0,
+          ),
+          direct_memory_count: Math.max(
+            memoryCounts.get(char.id) || 0,
+            derivedEvidence.get(char.id)?.directMemoryCount || 0,
+          ),
+          knowledge_count: derivedEvidence.get(char.id)?.knowledgeCount || 0,
           relationship_count: relationshipSets.get(char.id)?.size || 0,
           relationships: dedupeRelationshipsByPerson(
             relationships
@@ -1342,8 +1448,30 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
                   status: rel.status,
                 };
               }),
-          ),
-          shared_memories: memories.map((mem) => sharedMemoryFromLink(mem, memoryClocks.get(mem.journal_entry_id))),
+          ).concat(derivedRelationships),
+          shared_memories: (() => {
+            const linked = memories.map((mem) =>
+              sharedMemoryFromLink(mem, memoryClocks.get(mem.journal_entry_id)),
+            );
+            const linkedEntryIds = new Set(linked.map((mem) => mem.entry_id));
+            const derived = (derivedEvidence.get(char.id)?.moments ?? [])
+              .filter((moment) => !moment.entryId || !linkedEntryIds.has(moment.entryId))
+              .slice(0, 20)
+              .map((moment) => ({
+                id: moment.key,
+                entry_id: moment.entryId ?? moment.key,
+                date: moment.date ? moment.date.slice(0, 10) : '',
+                summary: moment.summary || moment.title || undefined,
+                occurredAt: moment.date ?? undefined,
+                mentionedAt: moment.date ?? undefined,
+                recordedAt: moment.date ?? undefined,
+                occurrenceStatus: undefined,
+                canonicalEventId: moment.key.startsWith('event:')
+                  ? moment.key.slice('event:'.length)
+                  : undefined,
+              }));
+            return [...linked, ...derived].slice(0, 20);
+          })(),
         };
 
         // Calculate analytics (async, don't block)

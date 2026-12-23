@@ -66,3 +66,27 @@ describe('familyTreeDepth', () => {
     expect(close.members.find((m) => m.id === 'kid')?.parent_id).toBe('me');
   });
 });
+
+describe('familyTreeDepth — extended-kin fallback', () => {
+  it('shows a lone grandmother in Close instead of an empty tree (Close 0)', () => {
+    const loneGrandmother = tree(
+      member({ id: 'me', name: 'You', is_self: true, relation: 'related' }),
+      member({ id: 'gma', name: 'Elena', relation: 'grandparent', generation: -2 }),
+    );
+    expect(filterFamilyTreeByDepth(loneGrandmother, 'close').members.map((m) => m.id)).toEqual([
+      'me',
+      'gma',
+    ]);
+    expect(familyTreeDepthCounts(loneGrandmother)).toEqual({ close: 1, full: 1 });
+  });
+
+  it('keeps the nuclear lens once a close relative exists', () => {
+    const withMom = tree(
+      member({ id: 'me', name: 'You', is_self: true, relation: 'related' }),
+      member({ id: 'mom', name: 'Elena', relation: 'parent', generation: -1 }),
+      member({ id: 'gma', name: 'Lucia', relation: 'grandparent', generation: -2 }),
+    );
+    expect(filterFamilyTreeByDepth(withMom, 'close').members.map((m) => m.id)).toEqual(['me', 'mom']);
+    expect(familyTreeDepthCounts(withMom)).toEqual({ close: 1, full: 2 });
+  });
+});

@@ -32,7 +32,7 @@ import { getSchemaStatus, getMissingTables } from './db/schemaVerification';
 import { schemaGuard } from './middleware/schemaGuard';
 import { resolveBindHost } from './config/serverPort';
 import { evaluateOrigin, getAllowedCorsOrigins } from './utils/corsPolicy';
-import { buildHealthPayload, handleDbHealth } from './routes/health';
+import { buildHealthPayload, handleDbHealth, resolveBuildVersion } from './routes/health';
 import { mcpRouter } from './routes/mcp';
 import { mcpOAuthApproveRouter, mcpOAuthRouter } from './routes/mcpOAuth';
 
@@ -274,7 +274,8 @@ if (process.env.NODE_ENV !== 'production' || process.env.ENABLE_API_DOCS === 'tr
 
 // Health check (unprotected — used to verify server is alive)
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  const build = resolveBuildVersion();
+  res.json({ status: 'ok', timestamp: new Date().toISOString(), commit: build.commit, version: build.version });
 });
 
 // Brand icon for clients that show a favicon for the MCP host (e.g. connector lists).
