@@ -47,6 +47,7 @@ export function LifeArcProposalAwakening({ enabled, canonicalItemCount, arcs, on
   const [busyId, setBusyId] = useState<string | null>(null);
   const [repairBusyId, setRepairBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [buildStatus, setBuildStatus] = useState<string | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
   const [copiedDiagnostics, setCopiedDiagnostics] = useState(false);
   const [copiedPromptId, setCopiedPromptId] = useState<string | null>(null);
@@ -120,8 +121,45 @@ export function LifeArcProposalAwakening({ enabled, canonicalItemCount, arcs, on
 
   const handleBuild = async (autoCreateReady = false) => {
     setActionError(null);
+    setBuildStatus('Building from your lore…');
     const result = await build({ autoCreateReady });
-    if (result?.autoCreated?.length) await onArcsChanged();
+    if (!result) {
+      setBuildStatus(null);
+      return;
+    }
+    // Always refetch arcs + chronology: the build also backfills journal
+    // entries from stored lore, so the timeline can change even when zero
+    // proposals/auto-created arcs come back. Previously a no-proposal
+    // build changed nothing on screen and said nothing — a dead click.
+    await onArcsChanged();
+    const backfill =
+      result.journalBackfill && !('error' in result.journalBackfill)
+        ? result.journalBackfill
+        : null;
+    const parts: string[] = [];
+    if (backfill && backfill.journaled > 0) {
+      parts.push(
+        `Added ${backfill.journaled} dated ${backfill.journaled === 1 ? 'memory' : 'memories'} from your lore to the timeline.`,
+      );
+    }
+    if (result.proposals.length > 0) {
+      parts.push(
+        `${result.proposals.length} arc suggestion${result.proposals.length === 1 ? '' : 's'} ready to review.`,
+      );
+    }
+    if (result.autoCreated?.length) {
+      parts.push(
+        `Created ${result.autoCreated.length} arc${result.autoCreated.length === 1 ? '' : 's'}.`,
+      );
+    }
+    if (parts.length === 0) {
+      parts.push(
+        result.audit.datedItems > 0
+          ? `Checked ${result.audit.datedItems} dated ${result.audit.datedItems === 1 ? 'memory' : 'memories'} — no new arc suggestions yet. Add more dated lore in chat and build again.`
+          : 'No dated lore found yet — share a dated memory in chat or journal, then build again.',
+      );
+    }
+    setBuildStatus(parts.join(' '));
   };
 
   const handleCreateReady = async () => {
@@ -319,6 +357,16 @@ export function LifeArcProposalAwakening({ enabled, canonicalItemCount, arcs, on
                 </div>
               )}
             </div>
+          )}
+
+          {buildStatus && (
+            <p
+              role="status"
+              data-testid="life-arc-build-status"
+              className="rounded-lg border border-violet-400/25 bg-violet-500/10 px-3 py-2 text-xs text-violet-100"
+            >
+              {buildStatus}
+            </p>
           )}
 
           {(onUpdateArc || onDeleteArc) && repairCount > 0 && (

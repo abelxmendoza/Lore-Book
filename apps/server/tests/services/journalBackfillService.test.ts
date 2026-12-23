@@ -156,3 +156,26 @@ describe('backfillJournalFromExtractedUnits', () => {
     expect(summary).toMatchObject({ eligible: 1, journaled: 0, skipped: 1 });
   });
 });
+
+describe('backfill content dedupe (round 3)', () => {
+  it('journals a re-filed fact once across different unit ids', () => {
+    const a = unit('u-a', 'EXPERIENCE', 'I started at Northwind Clinic on March 3, 2025.');
+    const b = unit('u-b', 'EXPERIENCE', 'I started at Northwind Clinic on March 3, 2025.');
+    const candidates = selectJournalBackfillCandidates([a, b], new Set());
+    expect(candidates.map((c: any) => c.id)).toEqual(['u-a']);
+  });
+
+  it('skips units whose fact is already journaled under another unit', async () => {
+    const { journalContentKey } = await import(
+      '../../src/services/conversationCentered/semanticConversion'
+    );
+    const a = unit('u-a', 'EXPERIENCE', 'I met Rosa in June 2025.');
+    const keys = new Set([journalContentKey(a.content, '2025-06-01', 'month')]);
+    expect(selectJournalBackfillCandidates([a], new Set(), keys)).toEqual([]);
+  });
+
+  it('includes THOUGHT future decisions', () => {
+    const a = unit('u-t', 'THOUGHT', 'I decided to run a marathon in October 2027.');
+    expect(selectJournalBackfillCandidates([a], new Set()).map((c: any) => c.id)).toEqual(['u-t']);
+  });
+});

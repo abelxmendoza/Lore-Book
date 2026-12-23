@@ -234,8 +234,24 @@ export class ChronologyService {
         throw error;
       }
 
-      // Journal entries may exist without index rows (pre-trigger data)
-      if (!data?.length) {
+      // Journal entries may exist without index rows (pre-trigger data, or
+      // rows written while the sync trigger was absent). Backfilling only
+      // when the index is EMPTY left later journal entries permanently
+      // invisible once any index row existed — compare counts instead.
+      let needsBackfill = !data?.length;
+      if (!needsBackfill && !startTime && !endTime) {
+        try {
+          const { count } = await supabaseAdmin
+            .from('journal_entries')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', userId)
+            .not('date', 'is', null);
+          needsBackfill = typeof count === 'number' && count > (data?.length ?? 0);
+        } catch {
+          // Count check is best-effort; the indexed rows still serve.
+        }
+      }
+      if (needsBackfill) {
         const backfilled = await this.backfillChronologyIndex(userId);
         if (backfilled > 0) {
           ({ data, error } = await runQuery());

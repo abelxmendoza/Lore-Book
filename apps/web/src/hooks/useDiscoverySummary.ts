@@ -17,6 +17,8 @@ import { booksApi } from '../api/books';
 
 export interface DiscoverySummary {
   pendingProposals: number;
+  /** True when the MRQ read failed — pendingProposals is unknown, not zero. */
+  pendingProposalsError?: boolean;
   openContradictions: number;
   fadingMemories: number;
   /** Most recent insight text (truncated), if available */
@@ -32,6 +34,7 @@ interface UseDiscoverySummaryResult {
 
 const DEFAULT_SUMMARY: DiscoverySummary = {
   pendingProposals: 0,
+  pendingProposalsError: true,
   openContradictions: 0,
   fadingMemories: 0,
   topInsight: null,
@@ -51,7 +54,9 @@ export function useDiscoverySummary(): UseDiscoverySummaryResult {
         // All fetches run in parallel — fail individually, never block each other
         const [mrqResult, contradictionsResult, fadingResult, insightsResult, bioResult, discoveryResult] =
           await Promise.allSettled([
-            fetchJson<{ items: unknown[] }>('/api/mrq/pending'),
+            // Review counts bypass the 5-minute GET cache so home, the
+            // discovery badges, and Memory Review agree after new filings.
+            fetchJson<{ items: unknown[] }>('/api/mrq/pending', undefined, { cache: false }),
             fetchJson<{ contradictions: unknown[] }>('/api/corrections/contradictions'),
             fetchJson<{ entries: unknown[] }>('/api/entries/fading?limit=20'),
             fetchJson<{ insights: Array<{ text?: string; body?: string }> }>('/api/insights?dismissed=false&limit=1'),
@@ -85,6 +90,7 @@ export function useDiscoverySummary(): UseDiscoverySummaryResult {
 
         setSummary({
           pendingProposals,
+          pendingProposalsError: mrqResult.status !== 'fulfilled',
           openContradictions,
           fadingMemories,
           topInsight,

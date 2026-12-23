@@ -261,15 +261,25 @@ function levelFromProgress(progress: number): LoreReadinessLevel {
 
 function domainStats(stats: ContentStatsSnapshot, domain?: string) {
   if (!domain) {
+    // Real memories only: distinct journal entries, bounded by the memory
+    // (atom) total. Chat-message volume is not memories — the old
+    // journal + chat/4 formula claimed double-digit memories for a fresh
+    // user with a handful, disagreeing with the gaps page.
+    const entryCount =
+      stats.totalNarrativeAtoms > 0
+        ? Math.min(stats.totalJournalEntries, stats.totalNarrativeAtoms)
+        : stats.totalJournalEntries;
     return {
       atomCount: stats.totalNarrativeAtoms,
-      entryCount: stats.totalJournalEntries + Math.floor(stats.totalChatMessages / 4),
+      entryCount,
     };
   }
   const row = stats.domainCoverage.find((d) => d.domain === domain);
+  const atomCount = row?.atomCount ?? 0;
   return {
-    atomCount: row?.atomCount ?? 0,
-    entryCount: row?.entryCount ?? 0,
+    atomCount,
+    // Distinct source memories can never exceed the memories themselves.
+    entryCount: Math.min(row?.entryCount ?? 0, atomCount),
   };
 }
 

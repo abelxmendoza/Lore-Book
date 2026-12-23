@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { deriveRelationshipDepth } from './relationshipDepthDerivation';
+
+describe('deriveRelationshipDepth', () => {
+  it('kinship evidence beats a stale mentioned_only tag', () => {
+    // Synthetic fresh-user shape: Family reads kinship metadata and shows
+    // Mother, while the stored depth seed never got upgraded.
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'mentioned_only',
+        archetype: 'family',
+        metadata: {
+          kinship_label: 'Mother',
+          kinship_role: 'mother',
+          relationship_type: 'family',
+          relationship_to_user: 'mother',
+        },
+      }),
+    ).toBe('close');
+  });
+
+  it('derives from relationship_to_user alone, kin and non-kin', () => {
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'mentioned_only',
+        metadata: { relationship_to_user: 'cousin' },
+      }),
+    ).toBe('close');
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'mentioned_only',
+        metadata: { relationship_to_user: 'coworker' },
+      }),
+    ).toBe('moderate');
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: null,
+        metadata: { explicit_close_role: 'best friend' },
+      }),
+    ).toBe('moderate');
+  });
+
+  it('generic family stamp derives moderate, not close', () => {
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'mentioned_only',
+        archetype: 'family',
+        metadata: { relationship_type: 'family' },
+      }),
+    ).toBe('moderate');
+  });
+
+  it('never overwrites a stored real depth', () => {
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'casual',
+        archetype: 'family',
+        metadata: { kinship_label: 'Mother', relationship_to_user: 'mother' },
+      }),
+    ).toBe('casual');
+  });
+
+  it('keeps mentioned_only when there is no relationship evidence', () => {
+    expect(deriveRelationshipDepth({ storedDepth: 'mentioned_only', metadata: {} })).toBe(
+      'mentioned_only',
+    );
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'mentioned_only',
+        metadata: { relationship_to_user: 'public_figure' },
+      }),
+    ).toBe('mentioned_only');
+    expect(deriveRelationshipDepth({ storedDepth: null, metadata: {} })).toBeNull();
+  });
+
+  it('family exclusion and public-figure flags retire kinship evidence', () => {
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'mentioned_only',
+        archetype: 'family',
+        metadata: {
+          kinship_label: 'Uncle',
+          family_excluded: { value: true },
+        },
+      }),
+    ).toBe('mentioned_only');
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'mentioned_only',
+        metadata: { kinship_label: 'Uncle', is_public_figure: true },
+      }),
+    ).toBe('mentioned_only');
+  });
+});

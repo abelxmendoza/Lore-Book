@@ -571,9 +571,34 @@ export function compileSubjectTimeline(input: {
       : queryTerms(input.intent.subjectQuery)),
     ...(input.relatedTerms ?? []).flatMap(queryTerms),
   ]);
-  const compiled = mergeTimelineItemsForCompilation(input.items, input.unresolvedItems)
+  const compiledRaw = mergeTimelineItemsForCompilation(input.items, input.unresolvedItems)
     .map((item) => compileEvent(item, input.intent, input.subject, directSourceIds, subjectTerms))
     .filter((event): event is CompiledSubjectTimelineEvent => Boolean(event));
+  // Same fact journaled twice (refile + backfill) compiles twice under
+  // different source ids — collapse identical text + grounded period.
+  const compiledByKey = new Map<string, CompiledSubjectTimelineEvent>();
+  for (const event of compiledRaw) {
+    const text = normalizeNameKey(event.content || event.title).replace(/[^a-z0-9]+/g, ' ').trim();
+    const day = (event.start_time || '').slice(0, 10);
+    const period =
+      event.time_precision === 'month'
+        ? day.slice(0, 7)
+        : event.time_precision === 'year'
+          ? day.slice(0, 4)
+          : day;
+    const key = text ? `${text}|${period}` : `id:${event.id}`;
+    const existing = compiledByKey.get(key);
+    if (!existing) {
+      compiledByKey.set(key, event);
+      continue;
+    }
+    const keep = event.relevance > existing.relevance ? event : existing;
+    const drop = keep === event ? existing : event;
+    keep.source_ids = [...new Set([...keep.source_ids, ...drop.source_ids])];
+    keep.evidenceCount = Math.max(keep.evidenceCount, keep.source_ids.length);
+    compiledByKey.set(key, keep);
+  }
+  const compiled = [...compiledByKey.values()];
 
   const ranked = [...compiled].sort(
     (a, b) =>
@@ -718,6 +743,75 @@ async function loadDirectLinks(
   return { sourceIds, relatedTerms: unique(relatedTerms) };
 }
 
+/**
+ * Direct journal text search. The stitched feed can hide a journal moment
+ * as evidence under a resolved event whose paraphrase never names the
+ * subject, or miss it when its chronology_index row is absent — either way
+ * Generate said "0 moments" for a memory visibly on the timeline. Journal
+ * entries naming the subject are first-class subject evidence.
+ */
+export function journalRowsToTimelineItems(
+  rows: Array<Record<string, any>>,
+): StitchedTimelineItem[] {
+  return rows
+    .filter((row) => row?.id && typeof row.content === 'string' && row.content.trim())
+    .map((row) => {
+      const meta = (row.metadata ?? {}) as Record<string, unknown>;
+      const date = typeof row.date === 'string' ? row.date : null;
+      const confidence =
+        typeof row.time_confidence === 'number' ? row.time_confidence : 0.8;
+      const content = String(row.content);
+      return {
+        id: `moment:${row.id}`,
+        kind: 'moment' as const,
+        sourceId: String(row.id),
+        sourceIds: [String(row.id)],
+        sortTime: date ?? row.created_at ?? new Date(0).toISOString(),
+        userSortIndex: null,
+        title: content.length <= 72 ? content : `${content.slice(0, 69)}…`,
+        body: content,
+        sourceKind: 'journal_entry' as const,
+        sourceType: typeof row.source === 'string' ? row.source : 'journal',
+        metadata: meta,
+        tags: Array.isArray(row.tags) ? row.tags : [],
+        confidence,
+        timePrecision:
+          row.time_precision === 'day'
+            ? 'date'
+            : typeof row.time_precision === 'string'
+              ? row.time_precision
+              : 'date',
+        timeConfidence: confidence,
+        temporalSource:
+          typeof meta.temporal_source === 'string' ? meta.temporal_source : 'user_stated',
+        occurredAt: date,
+        recordedAt: row.created_at ?? null,
+        knownFrom: row.created_at ?? null,
+      } as StitchedTimelineItem;
+    });
+}
+
+async function loadJournalSubjectEvidence(
+  userId: string,
+  subjectTerms: string[],
+): Promise<StitchedTimelineItem[]> {
+  const terms = unique(subjectTerms.map((t) => t.trim()).filter((t) => t.length >= 3));
+  if (terms.length === 0) return [];
+  const byId = new Map<string, Record<string, any>>();
+  for (const term of terms.slice(0, 4)) {
+    const escaped = term.replace(/[%_\\]/g, '\\$&');
+    const { data, error } = await supabaseAdmin
+      .from('journal_entries')
+      .select('id, content, date, source, tags, time_precision, time_confidence, created_at, metadata')
+      .eq('user_id', userId)
+      .ilike('content', `%${escaped}%`)
+      .limit(100);
+    if (error) throw error;
+    for (const row of data ?? []) byId.set(String((row as any).id), row as Record<string, any>);
+  }
+  return journalRowsToTimelineItems([...byId.values()]);
+}
+
 export async function compileSubjectTimelineForUser(input: {
   userId: string;
   query: string;
@@ -787,9 +881,13 @@ export async function compileSubjectTimelineForUser(input: {
   const subjectTerms = subject
     ? unique([subject.displayName, ...subject.aliases])
     : [intent.subjectQuery];
-  const [timeline, directLinks, provisional] = await Promise.all([
+  const [timeline, directLinks, journalEvidence, provisional] = await Promise.all([
     stitchedTimelineService.getStitchedTimeline(input.userId, { scope_type: 'global' }),
     loadDirectLinks(input.userId, subject),
+    loadJournalSubjectEvidence(input.userId, subjectTerms).catch((error) => {
+      logger.warn({ error, userId: input.userId }, 'Journal subject evidence unavailable');
+      return [] as StitchedTimelineItem[];
+    }),
     loadThreadTimelineEvidence({
       userId: input.userId,
       threadId: input.threadId,
@@ -800,7 +898,13 @@ export async function compileSubjectTimelineForUser(input: {
       return [];
     }),
   ]);
-  const items = reconcileProvisionalTimelineItems(timeline.items, provisional);
+  // Journal evidence first so a visible journal memory is never displaced
+  // by a paraphrased canonical copy; mergeTimelineItemsForCompilation
+  // dedupes by source id, and compileSubjectTimeline by text+period.
+  const items = reconcileProvisionalTimelineItems(
+    [...journalEvidence, ...timeline.items],
+    provisional,
+  );
   const threadSourceIds = provisional.map((item) => item.sourceId);
 
   return compileSubjectTimeline({

@@ -288,3 +288,22 @@ describe('LifeArcProposalAwakening', () => {
     expect(onUpdateArc).toHaveBeenCalledWith('occ-1', { arc_type: 'work', track: 'career' });
   });
 });
+
+describe('build feedback (round 3)', () => {
+  it('reports status and refetches even when no proposals come back', async () => {
+    mocks.build.mockResolvedValue({
+      audit: { datedItems: 4, canonicalItems: 4 },
+      proposals: [],
+      journalBackfill: { journaled: 1, alreadyJournaled: 3, scanned: 4 },
+    });
+    const onArcsChanged = vi.fn(async () => {});
+    render(
+      <LifeArcProposalAwakening enabled canonicalItemCount={4} arcs={[]} onArcsChanged={onArcsChanged} />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Build from my lore' }));
+    expect(await screen.findByTestId('life-arc-build-status')).toHaveTextContent(
+      /Added 1 dated memory/,
+    );
+    expect(onArcsChanged).toHaveBeenCalledOnce();
+  });
+});

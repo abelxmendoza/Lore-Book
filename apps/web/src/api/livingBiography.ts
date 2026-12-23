@@ -20,6 +20,15 @@ export type LivingBiographyCard = {
   recentDevelopments: string[];
   lastUpdated: string | null;
   hasEnoughData: boolean;
+  sourceEntryCount?: number;
+  /** Live evidence behind a no-snapshot fallback card (server-derived). */
+  evidence?: {
+    journalEntries: number;
+    timelineMemories: number;
+    people: number;
+  };
+  /** Empty because evidence sources failed, not because the account is empty. */
+  evidenceUnavailable?: boolean;
 };
 
 export type IdentityThreadSummary = {

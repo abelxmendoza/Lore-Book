@@ -127,15 +127,20 @@ function topicFromLedgerRow(
   template: (typeof LORE_TOPICS)[number],
   row: LedgerRow
 ): LoreTopicReadiness {
+  // Ledger rows written before the count fix can carry entry counts above
+  // the topic's real memory (atom) count; distinct source memories can
+  // never exceed the memories themselves.
+  const entryCount =
+    row.atom_count > 0 ? Math.min(row.entry_count, row.atom_count) : row.entry_count;
   return {
     topic: template,
     level: row.readiness_level as LoreTopicReadiness['level'],
     progress: Number(row.progress),
     atomCount: row.atom_count,
-    entryCount: row.entry_count,
+    entryCount,
     wordCount: row.word_count,
     atomsNeeded: Math.max(0, template.minAtoms - row.atom_count),
-    entriesNeeded: Math.max(0, template.minEntries - row.entry_count),
+    entriesNeeded: Math.max(0, template.minEntries - entryCount),
     canGenerate: row.can_generate,
     gaps: row.gaps ?? [],
     dimensionScores: row.dimension_scores,

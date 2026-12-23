@@ -17,6 +17,7 @@ import { characterMergeService } from '../services/characterMergeService';
 import { characterRegistry } from '../services/characterRegistry';
 import { countCanonicalEventsForCharacters } from '../services/characters/canonicalCharacterEventCount';
 import { queryCharactersForUser } from '../services/characters/characterBookQueryService';
+import { deriveRelationshipDepth } from '../services/characters/relationshipDepthDerivation';
 import { entityAttributeDetector } from '../services/conversationCentered/entityAttributeDetector';
 import { peoplePlacesService } from '../services/peoplePlacesService';
 import { supabaseAdmin } from '../services/supabaseClient';
@@ -1293,7 +1294,15 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
           importance_score: char.importance_score ?? 0,
           proximity_level: char.proximity_level ?? null,
           has_met: char.has_met ?? null,
-          relationship_depth: char.relationship_depth ?? null,
+          // Kinship/relationship evidence beats a stale mentioned_only seed,
+          // so Characters never tags someone Family shows as kin as
+          // "only mentioned, no real relationship".
+          relationship_depth: deriveRelationshipDepth({
+            storedDepth: char.relationship_depth ?? null,
+            archetype: char.archetype ?? null,
+            role: char.role ?? null,
+            metadata,
+          }),
           associated_with_character_ids: char.associated_with_character_ids ?? [],
           mentioned_by_character_ids: char.mentioned_by_character_ids ?? [],
           context_of_mention: char.context_of_mention ?? null,

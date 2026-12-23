@@ -313,3 +313,28 @@ describe('DECISION + dated CLAIM journal floor', () => {
     expect(saveEntry).not.toHaveBeenCalled();
   });
 });
+
+describe('future dated goal journal floor (round 3)', () => {
+  it('journals a THOUGHT-typed future decision as planned', async () => {
+    const result = await semanticConversionService.convertUnitsToMemoryArtifacts(
+      [unit('I decided to run a marathon in October 2027.', {}, { type: 'THOUGHT' })],
+      ctx as any,
+    );
+    expect(result.journalEntries).toHaveLength(1);
+    expect(saveEntry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        date: '2027-10-01',
+        occurrencePrecision: 'month',
+        metadata: expect.objectContaining({ planned: true, occurrence_status: 'planned' }),
+      }),
+    );
+  });
+
+  it('does not journal an undated or purely reflective THOUGHT', async () => {
+    const result = await semanticConversionService.convertUnitsToMemoryArtifacts(
+      [unit('I keep thinking about running someday.', {}, { type: 'THOUGHT' })],
+      ctx as any,
+    );
+    expect(result.journalEntries).toEqual([]);
+  });
+});

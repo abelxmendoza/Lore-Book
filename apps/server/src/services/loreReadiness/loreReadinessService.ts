@@ -8,7 +8,6 @@ import {
   loadAllAtoms,
   sliceMetrics,
 } from './atomIndexService';
-import { aggregateDomainCoverage } from './domainMapping';
 import {
   bestFocusScore,
   buildCharacterFocusCandidates,
@@ -95,7 +94,7 @@ export class LoreReadinessService {
       domainCoverage: buildDomainCoverage(atoms),
       entityCounts: contentStats.entityCounts,
     };
-    return this.scoreTopic(userId, topic, atoms, stats, buildDomainCoverage(atoms));
+    return this.scoreTopic(userId, topic, atoms, stats);
   }
 
   async evaluate(userId: string, request: LoreReadinessEvaluateRequest): Promise<LoreReadinessEvaluation> {
@@ -188,7 +187,7 @@ export class LoreReadinessService {
     };
 
     const topics = await Promise.all(
-      LORE_TOPICS.map((topic) => this.scoreTopic(userId, topic, atoms, stats, domainCoverage))
+      LORE_TOPICS.map((topic) => this.scoreTopic(userId, topic, atoms, stats))
     );
 
     const overallProgress = Math.min(1, atoms.length / MIN_ATOMS_ANY_BOOK);
@@ -298,8 +297,7 @@ export class LoreReadinessService {
     userId: string,
     topic: (typeof LORE_TOPICS)[number],
     atoms: Awaited<ReturnType<typeof loadAllAtoms>>,
-    stats: ContentStatsSnapshot,
-    domainCoverage?: Array<{ domain: string; atomCount: number; entryCount: number }>
+    stats: ContentStatsSnapshot
   ): Promise<LoreTopicReadiness> {
     const profile = topicToProfile(topic);
     let filtered = atoms;
@@ -334,13 +332,11 @@ export class LoreReadinessService {
       filtered = filterAtoms(atoms, { topicDomain: topic.domain });
     }
 
+    // Slice metrics are the count source: distinct atoms / distinct source
+    // entries for this topic. Summing per-domain coverage across alias
+    // domains double-counts multi-domain memories, so it must not inflate
+    // the slice (chat gap prompts and the gaps page read these counts).
     const metrics = sliceMetrics(filtered);
-
-    if (topic.domain && domainCoverage) {
-      const aggregated = aggregateDomainCoverage(domainCoverage, topic.domain);
-      metrics.atomCount = Math.max(metrics.atomCount, aggregated.atomCount);
-      metrics.entryCount = Math.max(metrics.entryCount, aggregated.entryCount);
-    }
 
     if (topic.minEntities) {
       if (
@@ -374,10 +370,11 @@ export class LoreReadinessService {
 
     const gaps = buildGaps(metrics, profile, evidenceScore, topic.label);
 
-    const entryCount =
-      topic.id === 'full_life'
-        ? stats.totalJournalEntries + Math.floor(stats.totalChatMessages / 4)
-        : metrics.entryCount;
+    // Real distinct source memories for the topic — the same slice the
+    // gaps page reads. Chat-message volume is not memories: the old
+    // full-life formula (journal entries + chat messages / 4) claimed
+    // double-digit memories for a fresh user with a handful.
+    const entryCount = metrics.entryCount;
 
     const focusSignals = summarizeFocusSignals(focusCandidates);
     const domainSignals = {

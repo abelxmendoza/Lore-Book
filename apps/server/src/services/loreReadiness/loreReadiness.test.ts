@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { buildDomainCoverage, countUniqueEntries } from './atomIndexService';
 import { aggregateDomainCoverage } from './domainMapping';
+import type { NarrativeAtom } from '../biographyGeneration/types';
 import { buildGaps, constrainedProgress, scoreDimensions, topicToProfile, weightedProgress } from './readinessScorer';
 import { getTopicById } from './topics';
 import type { AtomSliceMetrics } from './atomIndexService';
@@ -14,6 +16,44 @@ describe('loreReadiness domainMapping', () => {
     const result = aggregateDomainCoverage(rows, 'relationships');
     expect(result.atomCount).toBe(6);
     expect(result.entryCount).toBe(5);
+  });
+
+  it('counts distinct source memories, not event-candidate provenance ids', () => {
+    const atom = (partial: Partial<NarrativeAtom>): NarrativeAtom =>
+      ({
+        id: 'atom-1',
+        type: 'event',
+        timestamp: '2026-01-01T00:00:00.000Z',
+        domains: ['personal'],
+        emotionalWeight: 0.5,
+        sensitivity: 0.3,
+        significance: 0.5,
+        peopleIds: [],
+        tags: [],
+        content: 'A synthetic memory.',
+        timelineIds: [],
+        sourceRefs: [],
+        metadata: {},
+        ...partial,
+      }) as NarrativeAtom;
+
+    const atoms = [
+      atom({ id: 'atom-entry-1', timelineIds: ['entry-1'], metadata: { source: 'timeline' } }),
+      atom({ id: 'atom-entry-1-dupe', timelineIds: ['entry-1'], metadata: { source: 'timeline' } }),
+      // One recurring-scene candidate backed by 16 source events is one
+      // memory, not sixteen.
+      atom({
+        id: 'event-candidate-1',
+        domains: ['personal', 'creative'],
+        timelineIds: Array.from({ length: 16 }, (_, i) => `source-event-${i}`),
+        metadata: { source: 'event_candidate' },
+      }),
+    ];
+
+    expect(countUniqueEntries(atoms)).toBe(2);
+    const coverage = buildDomainCoverage(atoms);
+    expect(coverage.find((row) => row.domain === 'personal')?.entryCount).toBe(2);
+    expect(coverage.find((row) => row.domain === 'creative')?.entryCount).toBe(1);
   });
 });
 

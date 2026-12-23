@@ -125,10 +125,24 @@ export function filterAtoms(atoms: NarrativeAtom[], spec: AtomFilterSpec): Narra
   return filtered;
 }
 
+/**
+ * Distinct source-memory keys an atom represents. Timeline atoms carry
+ * their journal entry id; event-candidate atoms carry every source event
+ * id behind the recurring scene — those are provenance, not memories, so
+ * the candidate itself counts once. Counting each source id inflated
+ * entry counts far past the real memory total (a fresh user with a
+ * handful of memories read as double-digit "memories so far" in chat).
+ */
+export function entryKeysForAtom(atom: NarrativeAtom): string[] {
+  if (atom.metadata?.source === 'event_candidate') return [`atom:${atom.id}`];
+  if (atom.timelineIds?.length) return atom.timelineIds.map((id) => `entry:${id}`);
+  return [`atom:${atom.id}`];
+}
+
 export function countUniqueEntries(atoms: NarrativeAtom[]): number {
   const ids = new Set<string>();
   for (const atom of atoms) {
-    for (const id of atom.timelineIds) ids.add(id);
+    for (const key of entryKeysForAtom(atom)) ids.add(key);
   }
   return ids.size;
 }
@@ -237,7 +251,7 @@ export function buildDomainCoverage(atoms: NarrativeAtom[]): Array<{ domain: Dom
     for (const domain of atom.domains) {
       domainMap.set(domain, (domainMap.get(domain) ?? 0) + 1);
       if (!domainEntryMap.has(domain)) domainEntryMap.set(domain, new Set());
-      for (const id of atom.timelineIds) domainEntryMap.get(domain)!.add(id);
+      for (const key of entryKeysForAtom(atom)) domainEntryMap.get(domain)!.add(key);
     }
   }
 

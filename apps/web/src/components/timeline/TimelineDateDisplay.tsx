@@ -23,9 +23,9 @@ export function occurrenceUncertaintyLabel(
   }
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return null;
-  if (precision === 'year') return `around ${d.getFullYear()}`;
+  if (precision === 'year') return `around ${d.getUTCFullYear()}`;
   if (precision === 'month') {
-    return `around ${d.toLocaleString('en-US', { month: 'short' })} ${d.getFullYear()}`;
+    return `around ${d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })} ${d.getUTCFullYear()}`;
   }
   return null;
 }
@@ -246,7 +246,7 @@ export function TimelineInlineDate({
       </div>
       {(size === 'lg' || size === 'md') && (
         <div className="min-w-0 hidden sm:block">
-          <p className="text-sm font-bold text-white leading-tight">{uncertainty ?? formatEventDateShort(iso)}</p>
+          <p className="text-sm font-bold text-white leading-tight">{uncertainty ?? formatEventDateShort(iso, precision, confidence)}</p>
           {time && <p className="text-[10px] text-white/45 font-mono">{time}</p>}
           {uncertainty && (
             <p className="text-[10px] text-amber-300/80 italic leading-tight">{uncertainty}</p>

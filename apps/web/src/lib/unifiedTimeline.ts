@@ -31,8 +31,36 @@ function mapPrecision(precision?: string): TimePrecision {
  *
  * Precision/confidence come from Chronology Authority — never invent exact/1.0.
  */
+export function isPlannedEntry(
+  entry: Pick<ChronologyEntry, 'start_time' | 'tags'>,
+  now: Date = new Date(),
+): boolean {
+  if ((entry.tags ?? []).some((t) => /^(planned|decision|future_goal)$/i.test(t))) return true;
+  const t = new Date(entry.start_time).getTime();
+  return Number.isFinite(t) && t > now.getTime();
+}
+
 export function stitchedItemsToChronology(items: StitchedTimelineItem[], userId = ''): ChronologyEntry[] {
-  return items.map((item) => {
+  // Display dedupe (defense in depth behind the server projector): the same
+  // normalized text + grounded period is one moment, however many journal
+  // rows refile/backfill produced for it.
+  const seen = new Set<string>();
+  const deduped = items.filter((item) => {
+    const text = (item.body || item.title || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+    if (!text) return true;
+    const day = (item.temporal?.occurred.start ?? item.sortTime ?? '').slice(0, 10);
+    const precision = mapPrecision(item.timePrecision);
+    const period =
+      precision === 'month' ? day.slice(0, 7) : precision === 'year' ? day.slice(0, 4) : day;
+    const key = `${text}|${period}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return deduped.map((item) => {
     const timeConfidence =
       typeof item.timeConfidence === 'number'
         ? item.timeConfidence

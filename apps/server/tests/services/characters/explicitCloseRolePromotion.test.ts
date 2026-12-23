@@ -113,6 +113,9 @@ describe('promoteOmegaEntityToCharacter — explicit kinship first mention', () 
     expect(inserts).toHaveLength(1);
     expect(inserts[0].name).toBe('Jamie');
     expect(inserts[0].metadata.explicit_close_role).toBe('mother');
+    // Kinship evidence derives a real depth at birth — never the
+    // "only mentioned, no real relationship" tag for a parent.
+    expect(inserts[0].relationship_depth).toBe('close');
   });
 
   it('promotes "Jamie Rivera is my sister" past the lifecycle single-mention block', async () => {

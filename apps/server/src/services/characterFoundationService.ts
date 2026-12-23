@@ -39,6 +39,7 @@ import {
   METADATA_DISPLAY_TITLE_KEY,
 } from './identity/personDisplayTitleTypes';
 import { scheduleEnsureRelationalPossessor } from './characters/relationalPossessorService';
+import { deriveRelationshipDepth } from './characters/relationshipDepthDerivation';
 
 function parseNameParts(fullName: string): { firstName: string; lastName: string } {
   const parts = splitPersonName(fullName);
@@ -842,9 +843,21 @@ class CharacterFoundationService {
     const { firstName, lastName } = parseNameParts(cleanedName);
     // Honest initial classification: importance scales with mention count;
     // relationship_depth starts at mentioned_only so the character appears in
-    // the Mentioned tab until facts confirm a real relationship. Archetype and
-    // proximity are NOT guessed here — entityFactsService upgrades them when
-    // relationship facts arrive.
+    // the Mentioned tab until facts confirm a real relationship — unless the
+    // triggering message already carries kinship/close-role evidence
+    // ("my mother Elena moved in"), which derives a real depth at birth
+    // instead of tagging a parent "only mentioned, no real relationship".
+    // Archetype and proximity are NOT guessed here — entityFactsService
+    // upgrades them when relationship facts arrive.
+    const kinshipMeta = kinshipMetadata(cleanedName);
+    const initialRelationshipDepth =
+      deriveRelationshipDepth({
+        storedDepth: 'mentioned_only',
+        metadata: {
+          ...kinshipMeta,
+          ...(explicitCloseRole ? { explicit_close_role: explicitCloseRole } : {}),
+        },
+      }) ?? 'mentioned_only';
     const importanceLevel =
       lifecycle.decision.stage === 'CORE_CHARACTER'
         ? 'major'
@@ -864,7 +877,7 @@ class CharacterFoundationService {
       first_name: firstName || null,
       last_name: lastName || null,
       importance_level: importanceLevel,
-      relationship_depth: 'mentioned_only',
+      relationship_depth: initialRelationshipDepth,
       avatar_url: avatarUrl,
       metadata: {
         omega_entity_id: entity.id,
@@ -882,7 +895,7 @@ class CharacterFoundationService {
               explicit_close_role_source: 'first_mention_message',
             }
           : {}),
-        ...kinshipMetadata(cleanedName),
+        ...kinshipMeta,
       },
     });
 

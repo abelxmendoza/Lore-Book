@@ -128,3 +128,67 @@ describe('projectCanonicalTimeline — journal/resolved_event dedupe', () => {
     expect(result.unresolved.map((item) => item.id)).toEqual(['pending-resume']);
   });
 });
+
+describe('projectCanonicalTimeline — identical journal dedupe (round 3)', () => {
+  it('collapses same text+date journal rows from refile+backfill into one', () => {
+    const items = [
+      baseItem({
+        id: 'moment:a', sourceId: 'a', sourceKind: 'journal_entry',
+        sortTime: '2025-03-03T00:00:00.000Z', title: 'Started at Northwind Clinic',
+        body: 'I started at Northwind Clinic on March 3, 2025.', timePrecision: 'date',
+      }),
+      baseItem({
+        id: 'moment:b', sourceId: 'b', sourceKind: 'journal_entry',
+        sortTime: '2025-03-03T00:00:00.000Z', title: 'Started at Northwind Clinic',
+        body: 'I started at Northwind Clinic on March 3, 2025.', timePrecision: 'date',
+      }),
+      baseItem({
+        id: 'moment:c', sourceId: 'c', sourceKind: 'journal_entry',
+        sortTime: '2025-06-01T00:00:00.000Z', title: 'Met Rosa',
+        body: 'I met Rosa in June 2025.', timePrecision: 'month',
+      }),
+      baseItem({
+        id: 'moment:d', sourceId: 'd', sourceKind: 'journal_entry',
+        sortTime: '2025-06-30T00:00:00.000Z', title: 'Met Rosa',
+        body: 'I met Rosa in June 2025.', timePrecision: 'month',
+      }),
+    ];
+    const { canonical } = projectCanonicalTimeline(items);
+    expect(canonical).toHaveLength(2);
+  });
+
+  it('preserves hidden journal evidence text on the canonical event for search', () => {
+    const items = [
+      baseItem({
+        id: 'event-1', sourceId: 'event-1', sourceKind: 'resolved_event', kind: 'event',
+        sortTime: '2025-03-03T00:00:00.000Z', title: 'Started a new job',
+        body: 'Started a new job in March.', timePrecision: 'date',
+      }),
+      baseItem({
+        id: 'moment:a', sourceId: 'a', sourceKind: 'journal_entry',
+        sortTime: '2025-03-03T00:00:00.000Z', title: 'Started a new job',
+        body: 'I started a new job at Northwind Clinic on March 3, 2025.', timePrecision: 'date',
+      }),
+    ];
+    const { canonical, evidenceHidden } = projectCanonicalTimeline(items);
+    expect(evidenceHidden).toBe(1);
+    expect(canonical).toHaveLength(1);
+    expect(canonical[0]!.body).toContain('Northwind Clinic');
+    expect(canonical[0]!.sourceIds).toContain('a');
+  });
+
+  it('keeps a future planned moment canonical', () => {
+    const items = [
+      baseItem({
+        id: 'moment:future', sourceId: 'future', sourceKind: 'journal_entry',
+        sortTime: '2027-10-01T00:00:00.000Z', title: 'Marathon',
+        body: 'I decided to run a marathon in October 2027.',
+        timePrecision: 'month', tags: ['decision', 'planned'],
+        metadata: { planned: true, occurrence_status: 'planned' },
+      }),
+    ];
+    const { canonical, unresolved } = projectCanonicalTimeline(items);
+    expect(canonical).toHaveLength(1);
+    expect(unresolved).toHaveLength(0);
+  });
+});

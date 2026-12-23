@@ -78,6 +78,9 @@ export function useLifeArcProposals(enabled = true) {
         audit: LifeArcProposalAudit;
         proposals: LifeArcProposal[];
         autoCreated?: LifeArc[];
+        journalBackfill?:
+          | { journaled: number; alreadyJournaled: number; scanned: number }
+          | { error: string };
       }>(
         '/api/life-arcs/proposals/build',
         {
