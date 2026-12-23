@@ -14,7 +14,9 @@ export function proposalMetadataAffectsSwimlanes(metadata: Record<string, unknow
     return true;
   }
   const category = metadata.category;
-  if (category === 'preferences_habits' || category === 'goals_values') return false;
+  // goals_values approvals feed entity-anchored goal suggestions, so they
+  // rebuild too; preferences/habits still cannot move the swimlanes.
+  if (category === 'preferences_habits') return false;
   if (category === 'timeline' || category === 'places_organizations' || category === 'relationships') {
     return true;
   }

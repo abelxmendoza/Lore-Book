@@ -5,6 +5,8 @@ import { stitchedTimelineService, type StitchedTimelineItem } from '../../chrono
 import { arcService } from './arcService';
 import {
   buildArcProposalsFromItems,
+  buildEntityArcProposalsFromItems,
+  dedupeClusterDraftsAgainstEntityDrafts,
   buildMergeUpdatePatch,
   LifeArcProposalService,
   proposalArcLifecycle,
@@ -355,5 +357,79 @@ describe('LifeArcProposalService build — autoCreateReady', () => {
 
     expect(createReadyArcsSpy).not.toHaveBeenCalled();
     expect(result.autoCreated).toBeUndefined();
+  });
+});
+
+
+describe('buildEntityArcProposalsFromItems', () => {
+  const now = new Date('2026-12-22T12:00:00Z');
+  const orgSeed = { kind: 'organization' as const, id: 'org-vanguard', name: 'Vanguard Robotics', type: undefined, subtype: 'company', status: 'active' };
+
+  it('names an era from a single present-reaching dated moment', () => {
+    const drafts = buildEntityArcProposalsFromItems([
+      event({
+        sourceId: 'start',
+        title: 'Started at Vanguard Robotics',
+        body: 'Marcus started a new job at Vanguard Robotics in Torrance.',
+        occurredAt: '2026-11-16T08:00:00.000Z',
+      }),
+    ], [orgSeed], now);
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]).toMatchObject({
+      title: 'Vanguard Robotics era',
+      track: 'career',
+      arc_type: 'work',
+      start_date: '2026-11-16',
+      metadata: { detector: 'entity_anchored', entity_kind: 'organization', present_reaching: true },
+    });
+    expect(proposalArcLifecycle(drafts[0], now)).toEqual({ is_active: true, end_date: null });
+  });
+
+  it('matches by entity ref id even without a name mention', () => {
+    const drafts = buildEntityArcProposalsFromItems([
+      event({ sourceId: 'a', title: 'First week', body: 'Onboarding.', metadata: { organizations: ['org-vanguard'] }, occurredAt: '2026-01-05T00:00:00.000Z' }),
+      event({ sourceId: 'b', title: 'Shipped', body: 'Launch day.', metadata: { organizations: ['org-vanguard'] }, occurredAt: '2026-04-05T00:00:00.000Z' }),
+    ], [orgSeed], now);
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0].evidence).toHaveLength(2);
+  });
+
+  it('ignores a single old moment and abandoned seeds', () => {
+    const items = [event({ sourceId: 'old', occurredAt: '2020-01-01T00:00:00.000Z' })];
+    expect(buildEntityArcProposalsFromItems(items, [orgSeed], now)).toEqual([]);
+    expect(buildEntityArcProposalsFromItems(items, [{ ...orgSeed, status: 'abandoned' }], now)).toEqual([]);
+  });
+
+  it('future goal becomes a labelled proposal, never auto-created or opened', () => {
+    const drafts = buildEntityArcProposalsFromItems([
+      event({
+        sourceId: 'goal-note',
+        title: 'Funded masters plan',
+        body: 'Jamie wants a fully funded robotics masters, target Fall 2028.',
+        occurredAt: '2026-12-01T00:00:00.000Z',
+      }),
+    ], [{
+      kind: 'goal', id: 'goal-ms', name: 'Fully funded robotics masters',
+      status: 'active', targetDate: '2028-09-01',
+    }], now);
+    // Name does not literally appear, so evidence may be empty; the future
+    // target alone still seeds the labelled suggestion.
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0].metadata).toMatchObject({ future_goal: true, not_drawable_until: '2028-09-01' });
+    expect(drafts[0].end_date).toBe('2028-09-01');
+    expect(proposalReadyForAutoCreate({ ...drafts[0], confidence: 0.95 })).toBe(false);
+    expect(proposalArcLifecycle(drafts[0], now)).toEqual({ is_active: false, end_date: '2028-09-01' });
+  });
+
+  it('entity era dedupes the anonymous cluster covering the same evidence', () => {
+    const items = [
+      event({ sourceId: 'one', occurredAt: '2026-01-01T00:00:00.000Z' }),
+      event({ sourceId: 'two', occurredAt: '2026-03-01T00:00:00.000Z' }),
+    ];
+    const entity = buildEntityArcProposalsFromItems(items, [orgSeed], now);
+    const clusters = buildArcProposalsFromItems(items);
+    expect(entity).toHaveLength(1);
+    expect(clusters).toHaveLength(1);
+    expect(dedupeClusterDraftsAgainstEntityDrafts(clusters, entity)).toEqual([]);
   });
 });

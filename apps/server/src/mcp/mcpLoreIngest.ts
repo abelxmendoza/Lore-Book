@@ -150,6 +150,17 @@ export async function mcpIngestStory(
   if (!messageId) {
     return { accepted: false, reason: 'persist_failed', note: 'Storage failed — try again.' };
   }
+  // Filing a story can start or extend an era: debounced proposal rebuild
+  // (coalesced per user) so named-entity suggestions appear without waiting
+  // for a memory-review approval.
+  try {
+    const { scheduleLifeArcProposalRefresh } = await import(
+      '../services/continuityRuntime/arcs/lifeArcProposalRebuildEnqueue'
+    );
+    scheduleLifeArcProposalRefresh(ctx.user.id, { reason: 'story_filed' });
+  } catch {
+    // Suggestion refresh is best-effort; the story is already stored.
+  }
   return {
     accepted: true,
     reason: 'stored',

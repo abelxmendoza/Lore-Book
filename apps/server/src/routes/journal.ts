@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { memoryService } from '../services/memoryService';
 import { epiphanySessionManager } from '../services/epiphanyEngine/epiphanySessionManager';
+import { scheduleLifeArcProposalRefresh } from '../services/continuityRuntime/arcs/lifeArcProposalRebuildEnqueue';
 import { logger } from '../logger';
 
 const router = Router();
@@ -39,6 +40,9 @@ router.post('/create', requireAuth, async (req: AuthenticatedRequest, res) => {
       mood: payload.mood
     }
   });
+
+  // A dated journal save can start/extend an era — debounced rebuild.
+  scheduleLifeArcProposalRefresh(req.user!.id, { reason: 'journal_saved' });
 
   epiphanySessionManager.feedEntry(req.user!.id, {
     id: entry.id,

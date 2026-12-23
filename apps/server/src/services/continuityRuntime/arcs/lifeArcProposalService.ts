@@ -87,6 +87,8 @@ export type LifeArcProposalAudit = {
   drawableArcs: number;
   suppressedArcs: Partial<Record<LifeArcSuppressionReason, number>>;
   proposedArcs: number;
+  entityProposedArcs: number;
+  futureGoalProposals: number;
   dataErrors: Array<{ source: string; message: string }>;
 };
 
@@ -158,8 +160,12 @@ export function proposalArcLifecycle(
   now: Date = new Date(),
 ): { is_active: boolean; end_date: string | null } {
   const end = new Date(proposal.end_date).getTime();
+  // A future-dated goal is not ongoing yet: keep its end date, never open it
+  // into a present bar the canvas cannot honestly draw.
   const presentReaching =
-    Number.isFinite(end) && now.getTime() - end <= PROPOSAL_PRESENT_REACHING_DAYS * DAY_MS;
+    Number.isFinite(end) &&
+    end <= now.getTime() + 14 * DAY_MS &&
+    now.getTime() - end <= PROPOSAL_PRESENT_REACHING_DAYS * DAY_MS;
   return presentReaching
     ? { is_active: true, end_date: null }
     : { is_active: false, end_date: proposal.end_date };
@@ -231,8 +237,8 @@ function proposalTitle(track: ArcTrack, startMs: number, endMs: number): string 
   return `${TRACK_TITLES[track]} · ${years}`;
 }
 
-export function buildArcProposalsFromItems(items: StitchedTimelineItem[]): LifeArcProposalDraft[] {
-  const dated: DatedEvidence[] = items.flatMap((item) => {
+function datedEvidenceFromItems(items: StitchedTimelineItem[]): Array<DatedEvidence & { item: StitchedTimelineItem }> {
+  return items.flatMap((item) => {
     const occurredAt = item.occurredAt ?? item.temporalProjection?.occurredStart ?? null;
     if (!occurredAt || item.occurrenceStatus === 'unresolved' || item.projectionRole === 'unresolved') return [];
     const dateMs = new Date(occurredAt).getTime();
@@ -251,9 +257,14 @@ export function buildArcProposalsFromItems(items: StitchedTimelineItem[]): LifeA
       dateMs,
       track: textTrack(item),
       importTagged,
+      item,
       ...evidenceProvenance(item),
     }];
   });
+}
+
+export function buildArcProposalsFromItems(items: StitchedTimelineItem[]): LifeArcProposalDraft[] {
+  const dated = datedEvidenceFromItems(items);
 
   const proposals: LifeArcProposalDraft[] = [];
   for (const track of ['career', 'romance', 'relationships', 'creative', 'health', 'inner'] as ArcTrack[]) {
@@ -280,7 +291,7 @@ export function buildArcProposalsFromItems(items: StitchedTimelineItem[]): LifeA
       const endMs = cluster.at(-1)!.dateMs;
       const minSpanDays = importCluster ? IMPORT_MIN_CLUSTER_SPAN_DAYS : MIN_CLUSTER_SPAN_DAYS;
       if (Math.round((endMs - startMs) / DAY_MS) < minSpanDays) continue;
-      const evidence = cluster.map(({ dateMs: _dateMs, track: _track, importTagged: _importTagged, ...item }) => item);
+      const evidence = cluster.map(({ dateMs: _dateMs, track: _track, importTagged: _importTagged, item: _item, ...item }) => item);
       const confidence = Number((evidence.reduce((sum, item) => sum + item.confidence, 0) / evidence.length).toFixed(3));
       const startDate = asDateOnly(startMs);
       const endDate = asDateOnly(endMs);
@@ -306,6 +317,172 @@ export function buildArcProposalsFromItems(items: StitchedTimelineItem[]): LifeA
   return proposals;
 }
 
+export type EntityArcSeedKind = 'organization' | 'project' | 'goal';
+
+export type EntityArcSeed = {
+  kind: EntityArcSeedKind;
+  id: string;
+  name: string;
+  /** Organization type / project type, when known — drives track inference. */
+  subtype?: string | null;
+  status?: string | null;
+  /** Goal target date (metadata), ISO date — future goals stay proposals, never fake bars. */
+  targetDate?: string | null;
+  /** Project started_at, when recorded. */
+  startedAt?: string | null;
+};
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function seedTrack(seed: EntityArcSeed, evidence: DatedEvidence[]): ArcTrack {
+  if (seed.kind === 'goal') return 'inner';
+  const subtype = (seed.subtype ?? '').toLowerCase();
+  if (/school|university|college|education/.test(subtype)) return 'career';
+  if (/family|community|social|club/.test(subtype)) return 'relationships';
+  if (seed.kind === 'organization') return 'career';
+  // Projects: majority track of their evidence, creative as the default home.
+  const counts = new Map<ArcTrack, number>();
+  for (const item of evidence) counts.set(item.track, (counts.get(item.track) ?? 0) + 1);
+  let best: ArcTrack = 'creative';
+  let bestCount = 0;
+  for (const [track, count] of counts) {
+    if (count > bestCount) { best = track; bestCount = count; }
+  }
+  return best;
+}
+
+function evidenceMatchesSeed(
+  entry: DatedEvidence & { item: StitchedTimelineItem },
+  seed: EntityArcSeed,
+  namePattern: RegExp | null,
+): boolean {
+  if (entry.entities.some((ref) => ref.id === seed.id)) return true;
+  const attributions = entry.item.organizationAttributions ?? [];
+  if (attributions.some((a) => a.organizationId === seed.id)) return true;
+  if (namePattern) {
+    if (attributions.some((a) => a.organizationName && namePattern.test(a.organizationName))) return true;
+    if (namePattern.test(`${entry.item.title} ${entry.item.body}`)) return true;
+  }
+  return false;
+}
+
+/**
+ * Entity-anchored suggestions: one named era per organization / project /
+ * goal with dated evidence, alongside (not instead of) track clusters.
+ * A single present-reaching dated moment is enough — "started at <Org>"
+ * filed today is an era beginning, and proposalArcLifecycle opens it to
+ * today. A single old moment is not: it would materialize as a suppressed
+ * single-day dot wearing an era title.
+ *
+ * Future goals (target date or evidence beyond the canvas horizon) produce
+ * a proposal flagged metadata.future_goal. It stays pending and labelled;
+ * it is never auto-created and never drawn as a past/present bar.
+ */
+export function buildEntityArcProposalsFromItems(
+  items: StitchedTimelineItem[],
+  seeds: EntityArcSeed[],
+  now: Date = new Date(),
+): LifeArcProposalDraft[] {
+  const dated = datedEvidenceFromItems(items);
+  const proposals: LifeArcProposalDraft[] = [];
+  const seenNames = new Set<string>();
+
+  for (const seed of seeds) {
+    const name = seed.name.trim();
+    if (name.length < 3) continue;
+    const nameKey = `${seed.kind}:${name.toLowerCase()}`;
+    if (seenNames.has(nameKey)) continue;
+    seenNames.add(nameKey);
+    if (seed.status && /abandoned|archived|deleted/i.test(seed.status)) continue;
+
+    const namePattern = new RegExp(`\\b${escapeRegExp(name)}\\b`, 'i');
+    const matched = dated
+      .filter((entry) => evidenceMatchesSeed(entry, seed, namePattern))
+      .sort((a, b) => a.dateMs - b.dateMs);
+
+    const targetMs = seed.targetDate ? new Date(seed.targetDate).getTime() : NaN;
+    const hasFutureTarget = Number.isFinite(targetMs) && targetMs > now.getTime() + 14 * DAY_MS;
+    const startedMs = seed.startedAt ? new Date(seed.startedAt).getTime() : NaN;
+
+    if (matched.length === 0 && !hasFutureTarget) continue;
+
+    const evidenceMs = matched.map((entry) => entry.dateMs);
+    const startMs = Math.min(
+      ...(evidenceMs.length ? evidenceMs : [targetMs]),
+      ...(Number.isFinite(startedMs) ? [startedMs] : []),
+    );
+    const lastEvidenceMs = evidenceMs.length ? Math.max(...evidenceMs) : startMs;
+    const presentReaching = now.getTime() - lastEvidenceMs <= PROPOSAL_PRESENT_REACHING_DAYS * DAY_MS
+      && lastEvidenceMs <= now.getTime() + 14 * DAY_MS;
+    const futureGoal = seed.kind === 'goal' && (hasFutureTarget || startMs > now.getTime() + 14 * DAY_MS);
+    const spanDays = Math.round((lastEvidenceMs - startMs) / DAY_MS);
+
+    if (!futureGoal && matched.length < 2 && !presentReaching) continue;
+    if (!futureGoal && matched.length >= 2 && spanDays < MIN_CLUSTER_SPAN_DAYS && !presentReaching) continue;
+
+    const endMs = futureGoal && hasFutureTarget ? targetMs : lastEvidenceMs;
+    const track = seedTrack(seed, matched);
+    const evidence = matched.map(({ dateMs: _d, track: _t, importTagged: _i, item: _item, ...item }) => item);
+    const confidence = evidence.length
+      ? Number((evidence.reduce((sum, item) => sum + item.confidence, 0) / evidence.length).toFixed(3))
+      : 0.5;
+    const startDate = asDateOnly(startMs);
+    const endDate = asDateOnly(Math.max(endMs, startMs));
+    const title = seed.kind === 'goal' ? name : `${name} era`;
+    proposals.push({
+      fingerprint: createHash('sha256')
+        .update(`entity|${seed.kind}|${seed.id}|${evidence.flatMap((item) => item.sourceIds.map((id) => `${item.sourceKind}:${id}`)).sort().join('|')}|${futureGoal ? endDate : ''}`)
+        .digest('hex'),
+      title,
+      arc_type: seed.kind === 'goal' ? 'life_era' : arcTypeForTrack(track),
+      track,
+      start_date: startDate,
+      end_date: endDate,
+      confidence,
+      explanation: futureGoal
+        ? `Future goal${hasFutureTarget ? ` targeted for ${endDate}` : ''} — kept as a labelled suggestion until its time comes, not drawn as a bar yet.`
+        : `${evidence.length} dated moment${evidence.length === 1 ? '' : 's'} mention${evidence.length === 1 ? 's' : ''} ${name} across ${startDate} to ${endDate}.`,
+      source_record_ids: [...new Set(evidence.flatMap((item) => item.sourceIds.map((id) => `${item.sourceKind}:${id}`)))],
+      evidence,
+      metadata: {
+        detector: 'entity_anchored',
+        entity_kind: seed.kind,
+        entity_id: seed.id,
+        entity_name: name,
+        evidence_count: evidence.length,
+        ...(futureGoal ? { future_goal: true, not_drawable_until: endDate } : {}),
+        ...(presentReaching && !futureGoal ? { present_reaching: true } : {}),
+      },
+    });
+  }
+  return proposals;
+}
+
+/**
+ * Entity eras win over anonymous track chapters covering the same evidence:
+ * drop a cluster draft whose evidence is a subset of an entity draft's and
+ * whose span overlaps it. Clusters with evidence beyond the entity era stay.
+ */
+export function dedupeClusterDraftsAgainstEntityDrafts(
+  clusterDrafts: LifeArcProposalDraft[],
+  entityDrafts: LifeArcProposalDraft[],
+): LifeArcProposalDraft[] {
+  if (entityDrafts.length === 0) return clusterDrafts;
+  return clusterDrafts.filter((cluster) => {
+    const clusterIds = new Set(cluster.source_record_ids);
+    return !entityDrafts.some((entity) => {
+      if (entity.metadata.future_goal) return false;
+      const entityIds = new Set(entity.source_record_ids);
+      const subset = [...clusterIds].every((id) => entityIds.has(id));
+      if (!subset) return false;
+      return cluster.start_date <= entity.end_date && entity.start_date <= cluster.end_date;
+    });
+  });
+}
+
+
 export const AUTO_CREATE_MIN_CONFIDENCE = 0.75;
 export const AUTO_CREATE_MIN_SPAN_DAYS = 14;
 export const AUTO_CREATE_MIN_EVIDENCE = 2;
@@ -320,8 +497,11 @@ function proposalSpanDays(proposal: Pick<LifeArcProposalDraft, 'start_date' | 'e
 
 /** High-signal proposals safe to materialize without per-card review. */
 export function proposalReadyForAutoCreate(
-  proposal: Pick<LifeArcProposalDraft, 'confidence' | 'start_date' | 'end_date' | 'evidence'>,
+  proposal: Pick<LifeArcProposalDraft, 'confidence' | 'start_date' | 'end_date' | 'evidence'> &
+    Partial<Pick<LifeArcProposalDraft, 'metadata'>>,
 ): boolean {
+  // Future goals are labelled suggestions, never auto-materialized bars.
+  if (proposal.metadata?.future_goal) return false;
   if (proposal.confidence < AUTO_CREATE_MIN_CONFIDENCE) return false;
   if (proposal.evidence.length < AUTO_CREATE_MIN_EVIDENCE) return false;
   const spanDays = proposalSpanDays(proposal);
@@ -371,13 +551,48 @@ function countSuppressed(arcs: LifeArc[]): Partial<Record<LifeArcSuppressionReas
   return counts;
 }
 
+async function loadEntityArcSeeds(userId: string): Promise<EntityArcSeed[]> {
+  const [orgs, projects, goals] = await Promise.all([
+    supabaseAdmin.from('organizations').select('id, name, type, status').eq('user_id', userId).limit(200),
+    supabaseAdmin.from('projects').select('id, name, type, status, started_at').eq('user_id', userId).limit(200),
+    supabaseAdmin.from('goals').select('id, title, status, metadata').eq('user_id', userId).neq('status', 'abandoned').limit(200),
+  ]);
+  const seeds: EntityArcSeed[] = [];
+  for (const row of orgs.data ?? []) {
+    seeds.push({ kind: 'organization', id: row.id, name: row.name, subtype: row.type, status: row.status });
+  }
+  for (const row of projects.data ?? []) {
+    seeds.push({ kind: 'project', id: row.id, name: row.name, subtype: row.type, status: row.status, startedAt: row.started_at });
+  }
+  for (const row of goals.data ?? []) {
+    const metadata = (row.metadata ?? {}) as Record<string, unknown>;
+    const target = [metadata.target_date, metadata.targetDate, metadata.deadline, metadata.due_date]
+      .find((value): value is string => typeof value === 'string' && Number.isFinite(new Date(value).getTime()));
+    seeds.push({ kind: 'goal', id: row.id, name: row.title, status: row.status, targetDate: target ?? null });
+  }
+  return seeds;
+}
+
 export class LifeArcProposalService {
   async audit(userId: string): Promise<{ audit: LifeArcProposalAudit; drafts: LifeArcProposalDraft[] }> {
-    const [timeline, arcs] = await Promise.all([
+    const [timeline, arcs, seeds] = await Promise.all([
       stitchedTimelineService.getStitchedTimeline(userId, { scope_type: 'global' }),
       arcService.listForUser(userId),
+      loadEntityArcSeeds(userId).catch((err) => {
+        logger.warn({ err, userId }, 'Entity arc seed load failed; track clusters only');
+        return [] as EntityArcSeed[];
+      }),
     ]);
-    const drafts = buildArcProposalsFromItems(timeline.items);
+    const existingTitles = arcs
+      .filter((arc) => arc.arc_type !== 'occasion')
+      .map((arc) => (arc.title ?? '').toLowerCase());
+    const entityDrafts = buildEntityArcProposalsFromItems(timeline.items, seeds)
+      .filter((draft) => !existingTitles.some((title) => title.includes(String(draft.metadata.entity_name).toLowerCase())));
+    const clusterDrafts = dedupeClusterDraftsAgainstEntityDrafts(
+      buildArcProposalsFromItems(timeline.items),
+      entityDrafts,
+    );
+    const drafts = [...entityDrafts, ...clusterDrafts];
     const datedItems = timeline.items.filter((item) => {
       const date = item.occurredAt ?? item.temporalProjection?.occurredStart;
       return Boolean(date && Number.isFinite(new Date(date).getTime()));
@@ -397,6 +612,8 @@ export class LifeArcProposalService {
         drawableArcs: arcs.filter((arc) => lifeArcBarEligibility(arc).drawable).length,
         suppressedArcs: countSuppressed(arcs),
         proposedArcs: drafts.length,
+        entityProposedArcs: entityDrafts.length,
+        futureGoalProposals: entityDrafts.filter((draft) => draft.metadata.future_goal).length,
         dataErrors,
       },
     };
