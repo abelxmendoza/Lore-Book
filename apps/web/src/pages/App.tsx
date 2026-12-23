@@ -516,9 +516,9 @@ const AppContent = ({ defaultSurface: _defaultSurface }: AppContentProps) => {
         {activeSurface === 'privacy-settings' && (
           <div className="p-4 sm:p-6">
             <p className="text-sm text-white/70">
-              Privacy controls moved to your account.{' '}
-              <button className="underline" onClick={() => navigate('/account?tab=privacy')}>
-                Open privacy settings
+              Memory and data controls moved to your account.{' '}
+              <button className="underline" onClick={() => navigate('/account?tab=memory')}>
+                Open Memory & Data
               </button>
             </p>
           </div>

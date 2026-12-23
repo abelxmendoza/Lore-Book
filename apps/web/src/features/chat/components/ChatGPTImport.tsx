@@ -33,7 +33,7 @@ export const ChatGPTImport = (_props: ChatGPTImportProps) => {
           <Button
             type="button"
             size="sm"
-            onClick={() => navigate('/account?tab=data')}
+            onClick={() => navigate('/account?tab=connected')}
             className="mt-3"
           >
             Open ChatGPT Lore Migration

@@ -78,7 +78,7 @@ export function ChatGPTExportReminder() {
           type="button"
           onClick={() => {
             setHidden(true);
-            navigate('/account?tab=data');
+            navigate('/account?tab=connected');
           }}
           className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-white hover:bg-primary/90"
         >

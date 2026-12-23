@@ -43,7 +43,7 @@ export function ConnectedAIsStrip() {
         </div>
         <button
           type="button"
-          onClick={() => navigate('/account?tab=integrations')}
+          onClick={() => navigate('/account?tab=connected')}
           className="text-[11px] text-white/30 hover:text-white/60 transition-colors flex items-center gap-0.5"
         >
           Manage <ChevronRight className="h-3 w-3" />
@@ -59,7 +59,7 @@ export function ConnectedAIsStrip() {
       ) : apps.length === 0 ? (
         <button
           type="button"
-          onClick={() => navigate('/account?tab=integrations')}
+          onClick={() => navigate('/account?tab=connected')}
           className="w-full rounded-xl border border-dashed border-cyan-500/25 bg-cyan-500/5 hover:border-cyan-500/50 px-3 py-3 text-left transition-all"
         >
           <span className="flex items-center gap-2 text-sm text-cyan-200">
@@ -85,7 +85,7 @@ export function ConnectedAIsStrip() {
 
       <button
         type="button"
-        onClick={() => navigate('/account?tab=integrations')}
+        onClick={() => navigate('/account?tab=connected')}
         className="mt-3 text-[11px] text-white/30 hover:text-white/60 transition-colors"
       >
         X, GitHub, and other integrations live in Account → Integrations

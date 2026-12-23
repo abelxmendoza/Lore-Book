@@ -303,17 +303,17 @@ export const PrivacySecurityPage = ({ onSurfaceChange }: PrivacySecurityPageProp
         <div className="flex flex-wrap gap-4 justify-center">
           <Button
             variant="outline"
-            onClick={() => navigate('/discovery/living-memory')}
+            onClick={() => navigate('/account?tab=memory')}
             className="border-amber-500/50 text-amber-300 hover:bg-amber-500/20"
           >
             Living Memory controls
           </Button>
           <Button 
             variant="outline" 
-            onClick={() => navigate('/account?tab=privacy')}
+            onClick={() => navigate('/account?tab=memory')}
             className="border-purple-500/50 text-purple-400 hover:bg-purple-500/20"
           >
-            View Privacy Settings
+            Memory & Data controls
           </Button>
           <Button 
             variant="outline"

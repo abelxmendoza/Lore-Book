@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  User, Shield, Activity, Download, Trash2,
+  User, Download, Trash2,
   Save, Lock, FileText,
   AlertTriangle, CheckCircle2, Loader2, LogOut,
-  Sparkles, Link2, ChevronRight, X, Settings,
+  Link2, ChevronRight, X, Settings, Brain,
 } from 'lucide-react';
 import { useAuth, supabase } from '../lib/supabase';
 import { ActivityTab } from '../components/account/ActivityTab';
@@ -14,6 +14,9 @@ import { useGuest } from '../contexts/GuestContext';
 import { LANDING_PATH } from '../lib/authReturnPath';
 import { SubscriptionManagement } from '../components/subscription/SubscriptionManagement';
 import { IntegrationsStack } from '../features/integrations/IntegrationsStack';
+import { LivingMemoryPanel } from '../components/discovery/LivingMemoryPanel';
+import { UserAvatarButton } from '../components/UserAvatarButton';
+import { resolveAccountTab, type AccountTab } from '../lib/accountTabs';
 import { useAccountAuthority } from '../hooks/useAccountAuthority';
 import {
   canAccessAdmin,
@@ -25,8 +28,6 @@ import {
 import {
   fetchUserProfile,
   updateUserProfile,
-  fetchPrivacySettings,
-  updatePrivacySettings,
   fetchActivityLogs,
   fetchStorageUsage,
   exportUserData,
@@ -36,7 +37,7 @@ import {
   type StorageUsage,
 } from '../api/user';
 
-type Tab = 'profile' | 'subscription' | 'integrations' | 'privacy' | 'activity' | 'data';
+type Tab = AccountTab;
 
 function getDisplayEmail(user: any): string {
   return user?.email?.trim()
@@ -89,36 +90,6 @@ function Section({ title, children }: { title?: string; children: React.ReactNod
   );
 }
 
-// ── Toggle row ────────────────────────────────────────────────────────────────
-
-function ToggleRow({
-  label, description, checked, onChange,
-}: {
-  label: string; description?: string; checked: boolean; onChange: (v: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3 py-3 border-b border-white/6 last:border-0">
-      <div className="min-w-0 flex-1">
-        <p className="text-sm text-white/80">{label}</p>
-        {description && <p className="text-xs text-white/35 mt-0.5">{description}</p>}
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        onClick={() => onChange(!checked)}
-        className={`relative w-10 h-5.5 rounded-full transition-colors shrink-0 ${checked ? 'bg-primary' : 'bg-white/15'}`}
-        style={{ height: '22px' }}
-      >
-        <span
-          className={`absolute left-0 top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0.5'}`}
-        />
-      </button>
-    </div>
-  );
-}
-
 // ── Main component ────────────────────────────────────────────────────────────
 
 export default function AccountCenter() {
@@ -135,12 +106,23 @@ export default function AccountCenter() {
   const founderSubline = displayFounderSubline(authority);
   const developerSubline = displayDeveloperSubline(authority);
 
-  const [activeTab, setActiveTab] = useState<Tab>(() => {
+  const [activeTab, setActiveTab] = useState<Tab>(() => resolveAccountTab(searchParams.get('tab')));
+  // Legacy ?tab= values (subscription/integrations/privacy/activity/data)
+  // resolve onto the three current tabs; rewrite the URL so refresh/share
+  // show the canonical tab. See lib/accountTabs.ts.
+  useEffect(() => {
     const requested = searchParams.get('tab');
-    return requested && ['profile', 'subscription', 'integrations', 'privacy', 'activity', 'data'].includes(requested)
-      ? requested as Tab
-      : 'profile';
-  });
+    const resolved = resolveAccountTab(requested);
+    if (requested !== resolved) {
+      setActiveTab(resolved);
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('tab', resolved);
+        return next;
+      }, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Keep ?tab= in sync so refresh/back/share land on the same tab.
   const selectTab = (tab: Tab) => {
     setActiveTab(tab);
@@ -163,15 +145,10 @@ export default function AccountCenter() {
 
   const [profile, setProfile] = useState({
     name: user?.user_metadata?.full_name || '',
-    avatar: user?.user_metadata?.avatar_url || '',
+    username: user?.user_metadata?.username || '',
+    bio: user?.user_metadata?.bio || '',
+    avatar: user?.user_metadata?.custom_avatar_url || user?.user_metadata?.avatar_url || '',
     phone: user?.user_metadata?.phone || '',
-  });
-
-  const [privacy, setPrivacy] = useState({
-    profileVisibility: 'private' as 'private' | 'public' | 'friends',
-    showEmail: false,
-    allowDataSharing: false,
-    twoFactorEnabled: false,
   });
 
   const [activityLogs, setActivityLogs]   = useState<ActivityLog[]>([]);
@@ -187,12 +164,10 @@ export default function AccountCenter() {
       setLoading(true);
       Promise.all([
         fetchUserProfile().catch(() => null),
-        fetchPrivacySettings().catch(() => null),
         fetchActivityLogs().catch(() => null),
         fetchStorageUsage().catch(() => null),
-      ]).then(([profileData, privacyData, activityData, storageData]) => {
-        if (profileData) setProfile(p => ({ ...p, name: profileData.name || '', avatar: profileData.avatar_url || '', phone: profileData.phone || '' }));
-        if (privacyData) setPrivacy(privacyData);
+      ]).then(([profileData, activityData, storageData]) => {
+        if (profileData) setProfile(p => ({ ...p, name: profileData.name || '', username: profileData.username || '', bio: profileData.bio || '', avatar: profileData.avatar_url || p.avatar, phone: profileData.phone || '' }));
         if (activityData) setActivityLogs(activityData);
         if (storageData) setStorageUsage(storageData);
       }).catch(console.error).finally(() => setLoading(false));
@@ -204,18 +179,9 @@ export default function AccountCenter() {
   const handleSaveProfile = async () => {
     setSaving(true); setError(null); setSuccess(null);
     try {
-      await updateUserProfile({ name: profile.name, avatar_url: profile.avatar, phone: profile.phone || undefined });
+      await updateUserProfile({ name: profile.name, username: profile.username.trim().replace(/^@/, ''), bio: profile.bio, phone: profile.phone });
       notify('Profile saved.');
       setIsEditing(false);
-    } catch (e: any) { notify(e.message || 'Failed to save.', 'error'); }
-    finally { setSaving(false); }
-  };
-
-  const handleSavePrivacy = async () => {
-    setSaving(true); setError(null); setSuccess(null);
-    try {
-      await updatePrivacySettings(privacy);
-      notify('Privacy settings saved.');
     } catch (e: any) { notify(e.message || 'Failed to save.', 'error'); }
     finally { setSaving(false); }
   };
@@ -297,12 +263,9 @@ export default function AccountCenter() {
   }
 
   const tabs: { id: Tab; label: string; icon: any }[] = [
-    { id: 'profile',      label: 'Profile',          icon: User },
-    { id: 'subscription', label: 'Subscription',     icon: Sparkles },
-    { id: 'integrations', label: 'Integrations',     icon: Link2 },
-    { id: 'privacy',      label: 'Privacy',          icon: Shield },
-    { id: 'activity',     label: 'Activity',         icon: Activity },
-    { id: 'data',         label: 'Data & Export',    icon: Download },
+    { id: 'profile',   label: 'Profile',                  icon: User },
+    { id: 'connected', label: 'Connected AIs & Imports',  icon: Link2 },
+    { id: 'memory',    label: 'Memory & Data',            icon: Brain },
   ];
 
   const providers = (user.identities || []).map((i: any) => i.provider as string);
@@ -466,6 +429,21 @@ export default function AccountCenter() {
                   <div className="space-y-5">
                     <Section title="Basic Information">
                       <div className="space-y-4">
+                        {/* Avatar — click to upload (writes custom_avatar_url) */}
+                        <div className="flex items-center gap-3">
+                          <UserAvatarButton
+                            user={user}
+                            size={56}
+                            editable
+                            onAvatarChange={(url) => { setProfile(p => ({ ...p, avatar: url })); notify('Photo updated.'); }}
+                            onUploadError={(msg) => notify(msg, 'error')}
+                          />
+                          <div>
+                            <p className="text-sm text-white/80">Profile photo</p>
+                            <p className="text-xs text-white/35 mt-0.5">Click the photo to upload a new one.</p>
+                          </div>
+                        </div>
+
                         {/* Name */}
                         <div>
                           <label className="block text-xs text-white/40 mb-1.5">Display name</label>
@@ -479,6 +457,41 @@ export default function AccountCenter() {
                             />
                           ) : (
                             <p className="text-sm text-white">{profile.name || <span className="text-white/30">Not set</span>}</p>
+                          )}
+                        </div>
+
+                        {/* Username — display handle only, not unique, not a login */}
+                        <div>
+                          <label className="block text-xs text-white/40 mb-1.5">Username</label>
+                          {isEditing ? (
+                            <input
+                              type="text"
+                              value={profile.username}
+                              onChange={e => setProfile(p => ({ ...p, username: e.target.value }))}
+                              placeholder="your-handle"
+                              maxLength={30}
+                              className="w-full bg-white/[0.05] border border-white/12 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder:text-white/25 focus:outline-none focus:border-primary/50"
+                            />
+                          ) : (
+                            <p className="text-sm text-white">{profile.username ? `@${profile.username}` : <span className="text-white/30">Not set</span>}</p>
+                          )}
+                          <p className="text-xs text-white/25 mt-0.5">A display handle. It is not unique and is never used to sign in.</p>
+                        </div>
+
+                        {/* Bio */}
+                        <div>
+                          <label className="block text-xs text-white/40 mb-1.5">Bio</label>
+                          {isEditing ? (
+                            <textarea
+                              value={profile.bio}
+                              onChange={e => setProfile(p => ({ ...p, bio: e.target.value }))}
+                              placeholder="A line or two about you"
+                              maxLength={500}
+                              rows={3}
+                              className="w-full bg-white/[0.05] border border-white/12 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder:text-white/25 focus:outline-none focus:border-primary/50"
+                            />
+                          ) : (
+                            <p className="text-sm text-white whitespace-pre-wrap">{profile.bio || <span className="text-white/30">Not set</span>}</p>
                           )}
                         </div>
 
@@ -503,6 +516,7 @@ export default function AccountCenter() {
                           ) : (
                             <p className="text-sm text-white">{profile.phone || <span className="text-white/30">Not set</span>}</p>
                           )}
+                          <p className="text-xs text-white/25 mt-0.5">Stored on your profile only — not used for sign-in or verification.</p>
                         </div>
                       </div>
 
@@ -595,16 +609,17 @@ export default function AccountCenter() {
                         </button>
                       )}
                     </Section>
+
+                    {/* Plan & billing (absorbed the old Subscription tab) */}
+                    <div>
+                      <h3 className="text-sm font-semibold uppercase tracking-[0.5px] text-white/50 mb-3">Plan & Billing</h3>
+                      <SubscriptionManagement />
+                    </div>
                   </div>
                 )}
 
-                {/* ── SUBSCRIPTION ──────────────────────────────────────── */}
-                {activeTab === 'subscription' && (
-                  <SubscriptionManagement />
-                )}
-
-                {/* ── INTEGRATIONS ─────────────────────────────────────── */}
-                {activeTab === 'integrations' && (
+                {/* ── CONNECTED AIs & IMPORTS ─────────────────────────────────────── */}
+                {activeTab === 'connected' && (
                   <div className="space-y-6">
                     <div>
                       <h3 className="text-sm font-semibold uppercase tracking-[0.5px] text-white/50">User Connectivity</h3>
@@ -612,6 +627,20 @@ export default function AccountCenter() {
                     </div>
 
                     <IntegrationsStack />
+
+                    <Section title="Import Your Lore">
+                      <ChatGPTLoreMigration
+                        onOpenMemoryReview={() => navigate('/discovery/memory-review')}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => navigate('/discovery/import-lore')}
+                        className="mt-3 flex items-center gap-1.5 text-sm text-white/50 hover:text-white transition"
+                      >
+                        <Download className="h-4 w-4" />
+                        More import options (bulk transfer from another AI or your notes)
+                      </button>
+                    </Section>
 
                     {userIsAdmin && (
                     <>
@@ -652,88 +681,18 @@ export default function AccountCenter() {
                   </div>
                 )}
 
-                {/* ── PRIVACY ───────────────────────────────────────────── */}
-                {activeTab === 'privacy' && (
+                {/* ── MEMORY & DATA ─────────────────────────────────────── */}
+                {activeTab === 'memory' && (
                   <div className="space-y-5">
-                    <Section title="Visibility">
-                      <div>
-                        <label className="block text-xs text-white/40 mb-2">Profile visibility</label>
-                        <select
-                          value={privacy.profileVisibility}
-                          onChange={e => setPrivacy(p => ({ ...p, profileVisibility: e.target.value as any }))}
-                          className="w-full sm:w-auto max-w-full bg-white/[0.05] border border-white/12 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-primary/50"
-                        >
-                          <option value="private">Private — only you</option>
-                          <option value="friends">Friends only</option>
-                          <option value="public">Public</option>
-                        </select>
-                      </div>
-                    </Section>
+                    {/* Living Memory controls (moved from Discovery) */}
+                    <LivingMemoryPanel />
 
-                    <Section title="Sharing">
-                      <ToggleRow
-                        label="Show email"
-                        description="Allow others to see your email on your profile"
-                        checked={privacy.showEmail}
-                        onChange={v => setPrivacy(p => ({ ...p, showEmail: v }))}
-                      />
-                      <ToggleRow
-                        label="Allow data sharing"
-                        description="Help improve LoreBook by sharing anonymised usage patterns"
-                        checked={privacy.allowDataSharing}
-                        onChange={v => setPrivacy(p => ({ ...p, allowDataSharing: v }))}
-                      />
-                    </Section>
-
-                    <Section title="Security">
-                      <ToggleRow
-                        label="Two-factor authentication"
-                        description="Add an extra layer of security (coming soon)"
-                        checked={privacy.twoFactorEnabled}
-                        onChange={v => setPrivacy(p => ({ ...p, twoFactorEnabled: v }))}
-                      />
-                    </Section>
-
-                    <button
-                      type="button"
-                      onClick={handleSavePrivacy}
-                      disabled={saving}
-                      className="flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-primary hover:bg-primary/90 text-white text-sm font-medium transition disabled:opacity-50"
-                    >
-                      {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                      Save privacy settings
-                    </button>
-                  </div>
-                )}
-
-                {/* ── ACTIVITY ──────────────────────────────────────────── */}
-                {activeTab === 'activity' && (
-                  <Section>
-                    <ActivityTab
-                      logs={activityLogs}
-                      loading={loading}
-                      user={user ? { created_at: user.created_at } : null}
-                      onRefresh={async () => { const data = await fetchActivityLogs().catch(() => null); if (data) setActivityLogs(data); }}
-                      onLogEvent={async (_action: string) => {}}
-                    />
-                  </Section>
-                )}
-
-                {/* ── DATA & EXPORT ─────────────────────────────────────── */}
-                {activeTab === 'data' && (
-                  <div className="space-y-5">
-                    <Section title="Import Chatbot Lore">
-                      <ChatGPTLoreMigration
-                        onOpenMemoryReview={() => navigate('/discovery/memory-review')}
-                      />
-                    </Section>
-
-                    {/* Storage */}
+                    {/* Storage — estimate from journal entries + attachments only */}
                     {storageUsage && (
                       <Section title="Storage">
                         <div className="space-y-3">
                           <div className="flex justify-between text-sm">
-                            <span className="text-white/50">Memories</span>
+                            <span className="text-white/50">Journal entries (estimated size)</span>
                             <span className="text-white tabular-nums">{(storageUsage.memories / 1024).toFixed(1)} KB</span>
                           </div>
                           <div className="flex justify-between text-sm">
@@ -741,17 +700,24 @@ export default function AccountCenter() {
                             <span className="text-white tabular-nums">{(storageUsage.attachments / 1024).toFixed(1)} KB</span>
                           </div>
                           <div className="flex justify-between text-sm font-medium border-t border-white/8 pt-2 mt-1">
-                            <span className="text-white/70">Total used</span>
+                            <span className="text-white/70">Total measured</span>
                             <span className="text-white tabular-nums">{(storageUsage.used / 1024).toFixed(1)} KB</span>
                           </div>
+                          <p className="text-xs text-white/30 leading-relaxed">
+                            This measures journal-entry text and uploaded attachments only. Other records
+                            (conversations, canon facts, timeline derivations) are not counted here.
+                          </p>
                         </div>
                       </Section>
                     )}
 
-                    {/* Export */}
+                    {/* Export — honest scope: a fixed set of tables, not everything */}
                     <Section title="Export Your Data">
                       <p className="text-sm text-white/45 mb-4 leading-relaxed">
-                        Download everything LoreBook has stored about you — memories, characters, timeline, conversations.
+                        Downloads a file with your journal entries, timeline events, tasks, characters,
+                        relationships, task–memory bridges, and voice memos. That is the full scope of
+                        this export today — it does not yet include conversations, canon facts, connected-app
+                        records, or attachments.
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <button
@@ -773,20 +739,38 @@ export default function AccountCenter() {
                           Export CSV
                         </button>
                       </div>
+                      <p className="text-xs text-white/30 mt-3">
+                        Heads-up: the CSV option currently contains the same JSON content with a .csv name.
+                      </p>
                     </Section>
 
-                    {/* Delete account */}
+                    {/* Activity (folded in from its old tab) */}
+                    <Section title="Activity">
+                      <ActivityTab
+                        logs={activityLogs}
+                        loading={loading}
+                        user={user ? { created_at: user.created_at } : null}
+                        onRefresh={async () => { const data = await fetchActivityLogs().catch(() => null); if (data) setActivityLogs(data); }}
+                        onLogEvent={async (_action: string) => {}}
+                      />
+                    </Section>
+
+                    {/* Delete account — honest scope */}
                     <Section title="Danger Zone">
                       <p className="text-sm text-white/45 mb-4 leading-relaxed">
-                        Permanently delete your account and all associated data. This action cannot be undone.
+                        Deletes your journal entries, timeline events, tasks, characters, relationships,
+                        task–memory bridges, and voice memos, then deletes your sign-in account.
+                        Records in other tables are removed only where the database cascades from the
+                        account deletion, so treat this as permanent and export first if you want a copy.
+                        This cannot be undone.
                       </p>
                       {showDeleteConfirm ? (
                         <div className="rounded-lg border border-red-500/30 bg-red-500/8 p-4 space-y-3">
                           <p className="text-sm text-red-300 font-medium">Are you absolutely sure?</p>
-                          <p className="text-xs text-white/40">Your memories, characters, timeline, and all data will be permanently deleted.</p>
+                          <p className="text-xs text-white/40">The records listed above and your sign-in account will be permanently deleted.</p>
                           <div className="flex flex-wrap gap-2">
                             <button type="button" onClick={handleDeleteAccount} disabled={saving} className="px-4 py-2 rounded-lg bg-red-500 hover:bg-red-600 text-white text-sm font-medium transition">
-                              Yes, delete everything
+                              Yes, delete my account
                             </button>
                             <button type="button" onClick={() => setShowDeleteConfirm(false)} className="px-4 py-2 rounded-lg border border-white/15 text-white/50 text-sm hover:text-white transition">
                               Cancel

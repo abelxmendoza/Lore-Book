@@ -7,6 +7,8 @@ interface UserAvatarButtonProps {
   size?: number;
   className?: string;
   onAvatarChange?: (url: string) => void;
+  /** Called with a human-readable message when an upload fails (previously silent). */
+  onUploadError?: (message: string) => void;
   /** If true, clicking opens the file picker to upload a new avatar */
   editable?: boolean;
 }
@@ -16,6 +18,7 @@ export function UserAvatarButton({
   size = 40,
   className = '',
   onAvatarChange,
+  onUploadError,
   editable = true,
 }: UserAvatarButtonProps) {
   const [uploading, setUploading] = useState(false);
@@ -62,6 +65,11 @@ export function UserAvatarButton({
       onAvatarChange?.(url);
     } catch (err) {
       console.error('Avatar upload failed:', err);
+      onUploadError?.(
+        err instanceof Error && err.message
+          ? `Avatar upload failed: ${err.message}`
+          : 'Avatar upload failed. Your photo was not changed.',
+      );
     } finally {
       setUploading(false);
     }
