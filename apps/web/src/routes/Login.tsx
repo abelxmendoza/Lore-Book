@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Mail, ArrowRight, Loader2, CheckCircle } from 'lucide-react';
+import { Mail, Lock, ArrowRight, Loader2, CheckCircle } from 'lucide-react';
 import { supabase, useAuth } from '../lib/supabase';
 import { consumeAuthReturnPath, saveAuthReturnPath } from '../lib/authReturnPath';
 import { connectPathFromLoginSearch } from '../lib/mcpConnect';
@@ -51,10 +51,18 @@ export default function Login() {
   const { setUseMockData } = useMockData();
 
   const [email, setEmail]   = useState('');
+  // Email sign-in comes in two modes: the default magic link, or a password
+  // for accounts that have one set. Google and Demo/Guest stay available
+  // in both modes.
+  const [emailMode, setEmailMode] = useState<'magic-link' | 'password'>('magic-link');
+  const [password, setPassword] = useState('');
   const [sent, setSent]     = useState(false);
   const [error, setError]   = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  // A cooldown belongs to the mode that earned it: a magic-link rate limit
+  // must not block password sign-in (and vice versa).
+  const [cooldownMode, setCooldownMode] = useState<'magic-link' | 'password'>('magic-link');
 
   // Resend cooldown countdown (rate-limit / transient errors).
   useEffect(() => {
@@ -93,8 +101,45 @@ export default function Login() {
     } catch (err: any) {
       const copy = authErrorCopy(err);
       setError(copy.message);
-      if (copy.retryAfterSeconds) setCooldown(copy.retryAfterSeconds);
+      if (copy.retryAfterSeconds) {
+        setCooldown(copy.retryAfterSeconds);
+        setCooldownMode('magic-link');
+      }
     } finally {
+      setLoading(false);
+    }
+  };
+
+  const switchEmailMode = (mode: 'magic-link' | 'password') => {
+    setEmailMode(mode);
+    setError(null);
+    // Don't keep a typed password around once it is off screen.
+    if (mode === 'magic-link') setPassword('');
+  };
+
+  const handlePasswordSignIn = async () => {
+    if (!email.trim() || !password) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        // Passwords are exact — never trim what the user typed.
+        password,
+      });
+      if (error) throw error;
+      if (!data.session) throw new Error('password sign-in returned no session');
+      // Success routes exactly like the other sign-in methods: the auth
+      // session sync sets `user`, and the effect above navigates to the
+      // saved return path. Keep the button in its loading state until
+      // that navigation unmounts this page.
+    } catch (err: any) {
+      const copy = authErrorCopy(err, 'password');
+      setError(copy.message);
+      if (copy.retryAfterSeconds) {
+        setCooldown(copy.retryAfterSeconds);
+        setCooldownMode('password');
+      }
       setLoading(false);
     }
   };
@@ -129,6 +174,8 @@ export default function Login() {
     startGuestSession();
     navigate(consumeAuthReturnPath());
   };
+
+  const activeCooldown = cooldownMode === emailMode ? cooldown : 0;
 
   return (
     <div className="min-h-screen bg-[#080510] text-white flex flex-col lg:flex-row lg:overflow-hidden">
@@ -244,32 +291,103 @@ export default function Login() {
             /* ── Auth form ──────────────────────────────────────────────────── */
             <div className="space-y-3">
 
+              {/* Email mode toggle: magic link (default) or password */}
+              <div
+                className="flex rounded-xl border border-white/12 bg-white/[0.04] p-1"
+                role="group"
+                aria-label="Email sign-in method"
+              >
+                <button
+                  type="button"
+                  aria-pressed={emailMode === 'magic-link'}
+                  onClick={() => switchEmailMode('magic-link')}
+                  className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition ${
+                    emailMode === 'magic-link'
+                      ? 'bg-white/10 text-white'
+                      : 'text-white/45 hover:text-white/75'
+                  }`}
+                >
+                  Magic link
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={emailMode === 'password'}
+                  onClick={() => switchEmailMode('password')}
+                  className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition ${
+                    emailMode === 'password'
+                      ? 'bg-white/10 text-white'
+                      : 'text-white/45 hover:text-white/75'
+                  }`}
+                >
+                  Password
+                </button>
+              </div>
+
               {/* Email */}
               <div className="relative">
                 <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-white/25 pointer-events-none" />
                 <input
                   type="email"
+                  aria-label="Email"
                   placeholder="you@example.com"
                   value={email}
                   autoComplete="email"
                   onChange={e => setEmail(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && !loading && email && handleMagicLink()}
+                  onKeyDown={e => {
+                    if (e.key !== 'Enter' || loading || !email) return;
+                    if (emailMode === 'password') {
+                      if (password) handlePasswordSignIn();
+                    } else {
+                      handleMagicLink();
+                    }
+                  }}
                   className="w-full bg-white/[0.05] border border-white/12 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-white/25 focus:outline-none focus:border-primary/50 focus:bg-white/[0.07] focus:ring-1 focus:ring-primary/20 transition-all"
                 />
               </div>
 
-              {/* Magic link CTA */}
+              {/* Password (password mode only) */}
+              {emailMode === 'password' && (
+                <>
+                  <div className="relative">
+                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-white/25 pointer-events-none" />
+                    <input
+                      type="password"
+                      aria-label="Password"
+                      placeholder="Password"
+                      value={password}
+                      autoComplete="current-password"
+                      onChange={e => setPassword(e.target.value)}
+                      onKeyDown={e => e.key === 'Enter' && !loading && email && password && handlePasswordSignIn()}
+                      className="w-full bg-white/[0.05] border border-white/12 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-white/25 focus:outline-none focus:border-primary/50 focus:bg-white/[0.07] focus:ring-1 focus:ring-primary/20 transition-all"
+                    />
+                  </div>
+                  <p className="text-[11px] text-white/35 leading-relaxed">
+                    Password sign-in is for accounts with a password set. If you
+                    usually sign in with a magic link or Google, use one of those
+                    instead — there is no password to enter.
+                  </p>
+                </>
+              )}
+
+              {/* Email CTA — magic link or password, per mode */}
               <button
                 type="button"
-                onClick={handleMagicLink}
-                disabled={!email.trim() || loading || cooldown > 0}
+                onClick={emailMode === 'password' ? handlePasswordSignIn : handleMagicLink}
+                disabled={
+                  !email.trim() ||
+                  loading ||
+                  activeCooldown > 0 ||
+                  (emailMode === 'password' && !password)
+                }
                 className="w-full flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold text-sm py-2.5 rounded-xl transition-all shadow-[0_0_20px_rgba(139,92,246,0.25)]"
               >
                 {loading
-                  ? <><Loader2 className="h-4 w-4 animate-spin" /> Sending…</>
-                  : cooldown > 0
-                    ? <span>Try again in {Math.floor(cooldown / 60)}:{String(cooldown % 60).padStart(2, '0')}</span>
-                    : <><span>Continue with email</span><ArrowRight className="h-4 w-4" /></>
+                  ? <><Loader2 className="h-4 w-4 animate-spin" /> {emailMode === 'password' ? 'Signing in…' : 'Sending…'}</>
+                  : activeCooldown > 0
+                    ? <span>Try again in {Math.floor(activeCooldown / 60)}:{String(activeCooldown % 60).padStart(2, '0')}</span>
+                    : emailMode === 'password'
+                      ? <><span>Sign in</span><ArrowRight className="h-4 w-4" /></>
+                      : <><span>Continue with email</span><ArrowRight className="h-4 w-4" /></>
                 }
               </button>
 

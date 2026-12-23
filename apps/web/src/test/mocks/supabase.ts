@@ -16,6 +16,10 @@ export const mockSupabase = {
       data: {},
       error: null,
     }),
+    signInWithPassword: vi.fn().mockResolvedValue({
+      data: { session: { user: { id: 'test-user' } }, user: { id: 'test-user' } },
+      error: null,
+    }),
     onAuthStateChange: vi.fn(() => ({
       data: {
         subscription: {

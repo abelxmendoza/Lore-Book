@@ -39,8 +39,41 @@ const GENERIC: AuthErrorCopy = {
   retryAfterSeconds: 15,
 };
 
+/** Which sign-in method failed — copy must name the right recovery path. */
+export type AuthErrorContext = 'magic-link' | 'password';
+
+const PASSWORD_RATE_LIMIT: AuthErrorCopy = {
+  message:
+    'Too many sign-in attempts, so password sign-in is paused for a bit. ' +
+    'Wait a few minutes and try again, or continue with a magic link or Google.',
+  retryAfterSeconds: 300,
+};
+
+const INVALID_CREDENTIALS: AuthErrorCopy = {
+  message:
+    'That email and password do not match an account. Check both and try again. ' +
+    'Password sign-in only works for accounts with a password set — if you usually ' +
+    'use a magic link or Google, switch back to one of those.',
+};
+
+const EMAIL_NOT_CONFIRMED: AuthErrorCopy = {
+  message:
+    'That account has not confirmed its email address yet, so password sign-in ' +
+    'cannot finish. Use a magic link to sign in instead.',
+};
+
+const GENERIC_PASSWORD: AuthErrorCopy = {
+  message:
+    'Something went wrong signing you in with your password. Wait a moment and ' +
+    'try again, or continue with a magic link or Google.',
+  retryAfterSeconds: 15,
+};
+
 /** Map any auth error (message, code, or thrown value) to human copy. */
-export function authErrorCopy(error: unknown): AuthErrorCopy {
+export function authErrorCopy(
+  error: unknown,
+  context: AuthErrorContext = 'magic-link'
+): AuthErrorCopy {
   const raw =
     error instanceof Error
       ? error.message
@@ -49,15 +82,27 @@ export function authErrorCopy(error: unknown): AuthErrorCopy {
         : ((error as { message?: string; code?: string } | null)?.message ??
           (error as { code?: string } | null)?.code ??
           '');
-  const text = raw.toLowerCase();
+  // Supabase errors carry both a message and a code; check both so a
+  // generic message cannot hide a specific code (e.g. invalid_credentials).
+  const code = (error as { code?: string } | null)?.code ?? '';
+  const text = `${raw} ${code}`.toLowerCase();
 
+  if (
+    text.includes('invalid login credentials') ||
+    text.includes('invalid_credentials')
+  ) {
+    return INVALID_CREDENTIALS;
+  }
+  if (text.includes('email not confirmed') || text.includes('email_not_confirmed')) {
+    return EMAIL_NOT_CONFIRMED;
+  }
   if (
     text.includes('rate limit') ||
     text.includes('too many requests') ||
     text.includes('over_email_send_rate_limit') ||
     text.includes('over_request_rate_limit')
   ) {
-    return RATE_LIMIT;
+    return context === 'password' ? PASSWORD_RATE_LIMIT : RATE_LIMIT;
   }
   if (
     text.includes('otp_expired') ||
@@ -80,7 +125,7 @@ export function authErrorCopy(error: unknown): AuthErrorCopy {
   if (text.includes('provider is not enabled') || text.includes('unsupported provider')) {
     return { message: 'Google sign-in is not available right now. Use your email instead.' };
   }
-  return GENERIC;
+  return context === 'password' ? GENERIC_PASSWORD : GENERIC;
 }
 
 /**
