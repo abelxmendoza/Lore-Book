@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 
 import { BookGhostScene } from './BookGhostScene';
 import { useRuntimeIdentity } from '../../hooks/useRuntimeIdentity';
+import { useAuth } from '../../lib/supabase';
 import {
   clearWelcomeSplashPending,
   markWelcomeSplashSeen,
@@ -34,10 +35,17 @@ type Phase = 'hidden' | 'visible' | 'leaving';
 export function WelcomeSplash() {
   const { pathname } = useLocation();
   const { is } = useRuntimeIdentity();
+  const { user, loading: authLoading } = useAuth();
 
+  // Cold boot defaults identity to GUEST_USER before the session resolves;
+  // never latch guest copy for a signed-in user still loading.
   const wantsSplash = useCallback(
-    () => !is.realUser && shouldShowWelcomeSplash(pathname),
-    [pathname, is.realUser],
+    () =>
+      !authLoading &&
+      !user &&
+      (is.guest || is.demo) &&
+      shouldShowWelcomeSplash(pathname),
+    [pathname, authLoading, user, is.guest, is.demo],
   );
 
   const [phase, setPhase] = useState<Phase>(() =>
@@ -58,6 +66,13 @@ export function WelcomeSplash() {
       setPhase('visible');
     }
   }, [pathname, wantsSplash, phase]);
+
+  // Auth resolved to a real user after the splash latched: hide at once.
+  useEffect(() => {
+    if ((user || is.realUser) && phase !== 'hidden') {
+      setPhase('hidden');
+    }
+  }, [user, is.realUser, phase]);
 
   // Mark as seen + schedule auto-dismiss as soon as it becomes visible.
   useEffect(() => {

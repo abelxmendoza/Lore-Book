@@ -75,6 +75,102 @@ function kinshipMetadata(name: string): Record<string, string> {
   return base;
 }
 
+/**
+ * Close-role words that, when the user explicitly ties them to a named person
+ * in the triggering message ("my mother Maria", "Jamie is my best friend"),
+ * are first-mention proof this is a real person in the user's life — not a
+ * bare name-drop. Such a mention promotes to a Character immediately,
+ * bypassing the single-mention deferral + identity-lifecycle gates (registry
+ * junk/gray-zone and self gates still apply).
+ */
+export const EXPLICIT_CLOSE_ROLES = [
+  'mother',
+  'mom',
+  'father',
+  'dad',
+  'sister',
+  'brother',
+  'daughter',
+  'son',
+  'wife',
+  'husband',
+  'partner',
+  'roommate',
+  'best friend',
+  'bestfriend',
+] as const;
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Returns the close role the message explicitly ties to the named person, or
+ * null. Matches both directions:
+ *   "my mother Maria (Garcia) called…" / "my best friend, Jamie, …"
+ *   "my roommate is Alex" / "my sister's name is Priya" / "my partner named Sam"
+ *   "Maria is my mother" / "Jamie, my best friend, …" / "Alex (my roommate)"
+ * A bare name-drop ("Maria called"), a role with no name ("my mother
+ * called"), or a role tied to someone else ("my mother met Maria") does not
+ * match. `personName` may be one name or several (clean name + aliases); the
+ * first token of a multi-word name also matches ("my mother Maria" for
+ * "Maria Garcia"), since the entity was resolved from that very mention.
+ */
+export function explicitCloseRoleForPerson(
+  messageText: string | null | undefined,
+  personName: string | Array<string | null | undefined>,
+): string | null {
+  const text = (messageText ?? '').trim();
+  if (!text) return null;
+
+  const names = new Set<string>();
+  for (const raw of Array.isArray(personName) ? personName : [personName]) {
+    const name = raw?.trim();
+    if (!name) continue;
+    names.add(name);
+    const firstToken = name.split(/\s+/)[0];
+    if (firstToken && firstToken.length >= 2) names.add(firstToken);
+  }
+  if (names.size === 0) return null;
+
+  const roleAlt = EXPLICIT_CLOSE_ROLES.map((role) => escapeRegExp(role).replace(/\s+/g, '\\s+')).join('|');
+  // Longest name first so "Maria Garcia" wins over its first token "Maria".
+  const nameAlt = [...names]
+    .sort((a, b) => b.length - a.length)
+    .map((name) => escapeRegExp(name).replace(/\s+/g, '\\s+'))
+    .join('|');
+  const name = `(?:${nameAlt})`;
+  const role = `(${roleAlt})`;
+
+  const patterns = [
+    // "my mother Maria" / "my best friend, Jamie," — role directly naming them.
+    new RegExp(`\\bmy\\s+${role}\\s*,?\\s+${name}\\b`, 'i'),
+    // "my roommate is Alex" / "my sister's name is Priya" / "my partner named Sam".
+    new RegExp(
+      `\\bmy\\s+${role}(?:'s\\s+name\\s+is|\\s+is(?:\\s+(?:named|called))?|\\s+(?:named|called))\\s+${name}\\b`,
+      'i',
+    ),
+    // "Maria is my mother" — name first, role as predicate. The lookahead
+    // keeps "Maria is my mother's friend" (role is someone else's) out.
+    new RegExp(`\\b${name}\\s+is\\s+my\\s+${role}(?![a-z'])`, 'i'),
+    // "Jamie, my best friend, …" / "Alex (my roommate)" — appositive.
+    new RegExp(`\\b${name}\\s*(?:,|\\()\\s*my\\s+${role}(?![a-z'])`, 'i'),
+  ];
+
+  for (const pattern of patterns) {
+    const match = pattern.exec(text);
+    if (match?.[1]) return match[1].toLowerCase().replace(/\s+/g, ' ');
+  }
+  return null;
+}
+
+export function hasExplicitCloseRelationship(
+  messageText: string | null | undefined,
+  personName: string | Array<string | null | undefined>,
+): boolean {
+  return explicitCloseRoleForPerson(messageText, personName) !== null;
+}
+
 async function attachStoredRelationshipKnowledge(
   userId: string,
   characterId: string,
@@ -674,7 +770,18 @@ class CharacterFoundationService {
     }
 
     const mentions = entity.mention_count ?? 1;
-    if (!options?.forcePromote && shouldDeferCharacterPromotion(decision.cleanName, mentions)) {
+    // Explicit kinship/close-role first mention ("my mother Maria", "Jamie is
+    // my best friend") is proof of a real person in the user's life, so it
+    // bypasses the single-mention deferral and the identity-lifecycle gate
+    // below. Registry junk/gray-zone (above) and self/classification gates
+    // still apply; a bare name-drop still defers.
+    const explicitCloseRole = explicitCloseRoleForPerson(options?.messageText, [
+      decision.cleanName,
+      entity.primary_name,
+      ...(entity.aliases ?? []),
+    ]);
+    const bypassMentionGates = Boolean(options?.forcePromote || explicitCloseRole);
+    if (!bypassMentionGates && shouldDeferCharacterPromotion(decision.cleanName, mentions)) {
       logger.debug({ name: entity.primary_name, mentions }, 'Deferring mention to promotion candidate (not auto-creating character)');
       return null;
     }
@@ -713,7 +820,7 @@ class CharacterFoundationService {
       relationshipStrength,
       narrativeImportance: messageText.trim() ? 0.2 : 0,
     });
-    if (!options?.forcePromote && !lifecycle.allow) {
+    if (!bypassMentionGates && !lifecycle.allow) {
       logger.debug(
         {
           name: cleanedName,
@@ -769,6 +876,12 @@ class CharacterFoundationService {
         identity_stage: lifecycle.decision.stage,
         identity_confidence: lifecycle.decision.identityConfidence,
         identity_promotion_log: lifecycle.decision.promotionLog,
+        ...(explicitCloseRole
+          ? {
+              explicit_close_role: explicitCloseRole,
+              explicit_close_role_source: 'first_mention_message',
+            }
+          : {}),
         ...kinshipMetadata(cleanedName),
       },
     });

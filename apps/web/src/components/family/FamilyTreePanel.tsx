@@ -4,7 +4,7 @@ import { Button } from '../ui/button';
 import { FamilyTreeView } from '../family/FamilyTreeView';
 import { FamilyTreeCopyAllButton } from './FamilyTreeCopyAllButton';
 import { FamilyTreeDepthToggle } from './FamilyTreeDepthToggle';
-import { filterFamilyTreeByDepth, type FamilyTreeDepth } from '../../lib/familyTreeDepth';
+import { countRelatives, filterFamilyTreeByDepth, type FamilyTreeDepth } from '../../lib/familyTreeDepth';
 import { fetchJson } from '../../lib/api';
 import { fetchCharacterList } from '../../api/characterList';
 import { onStoryDataUpdated } from '../../lib/storyRefresh';
@@ -302,7 +302,7 @@ export const FamilyTreePanel = ({
     );
   }
 
-  if (!tree || tree.members.length === 0) {
+  if (!tree || countRelatives(tree.members) === 0) {
     return (
       <div className="space-y-4">
         <div className="text-center py-10 px-4">
@@ -327,9 +327,9 @@ export const FamilyTreePanel = ({
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-white/40">
-          {visibleTree?.members.length ?? 0} relative{(visibleTree?.members.length ?? 0) !== 1 ? 's' : ''}
-          {depth === 'close' && tree.members.length > (visibleTree?.members.length ?? 0)
-            ? ` in close family · ${tree.members.length} in full tree`
+          {countRelatives(visibleTree?.members ?? [])} relative{countRelatives(visibleTree?.members ?? []) !== 1 ? 's' : ''}
+          {depth === 'close' && countRelatives(tree.members) > countRelatives(visibleTree?.members ?? [])
+            ? ` in close family · ${countRelatives(tree.members)} in full tree`
             : ' · inferred from your stories'}
         </p>
         <div className="flex items-center gap-1.5">

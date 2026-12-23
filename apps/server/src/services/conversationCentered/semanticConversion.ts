@@ -9,6 +9,7 @@ import type { ExtractedUnit } from '../../types/conversationCentered';
 import { memoryService } from '../memoryService';
 import { perceptionChatService } from '../perceptionChatService';
 import { supabaseAdmin } from '../supabaseClient';
+import type { TemporalPrecision, TemporalSource } from '../temporal/temporalEvidence';
 
 export type ConversionContext = {
   userId: string;
@@ -30,6 +31,223 @@ export type ConversionResult = {
   journalEntries: string[];
   insights: string[];
 };
+
+// ── EXPERIENCE → journal floor ─────────────────────────────────────────────
+// ONGOING experiences journal as patterns. A non-ongoing experience journals
+// too when it carries an explicit grounded date — a calendar date stated in
+// the content ("I graduated on June 5, 2024", "our wedding is 2027-09-12",
+// "I moved here in 2019") or an occurrence date in unit metadata — so a dated
+// life event from a fresh user lands in the journal/timeline instead of
+// vanishing because it wasn't phrased as an ongoing pattern. Undated
+// one-off experiences still do not journal here.
+
+export type GroundedExperienceDate = {
+  /** ISO calendar date (YYYY-MM-DD) handed to the journal writer. */
+  date: string;
+  temporalSource: TemporalSource;
+  precision: TemporalPrecision;
+  /** The wording/metadata key the date came from, for provenance. */
+  expression: string;
+};
+
+export type ExperienceJournalDecision = {
+  shouldJournal: boolean;
+  reason: 'ongoing' | 'explicit_date' | 'none';
+  temporalScope: string;
+  groundedDate: GroundedExperienceDate | null;
+};
+
+const TEMPORAL_SOURCES: ReadonlySet<string> = new Set([
+  'user_corrected',
+  'user_stated',
+  'document_stated',
+  'relative_expression',
+  'context_inferred',
+  'recording_fallback',
+]);
+
+const TEMPORAL_PRECISIONS: ReadonlySet<string> = new Set([
+  'exact',
+  'time_of_day',
+  'date',
+  'week',
+  'month',
+  'season',
+  'quarter',
+  'year',
+  'approximate',
+  'unknown',
+]);
+
+const MONTHS: Record<string, number> = {
+  january: 1, jan: 1,
+  february: 2, feb: 2,
+  march: 3, mar: 3,
+  april: 4, apr: 4,
+  may: 5,
+  june: 6, jun: 6,
+  july: 7, jul: 7,
+  august: 8, aug: 8,
+  september: 9, sept: 9, sep: 9,
+  october: 10, oct: 10,
+  november: 11, nov: 11,
+  december: 12, dec: 12,
+};
+
+function isoCalendarDate(year: number, month: number, day: number): string | null {
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  // Reject overflow dates the calendar doesn't have (Feb 30 → Mar 2).
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() !== month - 1 ||
+    probe.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${year}-${pad(month)}-${pad(day)}`;
+}
+
+/** Explicit calendar date stated in the unit content, most specific first. */
+function groundedDateFromContent(content: string): GroundedExperienceDate | null {
+  const text = content ?? '';
+  const monthAlt = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join('|');
+  const found = (
+    match: RegExpExecArray | null,
+    date: string | null,
+    precision: TemporalPrecision,
+  ): GroundedExperienceDate | null =>
+    match && date
+      ? { date, temporalSource: 'user_stated', precision, expression: match[0] }
+      : null;
+
+  // 2024-06-05
+  let match = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/.exec(text);
+  let hit = found(match, match && isoCalendarDate(+match[1], +match[2], +match[3]), 'date');
+  if (hit) return hit;
+
+  // June 5, 2024 / Jun 5th 2024
+  match = new RegExp(`\\b(${monthAlt})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'i').exec(text);
+  hit = found(
+    match,
+    match && isoCalendarDate(+match[3], MONTHS[match[1].toLowerCase()], +match[2]),
+    'date',
+  );
+  if (hit) return hit;
+
+  // 5 June 2024
+  match = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${monthAlt})\\.?\\s+(\\d{4})\\b`, 'i').exec(text);
+  hit = found(
+    match,
+    match && isoCalendarDate(+match[3], MONTHS[match[2].toLowerCase()], +match[1]),
+    'date',
+  );
+  if (hit) return hit;
+
+  // 06/05/2024 (month/day/year)
+  match = /\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/.exec(text);
+  hit = found(match, match && isoCalendarDate(+match[3], +match[1], +match[2]), 'date');
+  if (hit) return hit;
+
+  // in June 2024 — month precision
+  match = new RegExp(`\\b(?:in|during)\\s+(${monthAlt})\\.?\\s+(\\d{4})\\b`, 'i').exec(text);
+  hit = found(
+    match,
+    match && isoCalendarDate(+match[2], MONTHS[match[1].toLowerCase()], 1),
+    'month',
+  );
+  if (hit) return hit;
+
+  // in 2019 — year precision
+  match = /\b(?:in|during)\s+((?:19|20)\d{2})\b/.exec(text);
+  hit = found(match, match && isoCalendarDate(+match[1], 1, 1), 'year');
+  if (hit) return hit;
+
+  return null;
+}
+
+/**
+ * Occurrence date carried in unit metadata/temporal_context. Only
+ * occurrence-named keys count on their own; a bare `date` counts only when a
+ * non-fallback temporal_source explicitly claims it as occurrence (a plain
+ * `date` may just be when the message was recorded).
+ */
+function groundedDateFromMetadata(unit: ExtractedUnit): GroundedExperienceDate | null {
+  const bags = [unit.metadata, unit.temporal_context].filter(
+    (bag): bag is Record<string, unknown> =>
+      typeof bag === 'object' && bag !== null,
+  );
+  for (const bag of bags) {
+    const rawSource = typeof bag.temporal_source === 'string' ? bag.temporal_source : null;
+    if (rawSource === 'recording_fallback') continue;
+    const keys = ['occurred_at', 'occurredAt', 'event_date', 'eventDate', 'occurrence_date'];
+    if (rawSource && TEMPORAL_SOURCES.has(rawSource)) keys.push('date');
+    for (const key of keys) {
+      const value = bag[key];
+      if (typeof value !== 'string' || !value.trim()) continue;
+      const parsed = Date.parse(value);
+      if (!Number.isFinite(parsed)) continue;
+      const iso = new Date(parsed).toISOString();
+      const rawPrecision =
+        typeof bag.time_precision === 'string'
+          ? bag.time_precision
+          : typeof bag.temporal_precision === 'string'
+            ? bag.temporal_precision
+            : null;
+      return {
+        date: iso.slice(0, 10),
+        temporalSource: (rawSource && TEMPORAL_SOURCES.has(rawSource)
+          ? rawSource
+          : 'user_stated') as TemporalSource,
+        precision: (rawPrecision && TEMPORAL_PRECISIONS.has(rawPrecision)
+          ? rawPrecision
+          : 'date') as TemporalPrecision,
+        expression: key,
+      };
+    }
+  }
+  return null;
+}
+
+export function explicitGroundedDateForExperience(
+  unit: ExtractedUnit,
+): GroundedExperienceDate | null {
+  return groundedDateFromMetadata(unit) ?? groundedDateFromContent(unit.content ?? '');
+}
+
+export function inferExperienceTemporalScope(
+  content: string,
+): 'MOMENT' | 'PERIOD' | 'ONGOING' | 'UNKNOWN' {
+  const lower = (content ?? '').toLowerCase();
+
+  const ongoingPatterns = [
+    /\b(get|gets|getting)\s+\w+ed\b/i, // "I get disrespected"
+    /\b(always|often|usually|regularly|constantly|repeatedly)\b/i,
+    /\b(keep|keeps|kept)\s+\w+ing\b/i, // "I keep getting..."
+  ];
+  if (ongoingPatterns.some((pattern) => pattern.test(lower))) {
+    return 'ONGOING';
+  }
+  if (/\b(went|did|met|saw|visited|attended|completed)\b/.test(lower)) {
+    return 'MOMENT';
+  }
+  return 'UNKNOWN';
+}
+
+export function decideExperienceJournal(unit: ExtractedUnit): ExperienceJournalDecision {
+  const temporalScope =
+    (typeof unit.metadata?.temporal_scope === 'string' && unit.metadata.temporal_scope) ||
+    inferExperienceTemporalScope(unit.content ?? '');
+  const groundedDate = explicitGroundedDateForExperience(unit);
+  if (temporalScope === 'ONGOING') {
+    return { shouldJournal: true, reason: 'ongoing', temporalScope, groundedDate };
+  }
+  if (groundedDate) {
+    return { shouldJournal: true, reason: 'explicit_date', temporalScope, groundedDate };
+  }
+  return { shouldJournal: false, reason: 'none', temporalScope, groundedDate: null };
+}
 
 /**
  * Converts semantic units into memory artifacts
@@ -57,15 +275,13 @@ export class SemanticConversionService {
           result.perceptionEntries.push(...perceptionIds);
         }
 
-        // EXPERIENCE (ONGOING) → journal_entries
+        // EXPERIENCE → journal_entries when ONGOING, or when it carries an
+        // explicit grounded date (dated life event — see journal floor above).
         // Skip journal entry creation for AI responses (they're interpretations, not facts)
         if (unit.type === 'EXPERIENCE' && unit.metadata?.source !== 'ai_interpretation') {
-          const temporalScope = unit.metadata?.temporal_scope ?? 
-                               this.inferTemporalScope(unit.content);
-          
-          // Fixed: Single canonical decision point for ONGOING
-          if (temporalScope === 'ONGOING') {
-            const entryId = await this.convertOngoingExperienceToEntry(unit, context);
+          const decision = decideExperienceJournal(unit);
+          if (decision.shouldJournal) {
+            const entryId = await this.convertExperienceToEntry(unit, context, decision);
             if (entryId) {
               result.journalEntries.push(entryId);
             }
@@ -160,19 +376,27 @@ export class SemanticConversionService {
   }
 
   /**
-   * Convert EXPERIENCE (ONGOING) unit to journal_entry
+   * Convert a journal-worthy EXPERIENCE unit (ONGOING pattern or explicitly
+   * dated life event) to a journal_entry. The entry writer
+   * (memoryService.saveEntry) accepts an explicit occurrence `date` +
+   * `temporalSource` + `occurrencePrecision`, which is what grounds the entry
+   * on the timeline; the same facts are mirrored into metadata
+   * (event_date / occurred_at / temporal_source / temporal_expression) for
+   * readers that only look there.
    */
-  private async convertOngoingExperienceToEntry(
+  private async convertExperienceToEntry(
     unit: ExtractedUnit,
-    context: ConversionContext
+    context: ConversionContext,
+    decision: ExperienceJournalDecision
   ): Promise<string | null> {
     try {
       // Extract tags from content
       const tags = this.extractTags(unit.content);
-      tags.push('ongoing'); // Mark as ongoing pattern
+      tags.push(decision.reason === 'ongoing' ? 'ongoing' : 'dated-event');
 
       // Fixed: Use unit's own utterance_id if available
       const utteranceId = unit.utterance_id ?? context.utteranceId;
+      const grounded = decision.groundedDate;
 
       // Create journal entry
       const entry = await memoryService.saveEntry({
@@ -180,8 +404,25 @@ export class SemanticConversionService {
         content: unit.content,
         tags,
         source: 'chat',
+        ...(grounded
+          ? {
+              date: grounded.date,
+              temporalSource: grounded.temporalSource,
+              occurrencePrecision: grounded.precision,
+            }
+          : {}),
         metadata: {
-          temporal_scope: 'ONGOING',
+          temporal_scope: decision.temporalScope,
+          journal_reason: decision.reason,
+          ...(grounded
+            ? {
+                event_date: grounded.date,
+                occurred_at: grounded.date,
+                temporal_source: grounded.temporalSource,
+                temporal_expression: grounded.expression,
+                time_precision: grounded.precision,
+              }
+            : {}),
           source_message_id: context.messageId,
           utterance_id: utteranceId,
           session_id: context.sessionId,
@@ -190,10 +431,12 @@ export class SemanticConversionService {
         },
       });
 
-      logger.info({ 
-        userId: context.userId, 
-        entryId: entry.id 
-      }, 'Converted EXPERIENCE (ONGOING) unit to journal_entry');
+      logger.info({
+        userId: context.userId,
+        entryId: entry.id,
+        reason: decision.reason,
+        ...(grounded ? { eventDate: grounded.date } : {}),
+      }, 'Converted EXPERIENCE unit to journal_entry');
 
       return entry.id;
     } catch (error) {
@@ -302,25 +545,7 @@ export class SemanticConversionService {
    * Includes isOngoingPattern logic as fallback
    */
   private inferTemporalScope(content: string): 'MOMENT' | 'PERIOD' | 'ONGOING' | 'UNKNOWN' {
-    const lower = content.toLowerCase();
-    
-    // Ongoing patterns (includes isOngoingPattern logic)
-    const ongoingPatterns = [
-      /\b(get|gets|getting)\s+\w+ed\b/i, // "I get disrespected"
-      /\b(always|often|usually|regularly|constantly|repeatedly)\b/i,
-      /\b(keep|keeps|kept)\s+\w+ing\b/i, // "I keep getting..."
-    ];
-    
-    if (ongoingPatterns.some(pattern => pattern.test(lower))) {
-      return 'ONGOING';
-    }
-    
-    // Past tense = moment or period
-    if (/\b(went|did|met|saw|visited|attended|completed)\b/.test(lower)) {
-      return 'MOMENT';
-    }
-    
-    return 'UNKNOWN';
+    return inferExperienceTemporalScope(content);
   }
 
   /**

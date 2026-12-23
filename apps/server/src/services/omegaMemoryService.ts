@@ -1174,6 +1174,12 @@ Only extract clear relationships. Include temporal context when available.`
     const newStatus = e.mention_status === 'mentioned_only' && newCount >= AI_THRESHOLDS.ENTITY_CONFIRMATION_THRESHOLD
       ? 'confirmed'
       : e.mention_status ?? 'mentioned_only';
+    // Mutate the in-hand entity too, not just the row: callers in this same
+    // ingestion pass (character promotion, importance) read mention_count /
+    // mention_status off the resolved entity, and a stale count of 1 made a
+    // genuine second mention look like a first-mention name-drop.
+    e.mention_count = newCount;
+    e.mention_status = newStatus;
     Promise.resolve(
       supabaseAdmin
         .from('omega_entities')

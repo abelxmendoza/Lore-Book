@@ -12,6 +12,10 @@ const identity = vi.hoisted(() => ({
 vi.mock('../../hooks/useRuntimeIdentity', () => ({
   useRuntimeIdentity: () => identity,
 }));
+const auth = vi.hoisted(() => ({ user: null as null | { id: string }, loading: false }));
+vi.mock('../../lib/supabase', () => ({
+  useAuth: () => auth,
+}));
 
 function renderSplash(initialPath = '/home') {
   return render(
@@ -26,6 +30,21 @@ describe('WelcomeSplash', () => {
     resetWelcomeSplash();
     vi.useRealTimers();
     identity.is = { demo: false, guest: true, realUser: false, degraded: false };
+    auth.user = null;
+    auth.loading = false;
+  });
+
+  it('never shows guest copy while auth is still resolving', () => {
+    auth.loading = true;
+    renderSplash('/home');
+    expect(screen.queryByTestId('welcome-splash')).not.toBeInTheDocument();
+    expect(screen.queryByText('Your guest story begins…')).not.toBeInTheDocument();
+  });
+
+  it('never shows for a signed-in user even if identity still says guest', () => {
+    auth.user = { id: 'synthetic-user' };
+    renderSplash('/home');
+    expect(screen.queryByTestId('welcome-splash')).not.toBeInTheDocument();
   });
 
   it('never shows for signed-in users', () => {

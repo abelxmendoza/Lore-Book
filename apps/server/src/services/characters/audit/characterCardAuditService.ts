@@ -578,7 +578,12 @@ class CharacterCardAuditService {
 
     if (error) throw error;
 
-    const roster: CharacterCardAuditInput[] = (data ?? []).map((row) => ({
+    const roster: CharacterCardAuditInput[] = (data ?? [])
+      .filter((row) => {
+        const meta = (row.metadata ?? {}) as Record<string, unknown>;
+        return meta.is_self !== true && meta.is_user !== true;
+      })
+      .map((row) => ({
       id: row.id,
       name: String(row.name ?? '').trim(),
       alias: (row.alias ?? []) as string[],
