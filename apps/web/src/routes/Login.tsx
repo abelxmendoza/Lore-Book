@@ -8,6 +8,7 @@ import { Logo } from '../components/Logo';
 import { useGuest } from '../contexts/GuestContext';
 import { useMockData } from '../contexts/MockDataContext';
 import { OpenAiAvailabilityLoginNote } from '../components/common/OpenAiAvailabilityNotice';
+import { authErrorCopy, authErrorCopyFromUrl } from '../lib/authErrorCopy';
 
 // ── Left-side feature statements ─────────────────────────────────────────────
 
@@ -53,6 +54,21 @@ export default function Login() {
   const [sent, setSent]     = useState(false);
   const [error, setError]   = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+
+  // Resend cooldown countdown (rate-limit / transient errors).
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setInterval(() => setCooldown(c => Math.max(0, c - 1)), 1000);
+    return () => clearInterval(t);
+  }, [cooldown > 0]);
+
+  // Expired magic links redirect back with error params — explain, don't dead-end.
+  useEffect(() => {
+    const copy = authErrorCopyFromUrl(search, window.location.hash);
+    if (copy) setError(copy.message);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     // An AI asking to connect sends people here first; bring them to its approval screen.
@@ -75,7 +91,9 @@ export default function Login() {
       if (error) throw error;
       setSent(true);
     } catch (err: any) {
-      setError(err?.message || 'Failed to send magic link. Please try again.');
+      const copy = authErrorCopy(err);
+      setError(copy.message);
+      if (copy.retryAfterSeconds) setCooldown(copy.retryAfterSeconds);
     } finally {
       setLoading(false);
     }
@@ -92,15 +110,9 @@ export default function Login() {
           queryParams: { access_type: 'offline', prompt: 'consent' },
         },
       });
-      if (error) {
-        setError(
-          error.message?.includes('provider is not enabled') || error.message?.includes('Unsupported provider')
-            ? 'Google sign-in is not configured. Use your email instead.'
-            : error.message || 'Google sign-in failed.'
-        );
-      }
+      if (error) setError(authErrorCopy(error).message);
     } catch (err: any) {
-      setError(err?.message || 'Google sign-in failed.');
+      setError(authErrorCopy(err).message);
     } finally {
       setLoading(false);
     }
@@ -214,7 +226,7 @@ export default function Login() {
               <p className="text-sm font-semibold text-white">Check your inbox</p>
               <p className="text-xs text-white/45 leading-relaxed">
                 We sent a magic link to <span className="text-white/70">{email}</span>.
-                Click it to sign in — no password needed.
+                Click it to sign in — no password needed. The link expires soon, so use the most recent one.
               </p>
               <p className="text-[11px] text-white/25">
                 Didn't arrive? Check spam, or{' '}
@@ -250,12 +262,14 @@ export default function Login() {
               <button
                 type="button"
                 onClick={handleMagicLink}
-                disabled={!email.trim() || loading}
+                disabled={!email.trim() || loading || cooldown > 0}
                 className="w-full flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold text-sm py-2.5 rounded-xl transition-all shadow-[0_0_20px_rgba(139,92,246,0.25)]"
               >
                 {loading
                   ? <><Loader2 className="h-4 w-4 animate-spin" /> Sending…</>
-                  : <><span>Continue with email</span><ArrowRight className="h-4 w-4" /></>
+                  : cooldown > 0
+                    ? <span>Try again in {Math.floor(cooldown / 60)}:{String(cooldown % 60).padStart(2, '0')}</span>
+                    : <><span>Continue with email</span><ArrowRight className="h-4 w-4" /></>
                 }
               </button>
 
