@@ -237,6 +237,39 @@ describe('CharacterBook', () => {
     }, { timeout: 3000 });
   });
 
+  it('labels the header count as people + you, including the hero', async () => {
+    const base = {
+      role: 'Friend',
+      archetype: 'ally',
+      summary: 'Synthetic counterpart',
+      user_id: 'user-1',
+      alias: [],
+      pronouns: null,
+      status: 'active',
+      first_appearance: null,
+      tags: [],
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    mockUseGetCharactersBookQuery.mockReturnValue({
+      data: {
+        characters: [
+          { ...base, id: 'self-1', name: 'Marcus', metadata: { is_self: true } },
+          { ...base, id: 'char-1', name: 'Jamie', metadata: {} },
+        ],
+        duplicate_groups: [],
+        counts: {},
+      },
+      isLoading: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    });
+
+    render(<CharacterBook />);
+
+    expect(await screen.findByText(/1 person \+ you · 1 shown/)).toBeInTheDocument();
+  });
+
   it('no longer renders a standalone UserProfile card above the character list', () => {
     // Regression: UserProfile duplicated the Main Character card's identity
     // chrome (name, "you" tag, attribute line, people count) on the same
@@ -531,7 +564,7 @@ describe('CharacterBook', () => {
     it('loads seeded demo characters for impact scenarios', async () => {
       renderImpactBook();
       await waitFor(() => {
-        expect(screen.getByText(/2 total/)).toBeInTheDocument();
+        expect(screen.getByText(/2 people \+ you · 2 shown/)).toBeInTheDocument();
         expect(screen.getAllByTestId('character-card').length).toBeGreaterThan(0);
       }, { timeout: 8000 });
     }, 10_000);

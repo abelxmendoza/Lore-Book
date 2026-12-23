@@ -43,6 +43,10 @@ type Props = {
 export function TrustCoveragePanel({ overview, demoMode }: Props) {
   const navigate = useNavigate();
   const topReview = overview.review_queue.slice(0, 6);
+  // Counts, not a coverage %: with a handful of records a percentage
+  // implies a precision the data does not have.
+  const knownCount = overview.state_totals.known ?? 0;
+  const totalCount = Object.values(overview.state_totals).reduce((sum, n) => sum + (n ?? 0), 0);
 
   const goReview = (item: { action?: string; kind: string; domain: TrustDomain; reason: string; metadata?: Record<string, unknown> }) => {
     navigate(resolveTrustItemRoute(item));
@@ -68,7 +72,7 @@ export function TrustCoveragePanel({ overview, demoMode }: Props) {
           </span>
         )}
         <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-          <StatPill label="Coverage" value={`${overview.overall_coverage_score}%`} />
+          <StatPill label="Known" value={`${knownCount} of ${totalCount}`} />
           <StatPill label="Unknowns" value={String(overview.unknowns.length)} />
           {overview.conflicts.length > 0 && (
             <StatPill label="Conflicts" value={String(overview.conflicts.length)} accent="warning" />
@@ -103,7 +107,9 @@ export function TrustCoveragePanel({ overview, demoMode }: Props) {
               <CardHeader className="pb-1 pt-3 px-3">
                 <CardTitle className="text-sm text-white flex justify-between items-center">
                   {DOMAIN_LABELS[row.domain]}
-                  <span className="text-xs font-mono text-primary">{row.coverage_score}%</span>
+                  <span className="text-xs font-mono text-primary">
+                    {row.states.known ?? 0} of {row.entity_count} known
+                  </span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-white/55 px-3 pb-3">

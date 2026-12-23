@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { LoreReadinessPanel } from './LoreReadinessPanel';
+import { LoreReadinessPanel, topicVolumeFraction } from './LoreReadinessPanel';
 import type { LoreReadinessSummary } from '../../lib/loreReadiness';
 
 const mockNavigate = vi.fn();
@@ -210,6 +210,20 @@ function baseReadiness(overrides: Partial<LoreReadinessSummary> = {}): LoreReadi
 
 const render = (ui: React.ReactElement) =>
   rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
+
+describe('topicVolumeFraction', () => {
+  it('uses volume, not composite progress, for the bar', () => {
+    const topic = baseReadiness().topics[1]; // family: progress 0.5, 1 atom of 6
+    expect(topic.progress).toBe(0.5);
+    expect(topicVolumeFraction(topic)).toBeCloseTo(1 / 6);
+    expect(
+      topicVolumeFraction({
+        ...topic,
+        dimensionScores: { volume: 0.1, diversity: 1, anchoring: 1, temporal: 1, evidence: 1 },
+      }),
+    ).toBe(0.1);
+  });
+});
 
 describe('LoreReadinessPanel', () => {
   const onGenerateTopic = vi.fn();

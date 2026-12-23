@@ -388,24 +388,33 @@ function relationFor(
   }
 
   if (subject && (direct || matchedTerms.length > 0) && intent.mode !== 'EMPLOYMENT_TIMELINE') {
-    if (subject.entityType === 'place') {
-      const place = classifyPlaceAttribution(subject.displayName, text, { aliases: subject.aliases });
-      if (!place.accepted && place.reason !== 'no_mention') {
+    const attribution =
+      subject.entityType === 'place'
+        ? classifyPlaceAttribution(subject.displayName, text, { aliases: subject.aliases })
+        : subject.entityType === 'person'
+          ? classifyPersonAttribution(subject.displayName, text, { aliases: subject.aliases })
+          : null;
+    if (attribution && !attribution.accepted && attribution.reason !== 'no_mention') {
+      // Weak reasons mean the classifier found the name but no grammatical
+      // role either way ("Marcus graduated with me in June 2024", a place
+      // named without a locative phrase). That is still subject evidence —
+      // a fresh user's only mention of a person/place must not be demoted
+      // to incidental context. Strong negative reasons (negation,
+      // discussed_not_visited, thought_about, desire/future/hearsay, …)
+      // keep the incidental demotion: the text actively says the subject
+      // was not part of the event.
+      if (attribution.reason === 'mention_only' || attribution.reason === 'place_mention_only') {
         return {
-          relation: 'INCIDENTAL_MENTION',
-          relevance: 0.32,
-          reason: `Reference only (${place.reason})`,
+          relation: 'SUBJECT_ASSOCIATION',
+          relevance: 0.66,
+          reason: `Names ${subject.displayName} (${attribution.reason})`,
         };
       }
-    } else if (subject.entityType === 'person') {
-      const person = classifyPersonAttribution(subject.displayName, text, { aliases: subject.aliases });
-      if (!person.accepted && person.reason !== 'no_mention') {
-        return {
-          relation: 'INCIDENTAL_MENTION',
-          relevance: 0.32,
-          reason: `Reference only (${person.reason})`,
-        };
-      }
+      return {
+        relation: 'INCIDENTAL_MENTION',
+        relevance: 0.32,
+        reason: `Reference only (${attribution.reason})`,
+      };
     }
   }
 
@@ -522,12 +531,36 @@ function compileEvent(
   };
 }
 
+/**
+ * Resolved items first, then temporally unresolved items, deduped by item id
+ * and by source id (an unresolved copy of evidence already merged under a
+ * resolved item must not compile twice). Unresolved items are real subject
+ * evidence whose occurrence date could not be grounded — excluding them
+ * emptied fresh-user subject timelines whose only events are undated.
+ */
+export function mergeTimelineItemsForCompilation(
+  items: StitchedTimelineItem[],
+  unresolvedItems: StitchedTimelineItem[] = [],
+): StitchedTimelineItem[] {
+  const seen = new Set<string>();
+  const merged: StitchedTimelineItem[] = [];
+  for (const item of [...items, ...unresolvedItems]) {
+    if (seen.has(item.id) || seen.has(item.sourceId)) continue;
+    seen.add(item.id);
+    seen.add(item.sourceId);
+    for (const sourceId of item.sourceIds ?? []) seen.add(sourceId);
+    merged.push(item);
+  }
+  return merged;
+}
+
 export function compileSubjectTimeline(input: {
   query: string;
   intent: SubjectTimelineIntent;
   subject: ResolvedTimelineSubject | null;
   ambiguity?: ResolvedTimelineSubject[];
   items: StitchedTimelineItem[];
+  unresolvedItems?: StitchedTimelineItem[];
   directSourceIds?: Set<string>;
   relatedTerms?: string[];
 }): SubjectTimelineCompilation {
@@ -538,7 +571,7 @@ export function compileSubjectTimeline(input: {
       : queryTerms(input.intent.subjectQuery)),
     ...(input.relatedTerms ?? []).flatMap(queryTerms),
   ]);
-  const compiled = input.items
+  const compiled = mergeTimelineItemsForCompilation(input.items, input.unresolvedItems)
     .map((item) => compileEvent(item, input.intent, input.subject, directSourceIds, subjectTerms))
     .filter((event): event is CompiledSubjectTimelineEvent => Boolean(event));
 
@@ -776,6 +809,7 @@ export async function compileSubjectTimelineForUser(input: {
     subject,
     ambiguity,
     items,
+    unresolvedItems: timeline.unresolved_items ?? [],
     directSourceIds: new Set([...directLinks.sourceIds, ...threadSourceIds]),
     relatedTerms: directLinks.relatedTerms,
   });

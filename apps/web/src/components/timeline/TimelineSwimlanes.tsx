@@ -199,6 +199,42 @@ const SUPPRESSION_LABELS: Record<string, string> = {
   insufficient_evidence: 'not enough evidence yet',
 };
 
+/**
+ * Cluster range with each endpoint's own precision (month → "Jun 2025",
+ * year → "2025", approximate → "~Jun 2025") instead of placeholder days.
+ */
+function precisionClusterRangeLabel(cluster: EntryCluster): string {
+  const labelByIso = new Map(
+    cluster.entries.map((entry) => [
+      entry.start_time,
+      formatEventDateCompact(entry.start_time, entry.time_precision, entry.time_confidence),
+    ]),
+  );
+  return clusterRangeLabel(
+    cluster,
+    (iso) => labelByIso.get(iso) ?? formatEventDateCompact(iso),
+  );
+}
+
+/**
+ * Where an arc bar ends. A future end_date is a planned end and draws to
+ * it (even when is_active); open-ended/active arcs with no future end
+ * draw to today. Future-starting planned arcs keep at least their start.
+ */
+function arcBarEndDate(arc: LifeArc, today: Date): Date {
+  if (arc.end_date) {
+    const end = new Date(arc.end_date);
+    if (Number.isFinite(end.getTime()) && end.getTime() > today.getTime()) return end;
+    if (!arc.is_active) return end;
+    return today;
+  }
+  if (arc.start_date) {
+    const start = new Date(arc.start_date);
+    if (Number.isFinite(start.getTime()) && start.getTime() > today.getTime()) return start;
+  }
+  return today;
+}
+
 function provenanceTable(entry: ChronologyEntry): 'resolved_events' | 'journal_entries' | null {
   if (entry.source_kind === 'resolved_event') return 'resolved_events';
   if (entry.source_kind === 'timeline_event') return null;
@@ -337,7 +373,7 @@ interface MemEventProps {
 
 const MemEvent = ({ entry, x, track, selected, entryDetail, onHover, onClick, onTouchSelect }: MemEventProps) => {
   const c = TRACK_COLORS[track];
-  const dateLabel = formatEventDateCompact(entry.start_time);
+  const dateLabel = formatEventDateCompact(entry.start_time, entry.time_precision, entry.time_confidence);
   const showLabel = entryDetail === 'full' || entryDetail === 'compact';
   const tap = useTapGuard(() => {
     onTouchSelect(entry);
@@ -385,7 +421,7 @@ interface MemClusterProps {
 }
 
 const MemClusterMarker = ({ cluster, selected, onClick }: MemClusterProps) => {
-  const rangeLabel = clusterRangeLabel(cluster, formatEventDateCompact);
+  const rangeLabel = precisionClusterRangeLabel(cluster);
   const tap = useTapGuard(() => onClick(cluster));
 
   return (
@@ -433,7 +469,7 @@ const Tooltip = ({
   if (!item) return null;
 
   const isArc = !!arc;
-  const title = isArc ? arc!.title : new Date((entry as ChronologyEntry).start_time).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const title = isArc ? arc!.title : formatEventDateShort((entry as ChronologyEntry).start_time, (entry as ChronologyEntry).time_precision, (entry as ChronologyEntry).time_confidence);
   const body  = isArc ? arc!.summary : (entry as ChronologyEntry).content.slice(0, 180);
   const sub   = isArc
     ? [
@@ -539,6 +575,17 @@ export const TimelineSwimlanes = ({
   const [selectedEntry, setSelectedEntry] = useState<ChronologyEntry | null>(null);
   const [selectedCluster, setSelectedCluster] = useState<EntryCluster | null>(null);
   const sortedEntries = useMemo(() => sortEntriesChronologically(entries), [entries]);
+  // Same memory can arrive as journal + resolved + timeline rows; count once.
+  const dedupedUnresolved = useMemo(() => {
+    const seen = new Set<string>(); const out: StitchedTimelineItem[] = [];
+    for (const item of unresolvedItems) {
+      const key = `${item.title} ${item.body ?? ''}`.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 160);
+      if (key && seen.has(key)) continue;
+      if (key) seen.add(key);
+      out.push(item);
+    }
+    return out;
+  }, [unresolvedItems]);
 
   const scale = getZoomScale(activeScale);
   const ppd = BASE_PPD * zoom;
@@ -546,10 +593,18 @@ export const TimelineSwimlanes = ({
   // ── Time range (full history — every dated entry/arc, reliability aside) ──
   const today        = useMemo(() => new Date(), []);
   const timelineStart = useMemo(() => fullSpan.start, [fullSpan.start]);
+  // Canvas end reaches future planned arcs/entries: at least two weeks
+  // past today, and as far as the full span's end when that is later.
+  // The NOW/TODAY line stays anchored to today, not to this end.
+  const timelineEnd = useMemo(() => {
+    const floor = new Date(today);
+    floor.setDate(floor.getDate() + 14);
+    return fullSpan.end.getTime() > floor.getTime() ? fullSpan.end : floor;
+  }, [fullSpan.end, today]);
 
   const totalDays  = useMemo(
-    () => Math.max(14, daysBetween(timelineStart, today) + 14),
-    [timelineStart, today],
+    () => Math.max(14, daysBetween(timelineStart, timelineEnd)),
+    [timelineStart, timelineEnd],
   );
 
   // Bars: only multi-day non-occasion arcs (Chronology Authority arc gate).
@@ -585,12 +640,12 @@ export const TimelineSwimlanes = ({
 
   // ── Axis ticks: density follows the active calendar scale ───────────────
   const axisTicks = useMemo(
-    () => buildAxisTicksForScale(scale, timelineStart, today, xOf),
-    [scale, timelineStart, today, xOf],
+    () => buildAxisTicksForScale(scale, timelineStart, timelineEnd, xOf),
+    [scale, timelineStart, timelineEnd, xOf],
   );
   const gridlineDates = useMemo(
-    () => gridlineDatesForScale(scale, timelineStart, today),
-    [scale, timelineStart, today],
+    () => gridlineDatesForScale(scale, timelineStart, timelineEnd),
+    [scale, timelineStart, timelineEnd],
   );
 
   // User-created arcs can carry track 'custom'; that row appears only when
@@ -680,7 +735,7 @@ export const TimelineSwimlanes = ({
       (drawableArcsByTrack[track] ?? []).flatMap((arc) => {
         if (!arc.start_date) return [];
         const x = xOf(arc.start_date);
-        const end = !arc.end_date || arc.is_active ? today : new Date(arc.end_date);
+        const end = arcBarEndDate(arc, today);
         return [{
           id: arc.id,
           label: arc.title,
@@ -1160,7 +1215,7 @@ export const TimelineSwimlanes = ({
         </div>
       </div>
 
-      {unresolvedItems.length > 0 && (
+      {dedupedUnresolved.length > 0 && (
         <div
           className="flex-shrink-0 border-b border-amber-500/20 bg-amber-500/5 px-3 sm:px-5 py-2"
           data-testid="swimlanes-unresolved-tray"
@@ -1172,7 +1227,7 @@ export const TimelineSwimlanes = ({
             aria-expanded={showUnresolved}
           >
             <span className="text-[11px] font-semibold text-amber-200/90">
-              Memories with unresolved dates ({unresolvedItems.length})
+              Memories needing a date or review ({dedupedUnresolved.length})
             </span>
             <span className="text-[10px] text-amber-100/70">
               {showUnresolved ? 'Hide' : 'Show'} — these do not stretch the canvas
@@ -1183,7 +1238,7 @@ export const TimelineSwimlanes = ({
             <p className="mt-2 text-[11px] text-amber-100/70">
               {(() => {
                 const bySource = new Map<string, number>();
-                for (const item of unresolvedItems) {
+                for (const item of dedupedUnresolved) {
                   const label = item.sourceKind === 'journal_entry'
                     ? 'journal entries without a date'
                     : item.sourceKind === 'resolved_event'
@@ -1196,10 +1251,10 @@ export const TimelineSwimlanes = ({
                   .map(([label, count]) => `${count} ${label}`)
                   .join(' · ');
               })()}
-              {unresolvedItems.length > 40 ? ` — showing the first 40 of ${unresolvedItems.length}` : ''}
+              {dedupedUnresolved.length > 40 ? ` — showing the first 40 of ${dedupedUnresolved.length}` : ''}
             </p>
             <ul className="mt-2 max-h-36 overflow-y-auto space-y-1.5 pr-1">
-              {unresolvedItems.slice(0, 40).map((item) => (
+              {dedupedUnresolved.slice(0, 40).map((item) => (
                 <li
                   key={item.id}
                   className="text-[11px] text-white/65 leading-snug border-l border-amber-500/30 pl-2"
@@ -1397,7 +1452,7 @@ export const TimelineSwimlanes = ({
                     if (!arc.start_date) return null;
                     const subLane = subLaneData[track]?.map.get(arc.id) ?? 0;
                     const x = xOf(arc.start_date);
-                    const endDate = !arc.end_date || arc.is_active ? today : new Date(arc.end_date);
+                    const endDate = arcBarEndDate(arc, today);
                     const w = xOf(endDate) - x;
                     return (
                       <ArcBar
@@ -1474,7 +1529,7 @@ export const TimelineSwimlanes = ({
           <MobileBottomSheet
             open={Boolean(selectedEntry && !selectedArc)}
             onClose={() => setSelectedEntry(null)}
-            title={selectedEntry ? formatEventDateShort(selectedEntry.start_time) : undefined}
+            title={selectedEntry ? formatEventDateShort(selectedEntry.start_time, selectedEntry.time_precision, selectedEntry.time_confidence) : undefined}
             footer={
               selectedEntry && canOpenAsMemory(selectedEntry) ? (
                 <button
@@ -1509,7 +1564,7 @@ export const TimelineSwimlanes = ({
             onClose={() => setSelectedCluster(null)}
             title={
               selectedCluster
-                ? `${selectedCluster.entries.length} memories · ${clusterRangeLabel(selectedCluster, formatEventDateCompact)}`
+                ? `${selectedCluster.entries.length} memories · ${precisionClusterRangeLabel(selectedCluster)}`
                 : undefined
             }
           >
@@ -1523,7 +1578,7 @@ export const TimelineSwimlanes = ({
                     className="w-full text-left px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.03] active:bg-white/10"
                   >
                     <span className="text-[11px] font-mono text-primary/80">
-                      {formatEventDateShort(entry.start_time)}
+                      {formatEventDateShort(entry.start_time, entry.time_precision, entry.time_confidence)}
                     </span>
                     <p className="text-sm text-white/75 leading-snug line-clamp-2 mt-0.5">{entry.content}</p>
                   </button>
@@ -1633,7 +1688,7 @@ export const TimelineSwimlanes = ({
           <div className="flex items-center justify-between gap-4 mb-2">
             <p className="text-sm font-semibold text-white flex items-center gap-2">
               <Calendar className="h-4 w-4 text-primary/80 shrink-0" />
-              {selectedCluster.entries.length} memories · {clusterRangeLabel(selectedCluster, formatEventDateCompact)}
+              {selectedCluster.entries.length} memories · {precisionClusterRangeLabel(selectedCluster)}
             </p>
             <button
               type="button"
@@ -1653,7 +1708,7 @@ export const TimelineSwimlanes = ({
                 className="shrink-0 w-56 text-left px-3 py-2 rounded-lg border border-white/10 bg-white/[0.03] hover:border-primary/40 hover:bg-white/[0.06] transition"
               >
                 <span className="text-[11px] font-mono text-primary/80">
-                  {formatEventDateShort(entry.start_time)}
+                  {formatEventDateShort(entry.start_time, entry.time_precision, entry.time_confidence)}
                 </span>
                 <p className="text-xs text-white/65 leading-snug line-clamp-2 mt-0.5">{entry.content}</p>
               </button>
@@ -1667,7 +1722,7 @@ export const TimelineSwimlanes = ({
           <div className="flex-1 min-w-0 w-full">
             <p className="text-base sm:text-lg font-bold text-white flex items-center gap-2 mb-1">
               <Calendar className="h-4 w-4 text-primary/80 shrink-0" />
-              {formatEventDateShort(selectedEntry.start_time)}
+              {formatEventDateShort(selectedEntry.start_time, selectedEntry.time_precision, selectedEntry.time_confidence)}
             </p>
             <p className="text-sm text-white/70 leading-relaxed line-clamp-4">{selectedEntry.content}</p>
             <div className="mt-3">

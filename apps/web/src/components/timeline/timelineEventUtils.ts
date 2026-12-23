@@ -40,16 +40,50 @@ export function groupEntriesByDate(entries: ChronologyEntry[]): DateGroup[] {
   });
 }
 
-export function formatEventDateShort(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', {
+/**
+ * Precision-aware date label. A month-precision moment is "Jun 2025", never
+ * "Jun 15, 2025" — the stored day is a placeholder, not a fact. Year
+ * precision is just "2025"; approximate (or very low confidence) is
+ * "around Jun 2025". Exact/day precision keeps the full date.
+ * Mirrors occurrenceUncertaintyLabel's honesty rules in TimelineDateDisplay
+ * (kept here to avoid a circular import — that module imports from this one).
+ */
+export function formatEventDateShort(
+  iso: string,
+  precision?: string,
+  confidence?: number,
+): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return 'Undated';
+  if (precision === 'year') return String(d.getUTCFullYear());
+  if (precision === 'month') {
+    return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  }
+  if (precision === 'approximate' || (typeof confidence === 'number' && confidence < 0.2)) {
+    return `around ${d.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })}`;
+  }
+  return d.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
   });
 }
 
-export function formatEventDateCompact(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+export function formatEventDateCompact(
+  iso: string,
+  precision?: string,
+  confidence?: number,
+): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return 'Undated';
+  if (precision === 'year') return String(d.getUTCFullYear());
+  if (precision === 'month') {
+    return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  }
+  if (precision === 'approximate' || (typeof confidence === 'number' && confidence < 0.2)) {
+    return `~${d.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })}`;
+  }
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
 export function formatEventTime(iso: string): string | null {

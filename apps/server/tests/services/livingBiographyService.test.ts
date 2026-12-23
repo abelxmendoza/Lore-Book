@@ -119,6 +119,64 @@ describe('getLivingBiographyCard', () => {
     expect(card.keyPeople).toEqual([]);
   });
 
+  it('falls back to live journal/character evidence when no snapshot exists yet', async () => {
+    getBiography.mockResolvedValue(null);
+    generateBiography.mockResolvedValue(null);
+    tableResults.journal_entries = {
+      data: [
+        { id: 'j1', summary: 'Started a new job at Vanguard Robotics', content: 'Started a new job…', date: '2026-06-02T00:00:00.000Z', created_at: '2026-06-02T00:00:00.000Z' },
+        { id: 'j2', summary: null, content: 'Grabbed coffee with Jamie and talked about the move', date: '2026-06-01T00:00:00.000Z', created_at: '2026-06-01T00:00:00.000Z' },
+      ],
+      error: null,
+      count: 2,
+    };
+    tableResults.characters = {
+      data: [
+        { id: 'self-1', name: 'Marcus Reed', metadata: { is_self: true }, status: 'active' },
+        { id: 'c1', name: 'Jamie Park', archetype: 'friend', role: 'friend', metadata: {}, status: 'active', importance_score: 50, updated_at: '2026-06-01T00:00:00.000Z' },
+      ],
+      error: null,
+    };
+    tableResults.character_relationships = { data: [], error: null };
+    tableResults.quests = { data: [], error: null };
+
+    const card = await getLivingBiographyCard('fresh-user-1');
+
+    expect(card.hasEnoughData).toBe(true);
+    expect(card.name).toBe('Marcus Reed');
+    expect(card.currentChapter).toBeNull();
+    expect(card.topThemes).toEqual([]);
+    expect(card.recentDevelopments).toEqual([
+      'Started a new job at Vanguard Robotics',
+      'Grabbed coffee with Jamie and talked about the move',
+    ]);
+    expect(card.keyPeople.map(p => p.name)).toEqual(['Jamie Park']);
+    expect(card.sourceEntryCount).toBe(2);
+    // Guarded bootstrap kicked exactly once for this user.
+    expect(generateBiography).toHaveBeenCalledTimes(1);
+    expect(generateBiography).toHaveBeenCalledWith('fresh-user-1');
+    await getLivingBiographyCard('fresh-user-1');
+    expect(generateBiography).toHaveBeenCalledTimes(1);
+  });
+
+  it('still reports not-enough-data when there is no snapshot and no live evidence', async () => {
+    getBiography.mockResolvedValue(null);
+    tableResults.journal_entries = { data: [], error: null, count: 0 };
+    tableResults.characters = {
+      data: [{ id: 'self-1', name: 'Marcus Reed', metadata: { is_self: true }, status: 'active' }],
+      error: null,
+    };
+    tableResults.character_relationships = { data: [], error: null };
+    tableResults.quests = { data: [], error: null };
+
+    const card = await getLivingBiographyCard('fresh-user-empty');
+
+    expect(card.hasEnoughData).toBe(false);
+    expect(card.recentDevelopments).toEqual([]);
+    expect(card.keyPeople).toEqual([]);
+    expect(generateBiography).not.toHaveBeenCalled();
+  });
+
   it('projects the card from the existing biography snapshot — never invents data', async () => {
     const bio = makeBio();
     getBiography.mockResolvedValue(bio);
@@ -287,6 +345,36 @@ describe('Narrative Recall v2 identity projection', () => {
       relationshipCount: 3,
       generatedAt: bio.generatedAt,
     });
+  });
+});
+
+describe('Narrative recall without a snapshot', () => {
+  it('summarizes live evidence instead of claiming there is none', async () => {
+    getBiography.mockResolvedValue(null);
+    generateBiography.mockResolvedValue(null);
+    tableResults.journal_entries = {
+      data: [{ id: 'j1', summary: 'Started a new job at Vanguard Robotics', content: '…', date: '2026-06-02T00:00:00.000Z', created_at: '2026-06-02T00:00:00.000Z' }],
+      error: null,
+      count: 1,
+    };
+    tableResults.characters = {
+      data: [
+        { id: 'self-1', name: 'Marcus Reed', metadata: { is_self: true }, status: 'active' },
+        { id: 'c1', name: 'Jamie Park', archetype: 'friend', role: 'friend', metadata: {}, status: 'active', importance_score: 50 },
+      ],
+      error: null,
+    };
+    tableResults.character_relationships = { data: [], error: null };
+    tableResults.quests = { data: [], error: null };
+
+    const recall = await getNarrativeIdentityRecall('fresh-user-recall');
+
+    expect(recall.card.hasEnoughData).toBe(true);
+    expect(recall.content).toContain('Marcus Reed');
+    expect(recall.content).toContain('Started a new job at Vanguard Robotics');
+    expect(recall.content).toContain('Jamie Park');
+    expect(recall.provenance.sourceEntryCount).toBe(1);
+    expect(recall.provenance.relationshipCount).toBe(1);
   });
 });
 

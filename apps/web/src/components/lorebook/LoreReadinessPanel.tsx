@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import {
+  MIN_ATOMS_ANY_BOOK,
   READINESS_COLORS,
   READINESS_LABELS,
   type FocusCandidate,
@@ -105,11 +106,25 @@ const FLOW_STEPS = [
 function ProgressBar({ value, level }: { value: number; level: LoreReadinessLevel }) {
   const barColor =
     level === 'ready' ? 'bg-emerald-500' : level === 'building' ? 'bg-sky-500' : 'bg-amber-500';
+  const clamped = Math.max(0, Math.min(1, value));
   return (
     <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-      <div className={cn('h-full rounded-full transition-all', barColor)} style={{ width: `${Math.round(value * 100)}%` }} />
+      <div className={cn('h-full rounded-full transition-all', barColor)} style={{ width: `${Math.round(clamped * 100)}%` }} />
     </div>
   );
+}
+
+/**
+ * Bar fill is volume only (how much material exists vs the topic floor),
+ * never the composite progress score — one memory must not render as a
+ * half-full bar just because other dimensions score well.
+ */
+export function topicVolumeFraction(topic: LoreTopicReadiness): number {
+  if (topic.dimensionScores && Number.isFinite(topic.dimensionScores.volume)) {
+    return Math.max(0, Math.min(1, topic.dimensionScores.volume));
+  }
+  const floor = topic.topic.minAtoms > 0 ? topic.topic.minAtoms : 1;
+  return Math.max(0, Math.min(1, topic.atomCount / floor));
 }
 
 function primaryGap(topic: LoreTopicReadiness): ReadinessGap | undefined {
@@ -187,7 +202,7 @@ function TopicCard({
           {READINESS_LABELS[topic.level]}
         </span>
       </div>
-      <ProgressBar value={topic.progress} level={topic.level} />
+      <ProgressBar value={topicVolumeFraction(topic)} level={topic.level} />
       <div className="flex items-center justify-between mt-2 gap-2">
         <p className="text-[11px] text-white/35 font-mono truncate">{signalLine}</p>
         {onGenerate && (
@@ -207,7 +222,9 @@ function TopicCard({
           {focuses.length === 1 ? (
             <p className="text-[10px] text-white/45 truncate">
               Focus: {focuses[0].label}
-              {focuses[0].canCompile ? '' : ` · ${Math.round(focuses[0].score * 100)}% fuel`}
+              {focuses[0].canCompile
+                ? ''
+                : ` · ${focuses[0].signals.entryCount} ${focuses[0].signals.entryCount === 1 ? 'memory' : 'memories'} so far`}
             </p>
           ) : (
             <label className="block">
@@ -219,7 +236,8 @@ function TopicCard({
               >
                 {focuses.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.label} ({Math.round(c.score * 100)}%)
+                    {c.label} ({c.signals.entryCount}{' '}
+                    {c.signals.entryCount === 1 ? 'memory' : 'memories'})
                   </option>
                 ))}
               </select>
@@ -413,7 +431,11 @@ export const LoreReadinessPanel = ({
             <p className="text-[10px] font-mono text-white/35 uppercase">Knowledge score</p>
           </div>
         </div>
-        <ProgressBar value={readiness.overallProgress} level={readiness.overallLevel} />
+        {/* Overall bar is material volume (atoms vs the any-book floor), not a score. */}
+        <ProgressBar
+          value={Math.min(1, readiness.stats.totalNarrativeAtoms / MIN_ATOMS_ANY_BOOK)}
+          level={readiness.overallLevel}
+        />
         <div className="flex flex-wrap gap-3 mt-3 text-xs text-white/40 font-mono">
           <span className="flex items-center gap-1">
             <FileText className="h-3 w-3" />

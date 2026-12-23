@@ -28,6 +28,7 @@ import { copyTextToClipboard } from '../../lib/listClipboard';
 import { LorebookContentMeter } from '../lorebook/LorebookContentMeter';
 import { LorebookTierMenu } from '../lorebook/LorebookTierMenu';
 import { buildRailGradient, getLaneColor } from './generatedTimelineColors';
+import { formatEventDateShort } from './timelineEventUtils';
 import {
   spreadTimelineLeftPercentages,
   timelineCardWidthPx,
@@ -145,16 +146,22 @@ type EventCardBodyProps = {
 function EventCardBody({ event, color, isMobile, compact, onEventClick }: EventCardBodyProps) {
   const compiled = isCompiledEvent(event) ? event : null;
   const title = 'title' in event ? event.title : undefined;
-  const datePrefix =
-    compiled?.occurrence_status === 'unresolved' || compiled?.time_precision === 'approximate'
-      ? 'Approx. '
-      : '';
+  // Precision-aware: month → "Jun 2025", year → "2025", approximate or
+  // unresolved occurrence → "around Jun 2025" — never a placeholder day.
+  const precision =
+    compiled?.occurrence_status === 'unresolved'
+      ? 'approximate'
+      : 'time_precision' in event
+        ? event.time_precision
+        : undefined;
+  const confidence = 'time_confidence' in event ? event.time_confidence : undefined;
+  const dateLabel = formatEventDateShort(event.start_time, precision, confidence);
 
   return (
     <>
       <div className="flex flex-wrap items-center gap-1 mb-1">
         <span className={`text-[10px] font-semibold uppercase tracking-wide ${color.text}`}>
-          {datePrefix}{formatDate(event.start_time)}
+          {dateLabel}
         </span>
         {event.timeline_names?.map((name) => (
           <span

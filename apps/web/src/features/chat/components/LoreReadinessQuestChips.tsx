@@ -80,7 +80,11 @@ export const LoreReadinessQuestChips = ({
                 <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-400/80" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-[10px] font-mono text-violet-300/60">
-                    {quest.label} · {Math.round(quest.progress * 100)}%
+                    {quest.label}
+                    {typeof quest.memoryCount === 'number' &&
+                      ` · ${quest.memoryCount} ${quest.memoryCount === 1 ? 'memory' : 'memories'} so far`}
+                    {typeof quest.memoriesNeeded === 'number' && quest.memoriesNeeded > 0 &&
+                      ` · ${quest.memoriesNeeded} more to unlock`}
                   </span>
                   <span className="block text-xs text-white/75 leading-snug line-clamp-2">{quest.prompt}</span>
                 </span>

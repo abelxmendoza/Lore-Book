@@ -22,10 +22,41 @@ function bucketConfidence(score: number): ConfidenceBucket {
   return 'none';
 }
 
+/**
+ * Saturation coverage score (0–100), no floors.
+ *
+ * The old per-domain formulas handed a fresh user 35–60 points for a single
+ * entity ("1 goal = 60", "1 project = 55"), so coverage read as established
+ * when almost nothing was known. This score instead saturates with volume:
+ *
+ *   entityFactor   = entity / (entity + 9)     1 → 0.10, 9 → 0.50, 91 → 0.91
+ *   evidenceFactor = 0.5 + 0.5 · avg/(avg + 1) avg = evidence per entity;
+ *                                              0 → 0.50, 1 → 0.75, 3 → 0.875
+ *   score          = round(100 · entityFactor · evidenceFactor)
+ *
+ * Zero entities scores 0; one entity scores 5 (no evidence) to ~8 (one
+ * evidence row); the score only approaches 100 with both many entities and
+ * deep evidence. Domains with no evidence signal pass `undefined`, which
+ * uses the neutral avg = 1. Monotonic in both inputs, bounded below 100.
+ */
+export function saturationCoverageScore(
+  entityCount: number,
+  evidenceCount?: number | null,
+): number {
+  const entities = Number.isFinite(entityCount) ? Math.max(0, entityCount) : 0;
+  if (entities === 0) return 0;
+  const evidence =
+    evidenceCount == null || !Number.isFinite(evidenceCount)
+      ? entities
+      : Math.max(0, evidenceCount);
+  const entityFactor = entities / (entities + 9);
+  const avgEvidence = evidence / entities;
+  const evidenceFactor = 0.5 + 0.5 * (avgEvidence / (avgEvidence + 1));
+  return Math.round(100 * entityFactor * evidenceFactor);
+}
+
 function scoreFromEvidence(evidence: number, entityCount: number): number {
-  if (entityCount === 0) return 0;
-  const avg = evidence / entityCount;
-  return Math.min(100, Math.round(avg * 25));
+  return saturationCoverageScore(entityCount, evidence);
 }
 
 function statesFromCounts(counts: {
@@ -74,7 +105,7 @@ export async function auditDomainCoverage(
       entity_count = total ?? 0;
       evidence_count = facts ?? 0;
       states.archived = archived ?? 0;
-      coverage_score = entity_count ? Math.min(100, Math.round((evidence_count / entity_count) * 40 + 30)) : 0;
+      coverage_score = saturationCoverageScore(entity_count, evidence_count);
       break;
     }
     case 'locations': {
@@ -84,14 +115,14 @@ export async function auditDomainCoverage(
       ]);
       entity_count = locs ?? 0;
       evidence_count = facts ?? 0;
-      coverage_score = scoreFromEvidence(evidence_count, entity_count || 1);
+      coverage_score = scoreFromEvidence(evidence_count, entity_count);
       break;
     }
     case 'organizations': {
       const { count } = await supabaseAdmin.from('organizations').select('id', { count: 'exact', head: true }).eq('user_id', userId);
       entity_count = count ?? 0;
       evidence_count = await countEvidence(userId, 'entity_facts', { entity_type: 'organization' });
-      coverage_score = scoreFromEvidence(evidence_count, entity_count || 1);
+      coverage_score = scoreFromEvidence(evidence_count, entity_count);
       break;
     }
     case 'projects': {
@@ -101,13 +132,14 @@ export async function auditDomainCoverage(
       ]);
       entity_count = projects ?? 0;
       evidence_count = suggestions ?? 0;
-      coverage_score = entity_count ? Math.min(100, 50 + Math.round(entity_count * 5)) : 0;
+      // Pending suggestions are not coverage evidence; entity volume only.
+      coverage_score = saturationCoverageScore(entity_count);
       break;
     }
     case 'goals': {
       const { count } = await supabaseAdmin.from('goals').select('id', { count: 'exact', head: true }).eq('user_id', userId);
       entity_count = count ?? 0;
-      coverage_score = entity_count ? 60 : 0;
+      coverage_score = saturationCoverageScore(entity_count);
       break;
     }
     case 'skills': {
@@ -117,7 +149,8 @@ export async function auditDomainCoverage(
       ]);
       entity_count = skills ?? 0;
       evidence_count = pending ?? 0;
-      coverage_score = entity_count ? Math.min(100, 45 + entity_count * 4) : 0;
+      // Pending suggestions are not coverage evidence; entity volume only.
+      coverage_score = saturationCoverageScore(entity_count);
       break;
     }
     case 'communities': {
@@ -126,7 +159,7 @@ export async function auditDomainCoverage(
         .select('id', { count: 'exact', head: true })
         .eq('user_id', userId);
       entity_count = count ?? 0;
-      coverage_score = entity_count ? 55 : 0;
+      coverage_score = saturationCoverageScore(entity_count);
       break;
     }
     case 'relationships': {
@@ -136,7 +169,7 @@ export async function auditDomainCoverage(
       ]);
       entity_count = (rom ?? 0) + (charRel ?? 0);
       evidence_count = rom ?? 0;
-      coverage_score = entity_count ? Math.min(100, 40 + entity_count * 8) : 0;
+      coverage_score = saturationCoverageScore(entity_count, evidence_count);
       break;
     }
     case 'events': {
@@ -146,7 +179,7 @@ export async function auditDomainCoverage(
       ]);
       entity_count = (events ?? 0) + (candidates ?? 0);
       evidence_count = events ?? 0;
-      coverage_score = events ? Math.min(100, 35 + (events ?? 0) * 2) : 0;
+      coverage_score = saturationCoverageScore(entity_count, evidence_count);
       break;
     }
     case 'households': {
@@ -161,7 +194,7 @@ export async function auditDomainCoverage(
           /household|house|home/i.test(o.name ?? '')
       );
       entity_count = households.length;
-      coverage_score = entity_count ? 50 + households.length * 10 : 0;
+      coverage_score = saturationCoverageScore(entity_count);
       break;
     }
   }

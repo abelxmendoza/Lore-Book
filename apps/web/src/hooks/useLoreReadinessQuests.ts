@@ -9,6 +9,9 @@ export type LoreReadinessQuest = {
   label: string;
   prompt: string;
   progress: number;
+  /** Memories counted toward this topic so far (chips show counts, not %). */
+  memoryCount?: number;
+  memoriesNeeded?: number;
 };
 
 const DEMO_QUESTS: LoreReadinessQuest[] = [
@@ -18,6 +21,8 @@ const DEMO_QUESTS: LoreReadinessQuest[] = [
     label: 'Career & work',
     prompt: 'Tell me about your first real job — what you learned and how it changed you.',
     progress: 0.55,
+    memoryCount: 3,
+    memoriesNeeded: 2,
   },
   {
     id: 'demo-family',
@@ -25,6 +30,8 @@ const DEMO_QUESTS: LoreReadinessQuest[] = [
     label: 'Family',
     prompt: 'Share a memory from home that still shapes who you are today.',
     progress: 0.4,
+    memoryCount: 2,
+    memoriesNeeded: 2,
   },
 ];
 

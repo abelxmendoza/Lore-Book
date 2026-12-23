@@ -124,7 +124,10 @@ async function safeCount(
 export async function loadNavigationCounts(userId: string): Promise<NavigationCounts> {
   const entries = await Promise.all([
     safeCount(userId, 'characters', () => countCharacters(userId)),
-    safeCount(userId, 'family', async () => (await familyTreeService.getUserFamilyTree(userId))?.members.length ?? 0),
+    // Family count is kin, not kin + the self root the tree is anchored on.
+    safeCount(userId, 'family', async () =>
+      (await familyTreeService.getUserFamilyTree(userId))?.members.filter((member) => !member.is_self).length ?? 0
+    ),
     safeCount(userId, 'romantic', () => countRomanticRelationships(userId)),
     safeCount(userId, 'organizations', async () =>
       (await organizationService.listOrganizations(userId)).filter((organization) => !isReviewPending(organization.metadata)).length

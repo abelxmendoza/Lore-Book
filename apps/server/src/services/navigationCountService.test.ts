@@ -29,7 +29,11 @@ vi.mock('./events/lifeLogEligibilityPolicy', () => ({
   isPublishableLifeLogTitle: vi.fn(() => true),
 }));
 vi.mock('./familyTreeService', () => ({
-  familyTreeService: { getUserFamilyTree: vi.fn(async () => ({ members: [{}, {}, {}] })) },
+  familyTreeService: {
+    getUserFamilyTree: vi.fn(async () => ({
+      members: [{ is_self: true }, { is_self: false }, {}, {}],
+    })),
+  },
 }));
 vi.mock('./locationService', () => ({
   locationService: { listLocations: vi.fn(async () => [{}, {}, {}, {}]) },

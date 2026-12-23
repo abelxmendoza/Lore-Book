@@ -19,6 +19,7 @@ type Row = {
   content: string;
   created_at: string;
   session_id: string;
+  role?: string;
   metadata?: unknown;
 };
 
@@ -77,6 +78,40 @@ describe('loadCharacterChatMentions', () => {
     // The 9th and 10th threads would have been dropped by the old .slice(0, 8) cap.
     expect(mentions.some((m) => m.sessionId === 'session-9')).toBe(true);
     expect(mentions.some((m) => m.sessionId === 'session-10')).toBe(true);
+  });
+
+  it('excludes assistant echoes so one turn counts once, as the user message', async () => {
+    getThreadsForEntityMock.mockResolvedValue([
+      { sessionId: 'session-1', sessionTitle: 'Thread 1', entityType: 'character', entityId: 'char-1', linkKind: 'mention', mentionCount: 1, firstLinkedAt: '2024-01-01', lastLinkedAt: '2024-01-01' },
+    ]);
+
+    const rows: Row[] = [
+      {
+        id: 'msg-user',
+        content: 'Had lunch with Jamie yesterday',
+        created_at: '2024-01-01T00:00:00.000Z',
+        session_id: 'session-1',
+        role: 'user',
+        metadata: { entity_ids: ['char-1'] },
+      },
+      {
+        id: 'msg-assistant',
+        content: 'It sounds like lunch with Jamie meant a lot to you.',
+        created_at: '2024-01-01T00:01:00.000Z',
+        session_id: 'session-1',
+        role: 'assistant',
+        metadata: { entity_ids: ['char-1'] },
+      },
+    ];
+
+    const { supabaseAdmin } = await import('../supabaseClient');
+    (supabaseAdmin as any).from = mockChatMessagesQueue([rows, []]);
+
+    const { loadCharacterChatMentions } = await import('./characterChatMentions');
+    const mentions = await loadCharacterChatMentions('user-1', 'char-1', 'Jamie');
+
+    expect(mentions.map((m) => m.messageId)).toEqual(['msg-user']);
+    expect(mentions[0].role).toBe('user');
   });
 
   it('matches a mention by alias even when the primary name is absent', async () => {

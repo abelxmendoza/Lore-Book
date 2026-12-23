@@ -13,7 +13,8 @@ import {
   stitchedTimelineService,
   type StitchedTimelineItem,
 } from '../../chronologyV2/stitchedTimelineService';
-import { supabaseAdmin } from '../../supabaseClient';
+import type { JournalBackfillSummary } from '../../conversationCentered/journalBackfillService';
+import { isSupabaseConfigured, supabaseAdmin } from '../../supabaseClient';
 
 import { arcService, type ArcTrack, type ArcType, type LifeArc } from './arcService';
 import { lifeArcBarEligibility, type LifeArcSuppressionReason } from './lifeArcEligibility';
@@ -633,12 +634,35 @@ export class LifeArcProposalService {
   async build(
     userId: string,
     persist: boolean,
-    opts: { autoCreateReady?: boolean } = {},
+    opts: { autoCreateReady?: boolean; backfillJournal?: boolean } = {},
   ): Promise<{
     audit: LifeArcProposalAudit;
     proposals: LifeArcProposal[] | LifeArcProposalDraft[];
     autoCreated?: LifeArc[];
+    journalBackfill?: JournalBackfillSummary | { error: string };
   }> {
+    // Persist builds first idempotently journal any stored EXPERIENCE /
+    // DECISION / CLAIM units that never reached the journal, so the audit
+    // and proposals below see that evidence in the same pass. Dry runs
+    // never write. A backfill failure degrades to proposals-only.
+    let journalBackfill: JournalBackfillSummary | { error: string } | undefined;
+    // Auto-run only against a real database; explicit true forces it
+    // (integration tests), explicit false disables it.
+    const shouldBackfill =
+      persist && (opts.backfillJournal === true || (opts.backfillJournal !== false && isSupabaseConfigured));
+    if (shouldBackfill) {
+      try {
+        const { backfillJournalFromExtractedUnits } = await import(
+          '../../conversationCentered/journalBackfillService'
+        );
+        journalBackfill = await backfillJournalFromExtractedUnits(userId);
+      } catch (error) {
+        logger.warn({ error, userId }, 'Journal backfill before life-arc build failed; continuing');
+        journalBackfill = {
+          error: error instanceof Error ? error.message : 'journal backfill failed',
+        };
+      }
+    }
     const { audit, drafts } = await this.audit(userId);
     if (!persist) return { audit, proposals: drafts };
     // No fresh drafts this pass must not skip autoCreateReady — a caller
@@ -649,7 +673,7 @@ export class LifeArcProposalService {
     if (drafts.length === 0) {
       const pending = await this.list(userId, 'pending');
       const autoCreated = opts.autoCreateReady ? (await this.createReadyArcs(userId)).created : undefined;
-      return { audit, proposals: pending, autoCreated };
+      return { audit, proposals: pending, autoCreated, journalBackfill };
     }
 
     const prior = await this.list(userId);
@@ -658,7 +682,7 @@ export class LifeArcProposalService {
     if (rows.length === 0) {
       const pending = await this.list(userId, 'pending');
       const autoCreated = opts.autoCreateReady ? (await this.createReadyArcs(userId)).created : undefined;
-      return { audit: { ...audit, proposedArcs: 0 }, proposals: pending, autoCreated };
+      return { audit: { ...audit, proposedArcs: 0 }, proposals: pending, autoCreated, journalBackfill };
     }
     const { error } = await supabaseAdmin
       .from('life_arc_proposals')
@@ -670,6 +694,7 @@ export class LifeArcProposalService {
       audit: { ...audit, proposedArcs: reviewable.length },
       proposals: await this.list(userId, 'pending'),
       autoCreated,
+      journalBackfill,
     };
   }
 

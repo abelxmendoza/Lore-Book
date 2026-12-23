@@ -94,6 +94,9 @@ describe('compileGate quests', () => {
     expect(quests).toHaveLength(1);
     expect(quests[0].topicId).toBe('professional');
     expect(quests[0].prompt).toContain('career');
+    // Chips present memory counts, so the payload carries them.
+    expect(quests[0].memoryCount).toBe(3);
+    expect(quests[0].memoriesNeeded).toBe(2);
   });
 });
 

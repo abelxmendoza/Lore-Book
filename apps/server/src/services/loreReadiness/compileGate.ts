@@ -109,14 +109,26 @@ export async function checkCompileGate(
   };
 }
 
+export type QuestPrompt = {
+  id: string;
+  topicId: string;
+  label: string;
+  prompt: string;
+  progress: number;
+  /** Memories (entries) already counted toward this topic — chips show counts, not %. */
+  memoryCount: number;
+  /** Memories still needed to reach the topic's entry floor (0 when met). */
+  memoriesNeeded: number;
+};
+
 export function evaluationToQuestPrompts(
   summary: Awaited<ReturnType<typeof loreReadinessService.getSummary>>
-): Array<{ id: string; topicId: string; label: string; prompt: string; progress: number }> {
+): QuestPrompt[] {
   const building = summary.topics
     .filter((t) => !t.canGenerate && t.progress >= 0.2)
     .sort((a, b) => b.progress - a.progress || a.atomsNeeded - b.atomsNeeded);
 
-  const quests: Array<{ id: string; topicId: string; label: string; prompt: string; progress: number }> = [];
+  const quests: QuestPrompt[] = [];
 
   for (const topic of building) {
     const gap = topic.gaps?.find((g) => g.severity === 'blocker') ?? topic.gaps?.[0];
@@ -127,6 +139,8 @@ export function evaluationToQuestPrompts(
       label: topic.topic.label,
       prompt: gapPromptToChatPrompt(gap.suggestion, topic.topic.label),
       progress: topic.progress,
+      memoryCount: topic.entryCount,
+      memoriesNeeded: topic.entriesNeeded,
     });
     if (quests.length >= 3) break;
   }
@@ -142,6 +156,8 @@ export function evaluationToQuestPrompts(
         label: nearest.topic.label,
         prompt: `Tell me more about ${nearest.topic.label.toLowerCase()} — a specific moment that shaped you.`,
         progress: nearest.progress,
+        memoryCount: nearest.entryCount,
+        memoriesNeeded: nearest.entriesNeeded,
       });
     }
   }

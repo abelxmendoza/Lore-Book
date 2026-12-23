@@ -73,6 +73,23 @@ describe('LifeArcProposalAwakening', () => {
     expect(mocks.build).toHaveBeenCalledWith({ autoCreateReady: false });
   });
 
+  it('still offers the build with zero canonical items, with honest copy', async () => {
+    render(
+      <LifeArcProposalAwakening
+        enabled
+        canonicalItemCount={0}
+        arcs={[]}
+        onArcsChanged={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Build your life arcs from your lore')).toBeInTheDocument();
+    expect(screen.getByText(/No dated moments are on your timeline yet/)).toBeInTheDocument();
+    expect(screen.queryByText('We found lore and can build your life arcs')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Build from my lore' }));
+    expect(mocks.build).toHaveBeenCalledWith({ autoCreateReady: false });
+  });
+
   it('offers one-click creation for high-confidence proposals', async () => {
     proposals = [sampleProposal];
 
