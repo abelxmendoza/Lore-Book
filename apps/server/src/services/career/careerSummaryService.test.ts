@@ -6,7 +6,7 @@ vi.mock('../profileClaims/profileClaimsService', () => ({ profileClaimsService: 
 vi.mock('../profileClaims/resumeParsingService', () => ({ resumeParsingService: {} }));
 vi.mock('../skills/skillService', () => ({ skillService: {} }));
 
-import { mergeEmployment, resolveCurrentRole } from './careerSummaryService';
+import { formatCurrentRoleLabel, mergeEmployment, resolveCurrentRole } from './careerSummaryService';
 
 const resume = (uploaded_at: string, employment: unknown[]) => ({
   uploaded_at,
@@ -83,5 +83,20 @@ describe('resolveCurrentRole', () => {
     expect(merged[0].isCurrent).toBe(true);
     expect(merged[0].endDate).toBeFalsy();
     expect(resolveCurrentRole(merged)?.basis).toBe('marked-current');
+  });
+});
+
+describe('formatCurrentRoleLabel', () => {
+  it('marked-current role shows plainly', () => {
+    expect(formatCurrentRoleLabel({
+      title: 'Test Technician', company: 'MemoVault', basis: 'marked-current', sourceUploadedAt: null,
+    })).toEqual({ label: 'Test Technician at MemoVault', basis: 'marked-current' });
+  });
+
+  it('unproven role is labeled most-recent documented, never current', () => {
+    expect(formatCurrentRoleLabel({
+      title: 'Failure Analysis Technician', company: 'Vanguard Robotics', basis: 'most-recent', sourceUploadedAt: null,
+    })?.label).toBe('Most recent documented role: Failure Analysis Technician at Vanguard Robotics');
+    expect(formatCurrentRoleLabel(null)).toBeNull();
   });
 });

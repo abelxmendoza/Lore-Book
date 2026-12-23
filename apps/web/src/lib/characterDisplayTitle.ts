@@ -30,6 +30,42 @@ export function getStructuredFullName(character: any): string {
   return parts.length ? parts.join(' ') : stripPersonNameEpithet(character.name || '').trim();
 }
 
+const GENERIC_KINSHIP_LABEL_RE =
+  /^(?:my\s+)?(?:mom|mother|dad|father|grandma|grandpa|abuela|abuelo|aunt|uncle|cousin|sister|brother)$/i;
+
+/**
+ * A generic kinship label ("Mom") is a placeholder, not a name. When canon
+ * carries the person's real name (structured name, real_name metadata, or a
+ * non-kinship alias), the real name wins for display; the kinship label
+ * stays as context. Returns null when no real name is on record — the
+ * label then stands honestly until review/extraction supplies a name.
+ */
+export function realNameBehindKinshipLabel(character: {
+  name?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+  alias?: string[] | null;
+  metadata?: Record<string, unknown> | null;
+}): string | null {
+  if (!GENERIC_KINSHIP_LABEL_RE.test((character.name ?? '').trim())) return null;
+  const meta = character.metadata ?? {};
+  const structured = [character.first_name, character.last_name]
+    .filter((v): v is string => Boolean(v?.trim()))
+    .join(' ')
+    .trim();
+  if (structured && !GENERIC_KINSHIP_LABEL_RE.test(structured)) return structured;
+  for (const key of ['real_name', 'canonical_name', 'full_name']) {
+    const value = meta[key];
+    if (typeof value === 'string' && value.trim() && !GENERIC_KINSHIP_LABEL_RE.test(value.trim())) {
+      return value.trim();
+    }
+  }
+  const aliasName = (character.alias ?? []).find(
+    (a) => a?.trim() && !GENERIC_KINSHIP_LABEL_RE.test(a.trim()) && a.trim().includes(' '),
+  );
+  return aliasName?.trim() ?? null;
+}
+
 function baseIdentityTitle(
   character: Pick<Character, 'name' | 'metadata' | 'first_name' | 'last_name' | 'alias'> & {
     first_name?: string;
@@ -66,6 +102,9 @@ function baseIdentityTitle(
   const full = [first, last].filter(Boolean).join(' ').trim();
   if (full) return full;
 
+  const realName = realNameBehindKinshipLabel(character);
+  if (realName) return realName;
+
   return stripPersonNameEpithet(character.name || '').trim() || 'Unknown';
 }
 
@@ -94,7 +133,8 @@ export function getCharacterDisplayTitle(
   // When an epithet is present, prefer the clean Character Book primary name so
   // kinship titles ("Aunt Maribel") aren't reduced to first-name-only.
   const primary = stripPersonNameEpithet(character.name || '').trim();
-  const base = epithet && primary ? primary : baseIdentityTitle(character);
+  const realName = realNameBehindKinshipLabel(character);
+  const base = realName ?? (epithet && primary ? primary : baseIdentityTitle(character));
   return composeDisplayNameWithEpithet(base, epithet);
 }
 

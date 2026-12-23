@@ -60,7 +60,41 @@ type InferenceInput = {
   archetype?: string | null;
   metadata?: Record<string, unknown> | null;
   name?: string | null;
+  role?: string | null;
 };
+
+const WORK_ARCHETYPES = new Set(['professional', 'colleague', 'coworker', 'co_worker', 'teammate', 'manager']);
+const WORK_EVIDENCE_RE =
+  /\b(colleague|coworker|co-worker|teammate|work partner|works? with me|manager|supervisor|recruiter)\b/i;
+
+/** Work-relationship evidence on record (archetype, role, or relationship label). */
+export function hasWorkContext(input: InferenceInput): boolean {
+  const archetypes = String(input.archetype ?? '')
+    .split(',').map((a) => a.trim().toLowerCase()).filter(Boolean);
+  if (archetypes.some((a) => WORK_ARCHETYPES.has(a))) return true;
+  const meta = input.metadata ?? {};
+  const texts = [
+    input.role,
+    typeof meta.relationship_to_user === 'string' ? meta.relationship_to_user : null,
+    typeof meta.relationship_type === 'string' ? meta.relationship_type : null,
+  ];
+  return texts.some((t) => t && WORK_EVIDENCE_RE.test(t));
+}
+
+/** Specific kinship evidence — stronger than a generic "family" stamp. */
+function hasSpecificKinshipContext(input: InferenceInput): boolean {
+  const meta = input.metadata ?? {};
+  if (typeof meta.kinship_label === 'string' && meta.kinship_label.trim()) return true;
+  const values = [
+    typeof meta.relationship_to_user === 'string' ? meta.relationship_to_user : null,
+    typeof meta.relationship_type === 'string' ? meta.relationship_type : null,
+    input.role ?? null,
+  ];
+  if (values.some((v) => v && v.trim().toLowerCase() !== 'family' && isKinshipShapedRelationshipToYou(v))) {
+    return true;
+  }
+  return FAMILY_NAME_TITLE_RE.test((input.name ?? '').trim());
+}
 
 function hasFamilyContext(input: InferenceInput): boolean {
   const meta = input.metadata ?? {};
@@ -92,6 +126,12 @@ export function inferredBookCategory(
 
   if (context.hasDatingRow || archetypeList.some((a) => ROMANTIC_OR_CRUSH_ARCHETYPES.has(a))) {
     return { category: 'romantic', reason: 'A romantic or dating connection is on record for them.' };
+  }
+  // Work evidence beats a generic "family" archetype stamp: a colleague
+  // miscategorized as family by an old extraction belongs in Professional
+  // unless specific kinship evidence says otherwise.
+  if (hasWorkContext(character) && !hasSpecificKinshipContext(character)) {
+    return { category: 'professional', reason: 'Work relationship evidence on record; no specific kinship evidence.' };
   }
   if (!familyExcluded && (primary === 'family' || hasFamilyContext(character))) {
     return { category: 'family', reason: 'Kinship context (name or relationship label) points to Family.' };
@@ -216,6 +256,17 @@ export function decideFamilyBookMembership(
     .filter(Boolean);
   if (extras.hasDatingRow || archetypeList.some((a) => ROMANTIC_OR_CRUSH_ARCHETYPES.has(a))) {
     return { matches: false, reason: 'This is a crush/dating connection, not a family member.' };
+  }
+
+  // Work-relationship evidence with no specific kinship evidence means a
+  // colleague, not family — even if a stale extraction placed them on the
+  // family tree or stamped a generic "family" archetype.
+  if (
+    hasWorkContext(character)
+    && !hasSpecificKinshipContext(character)
+    && !(character.alias ?? []).some((a) => isFamilyTitledName(a))
+  ) {
+    return { matches: false, reason: 'Work relationship evidence on record; no specific kinship evidence.' };
   }
 
   if (extras.onFamilyTree) {
