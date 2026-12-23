@@ -29,6 +29,7 @@ export type LifeArcProposal = {
   explanation: string;
   source_record_ids: string[];
   evidence: LifeArcProposalEvidence[];
+  metadata?: Record<string, unknown>;
   status: 'pending' | 'created' | 'merged' | 'dismissed';
 };
 
@@ -41,6 +42,8 @@ export type LifeArcProposalAudit = {
   drawableArcs: number;
   suppressedArcs: Partial<Record<NonNullable<LifeArc['bar_eligibility']>['reason'] & string, number>>;
   proposedArcs: number;
+  entityProposedArcs?: number;
+  futureGoalProposals?: number;
   dataErrors: Array<{ source: string; message: string }>;
 };
 
@@ -133,5 +136,18 @@ export function useLifeArcProposals(enabled = true) {
     setProposals((current) => current.filter((proposal) => proposal.id !== proposalId));
   }, []);
 
-  return { proposals, audit, loading, building, creatingReady, error, refresh, build, createReady, update, act };
+  const loadAudit = useCallback(async () => {
+    try {
+      const result = await fetchJson<{ audit: LifeArcProposalAudit }>(
+        '/api/life-arcs/proposals/build',
+        { method: 'POST', body: JSON.stringify({ persist: false, auto_create_ready: false }) },
+      );
+      setAudit(result.audit);
+      return result.audit;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  return { proposals, audit, loading, building, creatingReady, error, refresh, build, createReady, update, act, loadAudit };
 }

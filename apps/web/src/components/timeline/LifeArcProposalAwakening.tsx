@@ -35,12 +35,14 @@ type Props = {
 };
 
 export function LifeArcProposalAwakening({ enabled, canonicalItemCount, arcs, onArcsChanged, onUpdateArc, onDeleteArc }: Props) {
-  const { proposals, audit, loading, building, creatingReady, error, refresh, build, createReady, update, act } = useLifeArcProposals(enabled);
+  const { proposals, audit, loading, building, creatingReady, error, refresh, build, createReady, update, act, loadAudit } = useLifeArcProposals(enabled);
   const { authority } = useAccountAuthority();
   const canCopyDiagnostics = authority?.canAccessAdmin === true;
   const [reviewOpen, setReviewOpen] = useState(false);
   const [repairsOpen, setRepairsOpen] = useState(false);
   const [promptsOpen, setPromptsOpen] = useState(false);
+  const [funnelOpen, setFunnelOpen] = useState(false);
+  const [funnelLoading, setFunnelLoading] = useState(false);
   const [openProposal, setOpenProposal] = useState<LifeArcProposal | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [repairBusyId, setRepairBusyId] = useState<string | null>(null);
@@ -506,6 +508,57 @@ export function LifeArcProposalAwakening({ enabled, canonicalItemCount, arcs, on
             </div>
           )}
 
+
+          <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !funnelOpen;
+                setFunnelOpen(next);
+                if (next && !audit) {
+                  setFunnelLoading(true);
+                  void loadAudit().finally(() => setFunnelLoading(false));
+                }
+              }}
+              className="flex w-full items-center justify-between gap-3 text-left"
+              aria-expanded={funnelOpen}
+              data-testid="life-arc-funnel"
+            >
+              <span className="text-sm font-semibold text-white">How suggestions are built</span>
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-violet-200">
+                {funnelOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              </span>
+            </button>
+            {funnelOpen && (
+              funnelLoading ? (
+                <p className="mt-2 flex items-center gap-2 text-xs text-white/50">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Counting your lore…
+                </p>
+              ) : audit ? (
+                <div className="mt-2 space-y-1 text-xs text-white/55">
+                  <p>
+                    {audit.canonicalItems} canonical moments → {audit.datedItems} dated →{' '}
+                    {audit.eligibleItems} in suggestions → {audit.proposedArcs} proposed
+                    {audit.entityProposedArcs ? ` (${audit.entityProposedArcs} named-entity eras` : ''}
+                    {audit.futureGoalProposals ? `, ${audit.futureGoalProposals} future goal${audit.futureGoalProposals === 1 ? '' : 's'}` : ''}
+                    {audit.entityProposedArcs ? ')' : ''}
+                  </p>
+                  <p>
+                    {audit.existingArcs} existing arcs · {audit.drawableArcs} drawn as bars
+                    {Object.entries(audit.suppressedArcs).length > 0 && (
+                      <> · not drawn: {Object.entries(audit.suppressedArcs).map(([reason, count]) => `${count} ${reason.replace(/_/g, ' ')}`).join(', ')}</>
+                    )}
+                  </p>
+                  {audit.unresolvedItems > 0 && (
+                    <p>{audit.unresolvedItems} moments still need a reliable date before they can join an era.</p>
+                  )}
+                </div>
+              ) : (
+                <p className="mt-2 text-xs text-white/50">Counts unavailable right now.</p>
+              )
+            )}
+          </div>
+
           {(error || actionError) && (
             <div className="flex items-center justify-between gap-3 rounded-lg border border-red-400/25 bg-red-500/10 px-3 py-2 text-xs text-red-100">
               <span>{actionError ?? error}</span>
@@ -550,6 +603,15 @@ function ProposalCard({
           <h3 className="text-sm font-semibold text-white">{proposal.title}</h3>
           <p className="mt-0.5 text-[11px] text-violet-200/70">
             {TRACK_LABELS[proposal.track]} · {proposal.start_date} → {proposal.end_date}
+            {proposal.metadata?.future_goal ? (
+              <span className="ml-1.5 rounded-full border border-sky-400/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-200">
+                Future goal — not a bar yet
+              </span>
+            ) : proposal.metadata?.detector === 'entity_anchored' ? (
+              <span className="ml-1.5 rounded-full border border-violet-400/30 bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-medium text-violet-200">
+                Named era
+              </span>
+            ) : null}
           </p>
         </div>
         {busy ? (

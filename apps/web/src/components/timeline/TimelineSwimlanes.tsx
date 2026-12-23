@@ -1123,6 +1123,25 @@ export const TimelineSwimlanes = ({
             </span>
           </button>
           {showUnresolved && (
+            <>
+            <p className="mt-2 text-[11px] text-amber-100/70">
+              {(() => {
+                const bySource = new Map<string, number>();
+                for (const item of unresolvedItems) {
+                  const label = item.sourceKind === 'journal_entry'
+                    ? 'journal entries without a date'
+                    : item.sourceKind === 'resolved_event'
+                      ? 'events without a grounded date'
+                      : 'timeline events without a date';
+                  bySource.set(label, (bySource.get(label) ?? 0) + 1);
+                }
+                return [...bySource.entries()]
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([label, count]) => `${count} ${label}`)
+                  .join(' · ');
+              })()}
+              {unresolvedItems.length > 40 ? ` — showing the first 40 of ${unresolvedItems.length}` : ''}
+            </p>
             <ul className="mt-2 max-h-36 overflow-y-auto space-y-1.5 pr-1">
               {unresolvedItems.slice(0, 40).map((item) => (
                 <li
@@ -1141,6 +1160,7 @@ export const TimelineSwimlanes = ({
                 </li>
               ))}
             </ul>
+            </>
           )}
         </div>
       )}
