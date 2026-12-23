@@ -1354,6 +1354,23 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
 
       const userId = req.user!.id;
 
+      // Self-card display role derives from career-summary basis, not the
+      // stale stored characters.role (see formatCurrentRoleLabel).
+      try {
+        const { careerSummaryService, formatCurrentRoleLabel } = await import('../services/career/careerSummaryService');
+        const derivedRole = formatCurrentRoleLabel((await careerSummaryService.getSummary(userId)).currentRole);
+        if (derivedRole) {
+          for (const char of charactersWithStats) {
+            if (selfIds.has(char.id)) {
+              (char as Record<string, unknown>).display_role = derivedRole.label;
+              (char as Record<string, unknown>).role_basis = derivedRole.basis;
+            }
+          }
+        }
+      } catch (err) {
+        logger.debug({ err, userId }, 'Self display-role derivation failed (non-blocking)');
+      }
+
       // Attach primary group affiliation for card surfaces (one batch query).
       try {
         const { organizationService } = await import('../services/organizationService');

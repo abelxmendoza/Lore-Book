@@ -707,7 +707,19 @@ class SelfCharacterService {
       [character.first_name, character.last_name].filter(Boolean).join(' ').trim() ||
       null;
 
-    const roleTagline = (typeof character.role === 'string' && character.role.trim()) || null;
+    // Self-card role derives from the career summary basis (#607/#613),
+    // never the stale characters.role string an old extraction wrote.
+    // Marked-current shows plainly; unproven shows as most-recent-documented.
+    let derivedRole: { label: string; basis: 'marked-current' | 'most-recent' } | null = null;
+    try {
+      const { careerSummaryService, formatCurrentRoleLabel } = await import('./career/careerSummaryService');
+      const summary = await careerSummaryService.getSummary(userId);
+      derivedRole = formatCurrentRoleLabel(summary.currentRole);
+    } catch (err) {
+      logger.debug({ err, userId }, 'Self profile career role derivation failed; falling back to stored role');
+    }
+    const roleTagline = derivedRole?.label
+      ?? ((typeof character.role === 'string' && character.role.trim()) || null);
     const contextHooks = Array.isArray(metadata.context_hooks)
       ? (metadata.context_hooks as string[])
       : [];
@@ -715,6 +727,9 @@ class SelfCharacterService {
     return {
       character: {
         ...character,
+        ...(derivedRole
+          ? { display_role: derivedRole.label, role_basis: derivedRole.basis }
+          : {}),
         importance_level: 'protagonist',
         summary: profileSummary ?? character.summary,
         memory_count: messageCount ?? 0,

@@ -41,7 +41,8 @@ import {
   type LifePeriod,
 } from './biographyFoundationService';
 import { evaluateWrongDomain } from './characters/audit/wrongDomainCharacterGuard';
-import { normalizeNameKey } from '../utils/nameNormalization';
+import { deriveKeyPeople, type KeyPersonCandidate } from './keyPeopleDerivation';
+import { isSelfCharacterMetadata } from './relationships/relatedPersonType';
 
 // ── Card types ────────────────────────────────────────────────────────────────
 
@@ -122,9 +123,10 @@ async function buildLivingBiographyCard(
     };
   }
 
-  const [currentFocus, recentDevelopments] = await Promise.all([
+  const [currentFocus, recentDevelopments, keyPeople] = await Promise.all([
     deriveCurrentFocus(userId, bio),
     Promise.resolve(deriveRecentDevelopments(bio)),
+    deriveLiveKeyPeople(userId, bio),
   ]);
 
   // Background refresh — never blocks the response. Serves the current
@@ -136,7 +138,7 @@ async function buildLivingBiographyCard(
     name: bio.facts.identity.name,
     currentChapter: deriveCurrentChapter(bio, currentFocus),
     topThemes: bio.themes.slice(0, MAX_THEMES).map(t => t.theme),
-    keyPeople: deriveKeyPeople(bio),
+    keyPeople,
     currentFocus,
     recentDevelopments,
     lastUpdated: bio.generatedAt,
@@ -257,34 +259,84 @@ function groupPeopleForRecall(people: LivingBiographyPerson[]): Array<[string, s
 }
 
 /**
- * Key people = relationships that are still active or close, ranked by how
- * much evidence backs them (source memory count). Ended relationships are
- * excluded — "who matters most" should reflect the present, not the archive.
+ * Key people derive from LIVE characters/relationships on every read —
+ * current canon (status, sentiment, archetype, recency) wins over the
+ * stored biography snapshot, whose relationship rows can be months stale
+ * (blocked or one-night contacts kept surfacing as "people who matter"
+ * purely on old evidence volume). The snapshot is only a filtered
+ * fallback when live rows are unavailable. See keyPeopleDerivation.ts
+ * for the generic exclusion/ranking rules.
  */
-function deriveKeyPeople(bio: BiographyOutput): LivingBiographyPerson[] {
-  const byName = new Map<string, LivingBiographyPerson & { evidenceCount: number }>();
+async function deriveLiveKeyPeople(
+  userId: string,
+  bio: BiographyOutput,
+): Promise<LivingBiographyPerson[]> {
+  try {
+    const [{ data: chars }, { data: rels }] = await Promise.all([
+      supabaseAdmin
+        .from('characters')
+        .select('id, name, archetype, status, metadata, relationship_depth, proximity_level, last_perception_at, updated_at, importance_score')
+        .eq('user_id', userId),
+      supabaseAdmin
+        .from('character_relationships')
+        .select('id, source_character_id, target_character_id, relationship_type, status, sentiment, closeness_score, strength, metadata, updated_at')
+        .eq('user_id', userId),
+    ]);
 
-  for (const relationship of bio.facts.relationships
-    .filter(r => r.status !== 'ended')
-    .filter(r => !evaluateWrongDomain(r.name).wrongDomain)) {
-    const key = normalizeNameKey(relationship.name);
-    if (!key) continue;
-    const next = {
-      name: relationship.name,
-      relationship: relationship.type,
-      status: relationship.status,
-      evidenceCount: relationship.sourceMemoryIds.length,
-    };
-    const existing = byName.get(key);
-    if (!existing || next.evidenceCount > existing.evidenceCount) {
-      byName.set(key, next);
+    const characters = chars ?? [];
+    const self = characters.find(c =>
+      isSelfCharacterMetadata((c.metadata ?? {}) as Record<string, unknown>, c.name));
+    if (self && (rels ?? []).length > 0) {
+      const byId = new Map(characters.map(c => [c.id, c]));
+      const candidates: KeyPersonCandidate[] = [];
+      for (const rel of rels ?? []) {
+        const otherId = rel.source_character_id === self.id
+          ? rel.target_character_id
+          : rel.target_character_id === self.id
+            ? rel.source_character_id
+            : null;
+        if (!otherId || otherId === self.id) continue;
+        const other = byId.get(otherId);
+        if (!other || evaluateWrongDomain(other.name).wrongDomain) continue;
+        const relMeta = (rel.metadata ?? {}) as Record<string, unknown>;
+        const charMeta = (other.metadata ?? {}) as Record<string, unknown>;
+        candidates.push({
+          name: other.name,
+          relationship: rel.relationship_type,
+          status: rel.status ?? 'active',
+          archetype: other.archetype,
+          sentiment: rel.sentiment,
+          closenessScore: rel.closeness_score,
+          strength: rel.strength,
+          evidenceCount: Array.isArray(relMeta.source_memory_ids)
+            ? relMeta.source_memory_ids.length
+            : Math.max(0, Math.round((other.importance_score ?? 0) / 10)),
+          lastInteractionAt: other.last_perception_at ?? rel.updated_at ?? other.updated_at,
+          relationshipDepth: other.relationship_depth,
+          proximityLevel: other.proximity_level,
+          characterStatus: other.status,
+          metadata: { ...charMeta, ...relMeta },
+        });
+      }
+      if (candidates.length > 0) return deriveKeyPeople(candidates, { limit: MAX_PEOPLE });
     }
+  } catch (err) {
+    logger.warn({ err, userId }, 'LivingBiography: live key-people derivation failed, using filtered snapshot');
   }
 
-  return [...byName.values()]
-    .sort((a, b) => b.evidenceCount - a.evidenceCount)
-    .slice(0, MAX_PEOPLE)
-    .map(({ evidenceCount: _evidenceCount, ...person }) => person);
+  return deriveKeyPeople(
+    bio.facts.relationships
+      .filter(r => !evaluateWrongDomain(r.name).wrongDomain)
+      .map(r => ({
+        name: r.name,
+        relationship: r.type,
+        status: r.status,
+        isSelf: Boolean(bio.facts.identity.name)
+          && r.name.trim().toLowerCase() === bio.facts.identity.name!.trim().toLowerCase(),
+        evidenceCount: r.sourceMemoryIds.length,
+      })),
+    { limit: MAX_PEOPLE },
+  );
 }
 
 /**

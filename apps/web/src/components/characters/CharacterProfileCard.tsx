@@ -59,6 +59,9 @@ export type Character = {
   pronouns?: string;
   archetype?: string;
   role?: string;
+  /** Canon-derived display role (self card): career-summary basis wins over stored role. */
+  display_role?: string | null;
+  role_basis?: 'marked-current' | 'most-recent' | null;
   status?: string;
   /** Non-null marks this character as a pet (dog, cat, etc.) rather than a person. */
   species?: string | null;

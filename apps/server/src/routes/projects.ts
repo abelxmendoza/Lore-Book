@@ -17,6 +17,24 @@ const router = Router();
 // GET /api/projects — the Projects Book (emits canonical projects.id)
 router.get('/', requireAuth, asyncHandler(async (req: AuthenticatedRequest, res) => {
   const projects = await projectService.listProjects(req.user!.id);
+  // Display status derives from current canon: ended employment must not
+  // keep presenting as an active career project. Stored rows untouched.
+  try {
+    const [{ careerSummaryService }, { deriveProjectDisplayStatus }] = await Promise.all([
+      import('../services/career/careerSummaryService'),
+      import('../services/projects/projectDisplayStatus'),
+    ]);
+    const summary = await careerSummaryService.getSummary(req.user!.id);
+    for (const project of projects) {
+      const derived = deriveProjectDisplayStatus(project, summary.employment);
+      if (derived.basis !== 'stored') {
+        project.status = derived.status;
+        project.metadata = { ...(project.metadata ?? {}), display_status_basis: derived.basis };
+      }
+    }
+  } catch (err) {
+    logger.debug({ err }, 'Project display-status derivation failed (non-blocking)');
+  }
   res.json({ projects });
 }));
 

@@ -195,6 +195,18 @@ export const LivingBiographyCard = () => {
             </div>
           )}
 
+          {card.keyPeople.length === 0 && (
+            <div className="rounded-xl border border-white/6 bg-black/25 p-3.5">
+              <div className="flex items-center gap-1.5 mb-2.5">
+                <Users className="h-3.5 w-3.5 text-rose-300/90" />
+                <span className="text-[11px] font-medium uppercase tracking-wider text-white/40">People who matter</span>
+              </div>
+              <p className="text-xs text-white/50">
+                No current key people in your lore yet. As relationships are confirmed, they appear here.
+              </p>
+            </div>
+          )}
+
           {card.keyPeople.length > 0 && (
             <div className="rounded-xl border border-white/6 bg-black/25 p-3.5">
               <div className="flex items-center gap-1.5 mb-2.5">

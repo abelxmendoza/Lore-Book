@@ -90,3 +90,23 @@ describe('characterDisplayTitle alias edits', () => {
     ).toEqual(['Tay']);
   });
 });
+
+describe('generic kinship label naming', () => {
+  it('real name in canon wins over a generic Mom label', () => {
+    expect(getCharacterDisplayTitle({
+      name: 'Mom',
+      alias: ['Rosa Alvarez'],
+      metadata: {},
+    } as any)).toBe('Rosa Alvarez');
+    expect(getCharacterDisplayTitle({
+      name: 'Mom',
+      first_name: 'Rosa',
+      last_name: 'Alvarez',
+      metadata: {},
+    } as any)).toBe('Rosa Alvarez');
+  });
+
+  it('label stands honestly when no real name is on record', () => {
+    expect(getCharacterDisplayTitle({ name: 'Mom', alias: [], metadata: {} } as any)).toBe('Mom');
+  });
+});

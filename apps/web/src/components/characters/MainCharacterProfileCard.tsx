@@ -236,7 +236,7 @@ export const MainCharacterProfileCard = ({ character, user, onClick, interactive
     'Your story grows with every conversation — attributes and facts sync from chat and resume.';
   // Reflect modal's occupation emphasis
   const occupationFromAttrs = attributes.length > 0 ? attributes.find((a: any) => a.attributeType === 'occupation')?.attributeValue : null;
-  const occupation = resolvedCharacter.role || occupationFromAttrs || roleTagline;
+  const occupation = resolvedCharacter.display_role || roleTagline || resolvedCharacter.role || occupationFromAttrs;
   const subtitle = occupation || 'Protagonist · Your story';
   const sceneNetwork = getSceneNetwork(resolvedCharacter);
   const displayTags = (resolvedCharacter.tags ?? []).filter(

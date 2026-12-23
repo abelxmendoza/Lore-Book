@@ -136,6 +136,25 @@ export function mergeEmployment(
   return [...byKey.values()].sort((a, b) => roleDateKey(b).localeCompare(roleDateKey(a)));
 }
 
+/**
+ * Honest display label for a derived current role, shared by every surface
+ * that shows the user's occupation (home, Characters self-card, profile).
+ * A role no document marks current is labeled most-recent-documented —
+ * never presented as the current job, and never left as whatever stale
+ * string an old extraction wrote into characters.role.
+ */
+export function formatCurrentRoleLabel(
+  currentRole: CareerSummary['currentRole'],
+): { label: string; basis: 'marked-current' | 'most-recent' } | null {
+  if (!currentRole?.title?.trim()) return null;
+  const role = currentRole.company?.trim()
+    ? `${currentRole.title.trim()} at ${currentRole.company.trim()}`
+    : currentRole.title.trim();
+  return currentRole.basis === 'marked-current'
+    ? { label: role, basis: 'marked-current' }
+    : { label: `Most recent documented role: ${role}`, basis: 'most-recent' };
+}
+
 function buildTimeline(
   structured: ParsedResume | null,
   events: Array<{ id: string; title: string; start_time: string | null; end_time: string | null }>

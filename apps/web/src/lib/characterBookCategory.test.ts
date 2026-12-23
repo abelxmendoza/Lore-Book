@@ -162,3 +162,26 @@ describe('buildBookCategoryMetadataPatch', () => {
     expect(patch.family_excluded).toBeNull();
   });
 });
+
+describe('work evidence vs generic family stamp', () => {
+  it('files a colleague stamped family as Professional, not Family', () => {
+    const colleague = char({
+      name: 'Jamie Park',
+      archetype: 'family',
+      role: 'colleague',
+      metadata: { relationship_type: 'family' },
+    });
+    expect(inferredBookCategory(colleague).category).toBe('professional');
+    expect(characterBelongsInFamilyBook(colleague, { onFamilyTree: true })).toBe(false);
+  });
+
+  it('specific kinship still wins over work context', () => {
+    const cousin = char({
+      name: 'Jamie Park',
+      archetype: 'professional',
+      role: 'cousin',
+      metadata: { relationship_to_user: 'cousin' },
+    });
+    expect(characterBelongsInFamilyBook(cousin)).toBe(true);
+  });
+});
