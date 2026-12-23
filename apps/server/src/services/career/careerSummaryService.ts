@@ -92,20 +92,44 @@ export function resolveCurrentRole(employment: SourcedEmployment[]): CareerSumma
   };
 }
 
-/** Merge employment across every resume; dedupe same title/company/start. */
+/**
+ * Merge employment across every resume; dedupe same title/company/start.
+ *
+ * When documents disagree about the same job, the most recently uploaded
+ * document's evidence wins on end-date/current status: an older resume that
+ * marked a job "current" must not overwrite a newer resume's end date for
+ * that job (that resurfaced a former role as Current). Descriptive fields
+ * the winning record omits (location/description) fall back to the older
+ * record; status fields never do.
+ */
 export function mergeEmployment(
   resumes: Array<{ uploaded_at: string; parsed_data: Record<string, unknown> }>
 ): SourcedEmployment[] {
   const byKey = new Map<string, SourcedEmployment>();
   for (const resume of resumes) {
     const structured = pickStructured(resume);
+    const uploadedAt = resume.uploaded_at ?? null;
     for (const job of structured?.employment ?? []) {
       const key = [job.title, job.company, normalizeResumeDate(job.startDate) ?? '']
         .join('|').toLowerCase().replace(/\s+/g, ' ');
       const existing = byKey.get(key);
-      // Prefer the record with an end date / current flag (more complete).
-      if (!existing || (job.isCurrent && !existing.isCurrent) || (job.endDate && !existing.endDate)) {
-        byKey.set(key, { ...job, sourceUploadedAt: resume.uploaded_at ?? null });
+      if (!existing) {
+        byKey.set(key, { ...job, sourceUploadedAt: uploadedAt });
+        continue;
+      }
+      const incoming = uploadedAt ?? '';
+      const current = existing.sourceUploadedAt ?? '';
+      // Newer document wins outright. Within one document, a record carrying
+      // an end date is more specific than a bare "current" duplicate.
+      const wins = incoming > current
+        || (incoming === current && Boolean(job.endDate) && !existing.endDate);
+      if (wins) {
+        byKey.set(key, {
+          ...job,
+          location: job.location ?? existing.location,
+          description: job.description ?? existing.description,
+          sourceUploadedAt: uploadedAt,
+        });
       }
     }
   }

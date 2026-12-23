@@ -512,9 +512,17 @@ export function proposalReadyForAutoCreate(
   return true;
 }
 
-function overlapsExistingArc(
+/**
+ * Overlap guard for auto-create: does an existing arc on the same track
+ * already cover the proposal's span? Open-ended arcs (end_date null) and
+ * active arcs run start → today, matching how swimlane bars draw them —
+ * treating them as ending on their start date let duplicate arcs
+ * auto-create on top of a still-running chapter.
+ */
+export function overlapsExistingArc(
   proposal: Pick<LifeArcProposalDraft, 'track' | 'start_date' | 'end_date'>,
   existing: LifeArc[],
+  now: number = Date.now(),
 ): boolean {
   const start = new Date(proposal.start_date).getTime();
   const end = new Date(proposal.end_date).getTime();
@@ -522,7 +530,7 @@ function overlapsExistingArc(
     if (arc.track !== proposal.track || arc.arc_type === 'occasion') return false;
     if (!arc.start_date) return false;
     const arcStart = new Date(arc.start_date).getTime();
-    const arcEnd = new Date(arc.end_date ?? arc.start_date).getTime();
+    const arcEnd = !arc.end_date || arc.is_active ? now : new Date(arc.end_date).getTime();
     return start <= arcEnd && arcStart <= end;
   });
 }
