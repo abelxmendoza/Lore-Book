@@ -7,6 +7,7 @@ export type UserProfile = {
   id: string;
   email: string;
   name?: string;
+  username?: string;
   bio?: string;
   avatar_url?: string;
   persona?: string;
@@ -73,6 +74,7 @@ export const fetchUserProfile = async (): Promise<UserProfile> => {
           id: user.id,
           email: user.email || '',
           name: user.user_metadata?.full_name || user.user_metadata?.name || '',
+          username: user.user_metadata?.username || '',
           bio: user.user_metadata?.bio || '',
           avatar_url: user.user_metadata?.avatar_url || user.user_metadata?.picture,
           persona: user.user_metadata?.persona,
@@ -88,6 +90,7 @@ export const fetchUserProfile = async (): Promise<UserProfile> => {
       id: user.id,
       email: user.email || '',
       name: user.user_metadata?.full_name || user.user_metadata?.name || '',
+      username: user.user_metadata?.username || '',
       bio: user.user_metadata?.bio || '',
       avatar_url: user.user_metadata?.avatar_url || user.user_metadata?.picture,
       persona: user.user_metadata?.persona,
@@ -100,6 +103,7 @@ export const fetchUserProfile = async (): Promise<UserProfile> => {
 // Update user profile
 export const updateUserProfile = async (updates: {
   name?: string;
+  username?: string;
   bio?: string;
   avatar_url?: string;
   persona?: string;
@@ -129,6 +133,7 @@ export const updateUserProfile = async (updates: {
       id: data.user.id,
       email: data.user.email || '',
       name: data.user.user_metadata?.full_name || data.user.user_metadata?.name || '',
+      username: data.user.user_metadata?.username || '',
       bio: data.user.user_metadata?.bio || '',
       avatar_url: data.user.user_metadata?.avatar_url || data.user.user_metadata?.picture,
       persona: data.user.user_metadata?.persona,

@@ -150,3 +150,31 @@ queue, recent conversations. Removed from home, preserved in tree:
 - `components/career/CareerHomeCard.tsx` — replaced on home by
   `components/home/CurrentRoleLine.tsx` with honest basis labeling
   (marked-current vs most-recent-in-documents).
+
+## Newly aside — account 6→3 tabs (2026-12-22)
+
+Account Center is now three tabs: Profile (absorbs Subscription as
+Plan & Billing), Connected AIs & Imports (absorbs Integrations + the
+ChatGPT import entry), Memory & Data (absorbs Privacy/Activity/Data &
+Export, plus the Living Memory panel moved from Discovery). Legacy
+`?tab=` values resolve via `apps/web/src/lib/accountTabs.ts`;
+`/discovery/living-memory` redirects to `/account?tab=memory`.
+Nothing deleted.
+
+Removed from the UI, preserved in tree / server:
+
+- Fake privacy toggles (profile visibility, show email, allow data
+  sharing, two-factor authentication) — formerly inline in
+  `AccountCenter.tsx` (with its `ToggleRow`). They persisted to
+  `user_privacy_settings` via `/api/user/privacy-settings` (and the
+  `/api/privacy/settings` compat alias) but had zero consumers; the
+  2FA toggle enforced nothing. The endpoints, the
+  `fetchPrivacySettings`/`updatePrivacySettings` client functions in
+  `apps/web/src/api/user.ts`, and the stored rows remain untouched —
+  re-adopt only with a real consumer (e.g. actual MFA enrollment).
+- `apps/web/src/components/security/PrivacySettings.tsx` and
+  `PrivacySecurityPage.tsx` remain as before (see duplicate-surface
+  entry above); their account links now point at `?tab=memory`.
+- Discovery's Living Memory panel entry: `LivingMemoryPanel.tsx`
+  itself is live again inside Account → Memory & Data; only its
+  Discovery route/registry entry was replaced by a redirect.

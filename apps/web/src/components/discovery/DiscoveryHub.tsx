@@ -47,9 +47,6 @@ const ReactionsResiliencePanel = lazy(() =>
 const MemoryManagementPanel = lazy(() =>
   import('./MemoryManagementPanel').then(m => ({ default: m.MemoryManagementPanel }))
 );
-const LivingMemoryPanel = lazy(() =>
-  import('./LivingMemoryPanel').then(m => ({ default: m.LivingMemoryPanel }))
-);
 const ImportLorePanel = lazy(() =>
   import('./ImportLorePanel').then(m => ({ default: m.ImportLorePanel }))
 );
@@ -140,7 +137,8 @@ export const DiscoveryHub = ({ onOpenAppSidebar }: { onOpenAppSidebar?: () => vo
         <Route path="insights"             element={<Navigate to="/discovery/insights-predictions" replace />} />
 
         {/* Data & Control panels */}
-        <Route path="living-memory"        element={<Panel><LivingMemoryPanel /></Panel>} />
+        {/* Living Memory controls moved to Account → Memory & Data (2026-12-22). */}
+        <Route path="living-memory"        element={<Navigate to="/account?tab=memory" replace />} />
         <Route path="import-lore"          element={<Panel><ImportLorePanel /></Panel>} />
         <Route path="memory-management"    element={<Panel><MemoryManagementPanel /></Panel>} />
         <Route path="memory-review"        element={<Panel><MemoryReviewQueuePanel /></Panel>} />

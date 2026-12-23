@@ -37,13 +37,13 @@ describe('MultiAiSection', () => {
   it('opens the connection guide for signed-in visitors', () => {
     auth.user = { id: 'u1' };
     open();
-    expect(screen.getByText('/account?tab=integrations')).toBeInTheDocument();
+    expect(screen.getByText('/account?tab=connected')).toBeInTheDocument();
   });
 
   it('signs visitors in first, then returns them to the guide', () => {
     open();
     expect(screen.getByText('/login')).toBeInTheDocument();
-    expect(consumeAuthReturnPath()).toBe('/account?tab=integrations');
+    expect(consumeAuthReturnPath()).toBe('/account?tab=connected');
   });
 
   it('shows how to install the Claude Code and Muse plugins', () => {

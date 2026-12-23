@@ -89,10 +89,10 @@ export const MultiAiSection = () => {
 
   const connect = () => {
     if (user) {
-      navigate('/account?tab=integrations');
+      navigate('/account?tab=connected');
       return;
     }
-    saveAuthReturnPath('/account', '?tab=integrations');
+    saveAuthReturnPath('/account', '?tab=connected');
     navigate('/login');
   };
 

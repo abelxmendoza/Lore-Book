@@ -11,12 +11,20 @@ import { supabaseAdmin } from '../services/supabaseClient';
 
 const router = Router();
 
-// User profile schema
+// User profile schema. Profile fields live in Supabase auth user_metadata
+// (no profile table, no migration). username is a display handle only:
+// metadata cannot enforce uniqueness, so it is never a login identifier.
 const profileUpdateSchema = z.object({
-  name: z.string().optional(),
-  bio: z.string().optional(),
+  name: z.string().max(120).optional(),
+  username: z
+    .string()
+    .max(30)
+    .regex(/^[A-Za-z0-9_.-]*$/, 'Username may use letters, numbers, underscores, dots, and dashes')
+    .optional(),
+  bio: z.string().max(500).optional(),
   avatar_url: z.string().url().optional(),
   persona: z.string().optional(),
+  phone: z.string().max(32).optional(),
 });
 
 // Privacy settings schema
@@ -67,9 +75,11 @@ router.get('/profile', requireAuth, async (req: AuthenticatedRequest, res) => {
       id: user.id,
       email: user.email || '',
       name: user.user_metadata?.full_name || user.user_metadata?.name || '',
+      username: user.user_metadata?.username || '',
       bio: user.user_metadata?.bio || '',
-      avatar_url: user.user_metadata?.avatar_url || user.user_metadata?.picture || '',
+      avatar_url: user.user_metadata?.custom_avatar_url || user.user_metadata?.avatar_url || user.user_metadata?.picture || '',
       persona: user.user_metadata?.persona || user.user_metadata?.personas?.[0] || '',
+      phone: user.user_metadata?.phone || '',
       created_at: user.created_at,
       updated_at: user.updated_at || user.created_at,
     };
@@ -106,10 +116,12 @@ router.put('/profile', requireAuth, async (req: AuthenticatedRequest, res) => {
       {
         user_metadata: {
           ...(currentUser?.user_metadata || {}),
-          ...(updates.name && { full_name: updates.name, name: updates.name }),
-          ...(updates.bio && { bio: updates.bio }),
+          ...(updates.name !== undefined && { full_name: updates.name, name: updates.name }),
+          ...(updates.username !== undefined && { username: updates.username }),
+          ...(updates.bio !== undefined && { bio: updates.bio }),
           ...(updates.avatar_url && { avatar_url: updates.avatar_url, picture: updates.avatar_url }),
           ...(updates.persona && { persona: updates.persona }),
+          ...(updates.phone !== undefined && { phone: updates.phone }),
         },
       }
     );
@@ -122,9 +134,11 @@ router.put('/profile', requireAuth, async (req: AuthenticatedRequest, res) => {
       id: user.id,
       email: user.email || '',
       name: user.user_metadata?.full_name || user.user_metadata?.name || '',
+      username: user.user_metadata?.username || '',
       bio: user.user_metadata?.bio || '',
-      avatar_url: user.user_metadata?.avatar_url || user.user_metadata?.picture || '',
+      avatar_url: user.user_metadata?.custom_avatar_url || user.user_metadata?.avatar_url || user.user_metadata?.picture || '',
       persona: user.user_metadata?.persona || '',
+      phone: user.user_metadata?.phone || '',
       created_at: user.created_at,
       updated_at: new Date().toISOString(),
     };

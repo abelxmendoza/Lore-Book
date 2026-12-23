@@ -359,8 +359,8 @@ export const Router = () => {
       />
       {/* Canonical: /discovery/continuity (same ContinuityDashboard). */}
       <Route path="/continuity" element={<Navigate to="/discovery/continuity" replace />} />
-      {/* Canonical: Account Center subscription tab. */}
-      <Route path="/subscription" element={<Navigate to="/account?tab=subscription" replace />} />
+      {/* Canonical: Account Center Profile tab, Plan & Billing section. */}
+      <Route path="/subscription" element={<Navigate to="/account?tab=profile" replace />} />
       {/* Canonical: /upgrade (has inbound links; /pricing was orphaned). */}
       <Route path="/pricing" element={<Navigate to="/upgrade" replace />} />
       <Route
@@ -379,8 +379,8 @@ export const Router = () => {
           </LazyRoute>
         } 
       />
-      {/* Canonical: Account Center privacy tab (one privacy surface, one backend). */}
-      <Route path="/privacy" element={<Navigate to="/account?tab=privacy" replace />} />
+      {/* Canonical: Account Center Memory & Data tab (Living Memory, export, delete). */}
+      <Route path="/privacy" element={<Navigate to="/account?tab=memory" replace />} />
 
       {/* Public Routes */}
       <Route 
@@ -459,7 +459,7 @@ export const Router = () => {
       />
       <Route
         path="/settings/integrations"
-        element={<Navigate to="/account?tab=integrations" replace />}
+        element={<Navigate to="/account?tab=connected" replace />}
       />
       <Route
         path="/guide"
