@@ -255,6 +255,73 @@ describe('TimelineSwimlanes zoom scales', () => {
     expect(banner).toHaveTextContent('single-day occasions');
   });
 
+  it('keeps future planned arcs on-canvas past the TODAY line, with future ticks', () => {
+    const dayMs = 86_400_000;
+    const isoDay = (offsetDays: number) =>
+      new Date(Date.now() + offsetDays * dayMs).toISOString().slice(0, 10);
+    const planned = makeArc({
+      id: 'arc-planned',
+      title: 'Planned chapter',
+      start_date: isoDay(30),
+      end_date: isoDay(400),
+      is_active: true,
+    });
+    const recent = makeEntry({ start_time: new Date(Date.now() - 7 * dayMs).toISOString() });
+    const { container } = render(
+      <TimelineSwimlanes
+        arcs={[planned]}
+        arcsByTrack={{ career: [planned] }}
+        activeArcs={[planned]}
+        entries={[recent]}
+        loading={false}
+      />,
+    );
+
+    const bar = screen.getByTestId('swimlane-arc-title').closest('button')!;
+    const barLeft = Number.parseFloat(bar.style.left);
+    const barRight = barLeft + Number.parseFloat(bar.style.width);
+    const todayLine = screen.getByText('TODAY').parentElement!;
+    const todayX = Number.parseFloat(todayLine.style.left);
+    const canvas = screen.getByTestId('swimlane-scroll-viewport').firstElementChild as HTMLElement;
+    const canvasWidth = Number.parseFloat(canvas.style.width);
+
+    // Planned bar starts after today, ends well past it, and fits the canvas.
+    expect(barLeft).toBeGreaterThan(todayX);
+    expect(barRight).toBeGreaterThan(todayX + 100);
+    expect(barRight).toBeLessThanOrEqual(canvasWidth);
+    // Ruler ticks continue past today toward the planned end.
+    const tickButtons = within(container).getAllByRole('button', { name: /jump timeline to/i });
+    expect(
+      tickButtons.some((tick) => Number.parseFloat(tick.style.left) > todayX + 100),
+    ).toBe(true);
+  });
+
+  it('shows month precision in the entry tooltip and detail, not a placeholder day', async () => {
+    const user = userEvent.setup();
+    const monthEntry = makeEntry({
+      start_time: '2025-06-01T00:00:00.000Z',
+      time_precision: 'month',
+      content: 'Sometime that June',
+    });
+    render(
+      <TimelineSwimlanes
+        arcs={[arc]}
+        arcsByTrack={{ career: [arc] }}
+        activeArcs={[arc]}
+        entries={[monthEntry]}
+        loading={false}
+      />,
+    );
+
+    const marker = screen.getByTitle('Sometime that June');
+    fireEvent.mouseEnter(marker);
+    expect(screen.getByText('Jun 2025')).toBeInTheDocument();
+    expect(screen.queryByText(/Jun 1, 2025/)).not.toBeInTheDocument();
+
+    await user.click(marker);
+    expect(screen.getAllByText('Jun 2025').length).toBeGreaterThanOrEqual(1);
+  });
+
   it('era band selection drives the same era state as the pills', async () => {
     const user = userEvent.setup();
     const onSelectEra = vi.fn();

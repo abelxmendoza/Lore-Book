@@ -115,6 +115,34 @@ describe('GeneratedTimelineLibraryPanel', () => {
     expect(onCreateLorebook).toHaveBeenCalledWith(timelines[0]);
   });
 
+  it('labels the span by endpoint precision, not placeholder months', () => {
+    render(
+      <GeneratedTimelineLibraryPanel
+        timelines={[
+          {
+            ...timelines[0],
+            id: 't-year',
+            events: [
+              {
+                id: 'e-year',
+                start_time: '2025-01-01T00:00:00.000Z',
+                content: 'Sometime that year.',
+                time_precision: 'year',
+                time_confidence: 0.8,
+              },
+            ],
+          },
+        ]}
+        onOpen={vi.fn()}
+        onRemove={vi.fn()}
+        variant="page"
+      />,
+    );
+
+    expect(screen.getByText('2025')).toBeInTheDocument();
+    expect(screen.queryByText(/Jan 2025/)).not.toBeInTheDocument();
+  });
+
   it('disables LoreBook when not ready', () => {
     render(
       <GeneratedTimelineLibraryPanel

@@ -66,6 +66,8 @@ export type LivingBiographyCard = {
   recentDevelopments: string[];
   lastUpdated: string | null;
   hasEnoughData: boolean;
+  /** Live journal rows behind a no-snapshot fallback card (exact count when available). */
+  sourceEntryCount?: number;
 };
 
 export type NarrativeIdentityRecall = {
@@ -111,16 +113,10 @@ async function buildLivingBiographyCard(
 ): Promise<LivingBiographyCard> {
 
   if (!bio) {
-    return {
-      name: null,
-      currentChapter: null,
-      topThemes: [],
-      keyPeople: [],
-      currentFocus: [],
-      recentDevelopments: [],
-      lastUpdated: null,
-      hasEnoughData: false,
-    };
+    // No snapshot yet (fresh account) is not the same as no story: if live
+    // journal / character evidence already exists, project an honest
+    // evidence-only card from it instead of claiming "not enough lore".
+    return buildLiveEvidenceCard(userId);
   }
 
   const [currentFocus, recentDevelopments, keyPeople] = await Promise.all([
@@ -146,6 +142,114 @@ async function buildLivingBiographyCard(
   };
 }
 
+type LiveJournalRow = {
+  id?: string;
+  content?: string | null;
+  summary?: string | null;
+  date?: string | null;
+  created_at?: string | null;
+};
+
+/** One honest line per journal row: its stored summary, else its own opening words. */
+function journalDevelopmentLine(row: LiveJournalRow): string | null {
+  const raw = (row.summary?.trim() || row.content?.trim() || '').replace(/\s+/g, ' ');
+  if (!raw) return null;
+  return raw.length > 140 ? `${raw.slice(0, 137).trimEnd()}…` : raw;
+}
+
+const bootstrapLastAttemptAt = new Map<string, number>();
+const BOOTSTRAP_COOLDOWN_MS = 6 * 3_600_000;
+
+/**
+ * Guarded bootstrap: once live evidence exists but no snapshot does, kick a
+ * background biography generation (its own guards still apply — canonical
+ * self + key events/relationships) so the full snapshot catches up. At most
+ * one attempt per user per cooldown, never blocks the card response.
+ */
+function maybeBootstrapInBackground(userId: string): void {
+  if (refreshInFlight.has(userId)) return;
+  const last = bootstrapLastAttemptAt.get(userId) ?? 0;
+  if (Date.now() - last < BOOTSTRAP_COOLDOWN_MS) return;
+  bootstrapLastAttemptAt.set(userId, Date.now());
+  refreshInFlight.add(userId);
+  biographyFoundationService.generateBiography(userId)
+    .then(() => logger.info({ userId }, 'LivingBiography: bootstrap generation complete'))
+    .catch(err => logger.error({ err, userId }, 'LivingBiography: bootstrap generation failed'))
+    .finally(() => refreshInFlight.delete(userId));
+}
+
+/**
+ * Evidence-only card for accounts with live journal/character rows but no
+ * biography snapshot yet. Nothing is synthesized: recent developments are
+ * the user's own journal summaries/opening words, key people are live
+ * characters, and there is no invented chapter or theme.
+ */
+async function buildLiveEvidenceCard(userId: string): Promise<LivingBiographyCard> {
+  const empty: LivingBiographyCard = {
+    name: null,
+    currentChapter: null,
+    topThemes: [],
+    keyPeople: [],
+    currentFocus: [],
+    recentDevelopments: [],
+    lastUpdated: null,
+    hasEnoughData: false,
+  };
+
+  try {
+    const [journalRes, charsRes, keyPeople, currentFocus] = await Promise.all([
+      supabaseAdmin
+        .from('journal_entries')
+        .select('id, content, summary, date, created_at', { count: 'exact' })
+        .eq('user_id', userId)
+        .order('date', { ascending: false })
+        .limit(10),
+      supabaseAdmin
+        .from('characters')
+        .select('id, name, metadata')
+        .eq('user_id', userId),
+      deriveLiveKeyPeople(userId, null),
+      deriveCurrentFocus(userId, null),
+    ]);
+
+    const journalRows = ((journalRes.data ?? []) as LiveJournalRow[])
+      .slice()
+      .sort((a, b) =>
+        new Date(b.date ?? b.created_at ?? 0).getTime() - new Date(a.date ?? a.created_at ?? 0).getTime());
+    const seen = new Set<string>();
+    const recentDevelopments: string[] = [];
+    for (const row of journalRows) {
+      const line = journalDevelopmentLine(row);
+      if (!line || seen.has(line.toLowerCase())) continue;
+      seen.add(line.toLowerCase());
+      recentDevelopments.push(line);
+      if (recentDevelopments.length >= MAX_DEVELOPMENTS) break;
+    }
+
+    if (recentDevelopments.length === 0 && keyPeople.length === 0) return empty;
+
+    const self = (charsRes.data ?? []).find(c =>
+      isSelfCharacterMetadata((c.metadata ?? {}) as Record<string, unknown>, c.name));
+
+    maybeBootstrapInBackground(userId);
+
+    return {
+      name: self?.name ?? null,
+      currentChapter: null,
+      topThemes: [],
+      keyPeople,
+      currentFocus,
+      recentDevelopments,
+      lastUpdated: journalRows[0]?.date ?? journalRows[0]?.created_at ?? null,
+      hasEnoughData: true,
+      sourceEntryCount: journalRes.count ?? journalRows.length,
+    };
+  } catch (err) {
+    logger.warn({ err, userId }, 'LivingBiography: live-evidence fallback failed');
+    return empty;
+  }
+}
+
 /**
  * Authoritative identity-recall projection shared by chat and the About Me UI.
  * It deliberately summarizes the Living Biography card instead of exposing the
@@ -155,7 +259,7 @@ export async function getNarrativeIdentityRecall(userId: string): Promise<Narrat
   const bio = await biographyFoundationService.getBiography(userId);
   const card = await buildLivingBiographyCard(userId, bio);
 
-  if (!bio || !card.hasEnoughData) {
+  if (!card.hasEnoughData) {
     return {
       content: 'I do not have enough grounded biography evidence to summarize you yet.',
       card,
@@ -164,6 +268,20 @@ export async function getNarrativeIdentityRecall(userId: string): Promise<Narrat
         timelineEventCount: 0,
         relationshipCount: 0,
         generatedAt: null,
+      },
+    };
+  }
+
+  if (!bio) {
+    // Live-evidence fallback card: summarize only what the card carries.
+    return {
+      content: formatLiveEvidenceRecall(card),
+      card,
+      provenance: {
+        sourceEntryCount: card.sourceEntryCount ?? card.recentDevelopments.length,
+        timelineEventCount: 0,
+        relationshipCount: card.keyPeople.length,
+        generatedAt: card.lastUpdated,
       },
     };
   }
@@ -230,6 +348,27 @@ export function formatNarrativeIdentityRecall(
   return sections.join('\n\n');
 }
 
+/** Card-only recall for the no-snapshot fallback — same sections, no invented identity detail. */
+export function formatLiveEvidenceRecall(card: LivingBiographyCard): string {
+  const sections: string[] = [];
+  if (card.name) sections.push(`## Core identity\n${card.name}.`);
+  if (card.currentFocus.length > 0) {
+    sections.push(`## Current focus\nRight now, your attention is on ${joinNaturally(card.currentFocus)}.`);
+  }
+  const peopleByCategory = groupPeopleForRecall(card.keyPeople);
+  if (peopleByCategory.length > 0) {
+    sections.push(
+      `## Important relationships\n${peopleByCategory
+        .map(([category, names]) => `${category}: ${joinNaturally(names)}.`)
+        .join(' ')}`,
+    );
+  }
+  if (card.recentDevelopments.length > 0) {
+    sections.push(`## Recent changes\n${card.recentDevelopments.slice(0, 3).map(item => `- ${item}`).join('\n')}`);
+  }
+  return sections.join('\n\n') || 'I do not have enough grounded biography evidence to summarize you yet.';
+}
+
 function joinNaturally(values: string[]): string {
   if (values.length <= 1) return values[0] ?? '';
   if (values.length === 2) return `${values[0]} and ${values[1]}`;
@@ -269,13 +408,13 @@ function groupPeopleForRecall(people: LivingBiographyPerson[]): Array<[string, s
  */
 async function deriveLiveKeyPeople(
   userId: string,
-  bio: BiographyOutput,
+  bio: BiographyOutput | null,
 ): Promise<LivingBiographyPerson[]> {
   try {
     const [{ data: chars }, { data: rels }] = await Promise.all([
       supabaseAdmin
         .from('characters')
-        .select('id, name, archetype, status, metadata, relationship_depth, proximity_level, last_perception_at, updated_at, importance_score')
+        .select('id, name, archetype, role, status, metadata, relationship_depth, proximity_level, last_perception_at, updated_at, importance_score')
         .eq('user_id', userId),
       supabaseAdmin
         .from('character_relationships')
@@ -320,10 +459,39 @@ async function deriveLiveKeyPeople(
       }
       if (candidates.length > 0) return deriveKeyPeople(candidates, { limit: MAX_PEOPLE });
     }
+
+    // No self-anchored relationship rows yet (fresh account): live
+    // non-self characters are still real evidence of who is in the story.
+    const characterCandidates: KeyPersonCandidate[] = characters
+      .filter(c =>
+        !isSelfCharacterMetadata((c.metadata ?? {}) as Record<string, unknown>, c.name)
+        && c.archetype !== 'place'
+        && c.archetype !== 'public_figure'
+        && !evaluateWrongDomain(c.name).wrongDomain)
+      .map(c => {
+        const charMeta = (c.metadata ?? {}) as Record<string, unknown>;
+        const metaType = typeof charMeta.relationship_type === 'string' ? charMeta.relationship_type : null;
+        return {
+          name: c.name,
+          relationship: metaType ?? c.role ?? c.archetype ?? 'mentioned in your story',
+          status: c.status ?? 'active',
+          archetype: c.archetype,
+          evidenceCount: Math.max(1, Math.round((c.importance_score ?? 0) / 10)),
+          lastInteractionAt: c.last_perception_at ?? c.updated_at,
+          relationshipDepth: c.relationship_depth,
+          proximityLevel: c.proximity_level,
+          characterStatus: c.status,
+          metadata: charMeta,
+        };
+      });
+    if (characterCandidates.length > 0) {
+      return deriveKeyPeople(characterCandidates, { limit: MAX_PEOPLE });
+    }
   } catch (err) {
     logger.warn({ err, userId }, 'LivingBiography: live key-people derivation failed, using filtered snapshot');
   }
 
+  if (!bio) return [];
   return deriveKeyPeople(
     bio.facts.relationships
       .filter(r => !evaluateWrongDomain(r.name).wrongDomain)
@@ -344,7 +512,7 @@ async function deriveLiveKeyPeople(
  * soon as quests / future timeline events change — without waiting for a
  * biography snapshot regenerate.
  */
-export async function deriveCurrentFocus(userId: string, bio: BiographyOutput): Promise<string[]> {
+export async function deriveCurrentFocus(userId: string, bio: BiographyOutput | null): Promise<string[]> {
   const focus: string[] = [];
   const seen = new Set<string>();
 
@@ -390,7 +558,7 @@ export async function deriveCurrentFocus(userId: string, bio: BiographyOutput): 
 
   // Snapshot upcoming events only when live sources produced nothing —
   // never pad live focus with potentially stale snapshot strings.
-  if (focus.length === 0) {
+  if (focus.length === 0 && bio) {
     for (const event of bio.facts.upcomingEvents) {
       push(event);
       if (focus.length >= MAX_FOCUS) break;

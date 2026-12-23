@@ -113,7 +113,7 @@ describe('CharacterKnowledgeBase — From your chats', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText(/2 mentions across 2 conversations/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 mentions in your messages across 2 conversations/i)).toBeInTheDocument();
     expect(screen.getByTestId('chat-mention-thread-session-1')).toBeInTheDocument();
     expect(screen.getByTestId('chat-mention-thread-session-2')).toBeInTheDocument();
   });

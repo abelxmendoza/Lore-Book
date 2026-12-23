@@ -95,6 +95,14 @@ vi.mock('../../services/mockDataService', () => ({
   },
 }));
 
+vi.mock('./LifeArcProposalAwakening', () => ({
+  LifeArcProposalAwakening: ({ onArcsChanged }: { onArcsChanged: () => Promise<void> }) => (
+    <button type="button" onClick={() => void onArcsChanged()}>
+      Simulate arcs changed
+    </button>
+  ),
+}));
+
 vi.mock('./TimelineSwimlanes', () => ({
   TimelineSwimlanes: () => <div data-testid="timeline-swimlanes-view">Swimlanes view</div>,
 }));
@@ -178,6 +186,7 @@ import { useStitchedTimeline } from '../../hooks/useStitchedTimeline';
 import { useMockData } from '../../contexts/MockDataContext';
 import { useAuth } from '../../lib/supabase';
 import { subjectTimelineApi } from '../../api/subjectTimeline';
+import { useGeneratedTimelinesLibrary } from '../../hooks/useGeneratedTimelinesLibrary';
 
 function renderOmniTimeline(initialRoute = '/timeline') {
   return render(
@@ -216,6 +225,14 @@ describe('OmniTimeline layout and navigation', () => {
       reload: vi.fn(),
       reorderItems: vi.fn(),
       persistOrder: vi.fn(),
+    } as never);
+    vi.mocked(useGeneratedTimelinesLibrary).mockReturnValue({
+      library: [],
+      saveTimeline: vi.fn(),
+      removeTimeline: vi.fn(),
+      setTimelineCollapsed: vi.fn(),
+      findByQuery: vi.fn(),
+      getById: vi.fn(),
     } as never);
   });
 
@@ -430,6 +447,92 @@ describe('OmniTimeline layout and navigation', () => {
       'My time at Vanguard Robotics',
       undefined,
     );
+  });
+
+  it('treats a cached empty non-mock timeline as a miss and does not persist empty results', async () => {
+    const user = userEvent.setup();
+    const emptySaved = {
+      id: 'saved-empty',
+      query: 'Empty subject',
+      queryKey: 'empty subject',
+      events: [],
+      arcTitles: [],
+      isMock: false,
+      collapsed: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const saveTimeline = vi.fn();
+    vi.mocked(useMockData).mockReturnValue({ useMockData: false } as ReturnType<typeof useMockData>);
+    vi.mocked(useAuth).mockReturnValue({ user: { id: 'user-1' } as never, loading: false } as never);
+    vi.mocked(useGeneratedTimelinesLibrary).mockReturnValue({
+      library: [emptySaved],
+      saveTimeline,
+      removeTimeline: vi.fn(),
+      setTimelineCollapsed: vi.fn(),
+      findByQuery: vi.fn(() => emptySaved),
+      getById: vi.fn(() => emptySaved),
+    } as never);
+    vi.mocked(subjectTimelineApi.compile).mockResolvedValue({
+      query: 'Empty subject',
+      intent: {
+        rawQuery: 'Empty subject',
+        mode: 'SUBJECT_TIMELINE',
+        subjectQuery: 'Empty subject',
+        perspective: 'FIRST_PERSON_EXPERIENCE',
+        expectedPhases: ['prelude'],
+      },
+      subject: null,
+      ambiguity: [],
+      period: null,
+      coverage: { score: 0, coveredPhases: [], missingPhases: ['prelude'], isComplete: false },
+      events: [],
+      contextEvents: [],
+      sources: [],
+      warnings: [],
+    } as never);
+
+    renderOmniTimeline('/timeline?q=Empty%20subject');
+
+    // Regenerates instead of revealing the cached empty result.
+    expect(await screen.findByTestId('timeline-generating-simulation')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /finish generation/i }));
+    expect(await screen.findByTestId('generated-timeline-reveal')).toHaveTextContent(
+      'Empty subject · 0',
+    );
+    expect(subjectTimelineApi.compile).toHaveBeenCalledWith('Empty subject', undefined);
+    expect(saveTimeline).not.toHaveBeenCalled();
+  });
+
+  it('refetches chronology as well as arcs when arcs change', async () => {
+    const user = userEvent.setup();
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    const refetch = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(useMockData).mockReturnValue({ useMockData: false } as ReturnType<typeof useMockData>);
+    vi.mocked(useAuth).mockReturnValue({ user: { id: 'user-1' } as never, loading: false } as never);
+    vi.mocked(useLifeArcs).mockReturnValue({
+      arcs: [],
+      activeArcs: [],
+      arcsByTrack: {},
+      loading: false,
+      error: null,
+      refresh,
+    } as never);
+    vi.mocked(useStitchedTimeline).mockReturnValue({
+      data: null,
+      items: [],
+      loading: false,
+      saving: false,
+      error: null,
+      reload: refetch,
+      reorderItems: vi.fn(),
+      persistOrder: vi.fn(),
+    } as never);
+
+    renderOmniTimeline();
+    await user.click(screen.getByRole('button', { name: 'Simulate arcs changed' }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it('opens the scoped stitched timeline when clicking an active arc in demo mode', async () => {

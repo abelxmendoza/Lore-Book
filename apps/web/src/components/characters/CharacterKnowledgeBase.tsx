@@ -325,8 +325,8 @@ function ChatMentionsByThread({
   return (
     <div className="space-y-3" data-testid="chat-mentions-by-thread">
       <p className="text-[11px] text-white/40">
-        {mentions.length} mention{mentions.length === 1 ? '' : 's'} across {groups.length}{' '}
-        conversation{groups.length === 1 ? '' : 's'}
+        {mentions.length} mention{mentions.length === 1 ? '' : 's'} in your messages across{' '}
+        {groups.length} conversation{groups.length === 1 ? '' : 's'}
       </p>
       {groups.map((group) => {
         const isOpen =

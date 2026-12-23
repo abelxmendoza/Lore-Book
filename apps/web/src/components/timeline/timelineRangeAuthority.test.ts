@@ -171,6 +171,22 @@ describe('timelineRangeAuthority', () => {
     )).toEqual({ drawable: false, reason: 'single_day_span' });
   });
 
+  it('draws future planned arcs instead of calling them invalid', () => {
+    const now = new Date('2026-12-22T12:00:00Z');
+    expect(getSwimlaneArcBarEligibility(
+      arc({ id: 'planned', title: 'Planned', start_date: '2027-02-01', end_date: '2028-02-01', is_active: true }),
+      now,
+    )).toEqual({ drawable: true, reason: null });
+    expect(getSwimlaneArcBarEligibility(
+      arc({ id: 'planned-open', title: 'Planned open', start_date: '2027-02-01', end_date: null, is_active: true }),
+      now,
+    )).toEqual({ drawable: true, reason: null });
+    expect(getSwimlaneArcBarEligibility(
+      arc({ id: 'planned-closed', title: 'Planned closed', start_date: '2027-02-01', end_date: '2027-08-01', is_active: false }),
+      now,
+    )).toEqual({ drawable: true, reason: null });
+  });
+
   it('draws a single-moment present-reaching named era, suppresses other thin evidence', () => {
     const now = new Date('2026-12-22T12:00:00Z');
     expect(getSwimlaneArcBarEligibility(

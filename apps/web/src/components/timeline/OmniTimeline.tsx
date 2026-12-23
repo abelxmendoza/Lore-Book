@@ -206,6 +206,15 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
   const { readiness }                = useLoreReadiness();
   const isDemoMode = !user && (isGuest ? mockEnabled : mockEnabled);
 
+  // A cached empty non-mock timeline is a cache miss, not a result: it
+  // usually means an earlier compile found nothing (or failed soft), and
+  // serving it forever blocks regeneration. Mock empties keep demo behavior.
+  const isUsableCachedTimeline = useCallback(
+    (saved: SavedGeneratedTimeline | undefined): boolean =>
+      Boolean(saved) && (saved!.isMock || saved!.events.length > 0),
+    [],
+  );
+
   const {
     arcs,
     activeArcs,
@@ -293,6 +302,12 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
     void refetchChronology();
   }, [refreshArcs, refetchChronology]);
 
+  // Arc mutations (create/merge/repair) can change which moments the
+  // chronology projects, so refresh both feeds, not just the arcs.
+  const handleArcsChanged = useCallback(async () => {
+    await Promise.all([refreshArcs(), refetchChronology()]);
+  }, [refreshArcs, refetchChronology]);
+
   const statsLabel = useMemo(() => {
     if (isDemoMode) return 'Demo';
     if (displayArcs.length > 0) {
@@ -321,8 +336,8 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
   useEffect(() => {
     if (!urlQuery.trim()) return;
     const cached = findByQuery(urlQuery);
-    if (cached) setActiveTimelineId(cached.id);
-  }, [urlQuery, findByQuery]);
+    if (cached && isUsableCachedTimeline(cached)) setActiveTimelineId(cached.id);
+  }, [urlQuery, findByQuery, isUsableCachedTimeline]);
 
   const computeFreshReveal = useCallback(
     (query: string): { events: GeneratedTimelineEvent[]; isMock: boolean } => {
@@ -338,6 +353,20 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
   );
 
   const openSavedTimeline = useCallback((saved: SavedGeneratedTimeline) => {
+    if (!isDemoMode && !isUsableCachedTimeline(saved)) {
+      // Empty non-mock cache entry: regenerate instead of revealing nothing.
+      setGenInput(saved.query);
+      setGenQuery(saved.query);
+      setActiveTimelineId(null);
+      setRevealCollapsed(false);
+      setSubjectCompilation(null);
+      setSubjectCompileError(null);
+      selectedCompileSubjectRef.current = null;
+      shouldPersistRef.current = true;
+      setGenPhase('generating');
+      if (isMobile) setGenSearchOpen(false);
+      return;
+    }
     setGenInput(saved.query);
     setGenQuery(saved.query);
     setActiveTimelineId(saved.id);
@@ -354,7 +383,7 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
     );
     setGenPhase('revealed');
     if (isMobile) setGenSearchOpen(false);
-  }, [isMobile]);
+  }, [isMobile, isDemoMode, isUsableCachedTimeline]);
 
   const generateFor = useCallback((
     raw: string,
@@ -367,10 +396,11 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
 
     if (!options?.forceRegenerate) {
       const cached = findByQuery(q);
-      if (cached) {
+      if (cached && isUsableCachedTimeline(cached)) {
         openSavedTimeline(cached);
         return;
       }
+      // Empty non-mock cache entry falls through and regenerates.
     }
 
     setActiveTimelineId(null);
@@ -381,7 +411,7 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
     shouldPersistRef.current = true;
     setGenPhase(options?.instant && isDemoMode ? 'revealed' : 'generating');
     if (isMobile) setGenSearchOpen(false);
-  }, [findByQuery, openSavedTimeline, isMobile, isDemoMode]);
+  }, [findByQuery, openSavedTimeline, isMobile, isDemoMode, isUsableCachedTimeline]);
 
   const handleOpenArcTimeline = useCallback((arc: LifeArc) => {
     setStitchedArc(arc);
@@ -505,10 +535,13 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
   }, []);
 
   const activeSaved = useMemo(() => {
-    if (activeTimelineId) return getById(activeTimelineId);
-    if (genQuery.trim()) return findByQuery(genQuery);
-    return undefined;
-  }, [activeTimelineId, genQuery, getById, findByQuery]);
+    const saved = activeTimelineId
+      ? getById(activeTimelineId)
+      : genQuery.trim()
+        ? findByQuery(genQuery)
+        : undefined;
+    return isUsableCachedTimeline(saved) ? saved : undefined;
+  }, [activeTimelineId, genQuery, getById, findByQuery, isUsableCachedTimeline]);
 
   // A real deep link has no client-side result to reveal. Preserve instant Demo
   // Mode previews, but send authenticated queries through the compiler.
@@ -681,6 +714,9 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
     if (!isDemoMode && subjectCompilation?.query !== genQuery) return;
     shouldPersistRef.current = false;
     const fresh = computeFreshReveal(genQuery);
+    // Never persist an empty non-mock result — it would be served as a
+    // cached "no moments" answer and block regeneration (see above).
+    if (!fresh.isMock && fresh.events.length === 0) return;
     const saved = saveTimeline({
       query: genQuery,
       events: fresh.events,
@@ -815,7 +851,7 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
               enabled={Boolean(user) && !isDemoMode}
               canonicalItemCount={entries.length}
               arcs={arcs}
-              onArcsChanged={refreshArcs}
+              onArcsChanged={handleArcsChanged}
               onUpdateArc={updateArc}
               onDeleteArc={deleteArc}
             />

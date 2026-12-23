@@ -93,7 +93,10 @@ export function LifeArcProposalAwakening({ enabled, canonicalItemCount, arcs, on
     }
   };
 
-  const showBuild = !loading && proposals.length === 0 && canonicalItemCount > 0;
+  // Show the build CTA even with zero canonical items on the timeline:
+  // a fresh user's dated lore may not be projected yet, and the empty
+  // swimlanes state points here — hiding it left that instruction dangling.
+  const showBuild = !loading && proposals.length === 0;
   const singleDayCount = (suppressed.single_day_span ?? 0) + (suppressed.occasion ?? 0);
   const activeProposal = openProposal
     ? proposals.find((proposal) => proposal.id === openProposal.id) ?? openProposal
@@ -205,10 +208,14 @@ export function LifeArcProposalAwakening({ enabled, canonicalItemCount, arcs, on
               <div>
                 <p className="flex items-center gap-2 text-sm font-semibold text-white">
                   <Sparkles className="h-4 w-4 text-violet-300" />
-                  We found lore and can build your life arcs
+                  {canonicalItemCount > 0
+                    ? 'We found lore and can build your life arcs'
+                    : 'Build your life arcs from your lore'}
                 </p>
                 <p className="mt-1 text-xs text-white/50">
-                  Review evidence-backed suggestions before anything is added to your Swimlanes.
+                  {canonicalItemCount > 0
+                    ? 'Review evidence-backed suggestions before anything is added to your Swimlanes.'
+                    : 'No dated moments are on your timeline yet. Building checks your lore for dated chapters and suggests arcs for your review — nothing is added without your approval, and if there is no dated lore yet, share some in chat or journal first.'}
                 </p>
               </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">

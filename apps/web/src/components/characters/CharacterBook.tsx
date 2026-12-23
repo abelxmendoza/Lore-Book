@@ -3542,6 +3542,15 @@ export const CharacterBook = () => {
     return buildSyntheticMainCharacter(user);
   }, [characters, user]);
 
+  // Header count: the hero card is you, so count everyone else as people
+  // and name the hero explicitly ("1 person + you") instead of a bare
+  // total that silently includes/excludes the self row depending on data.
+  const peopleCount = useMemo(
+    () => characters.filter((char) => !isSelfCharacter(char) && char.archetype !== 'place').length,
+    [characters],
+  );
+  const peopleCountLabel = `${peopleCount} ${peopleCount === 1 ? 'person' : 'people'} + you`;
+
   // Group characters by importance level (for "By role" view)
   const groupedByImportance = useMemo(() => {
     const groups: Record<string, Character[]> = {};
@@ -4132,7 +4141,7 @@ export const CharacterBook = () => {
           <div>
             <h2 className="text-lg sm:text-xl font-semibold text-white">Character Book</h2>
             <p className="text-xs sm:text-sm text-white/60 mt-1">
-              {characters.length} total · {filteredCharacters.length} shown
+              {peopleCountLabel} · {filteredCharacters.length} shown
               {loading && ' · Loading...'}
             </p>
             <BookTrustSummary domain="characters" className="mt-1" />
@@ -4340,7 +4349,8 @@ export const CharacterBook = () => {
                       Character Book
                     </h3>
                     <p className="text-[10px] sm:text-xs text-white/40 mt-0.5">
-                      Page {currentPage}/{totalPages} · {filteredCharacters.length} characters
+                      Page {currentPage}/{totalPages} · {filteredCharacters.length}{' '}
+                      {filteredCharacters.length === 1 ? 'person' : 'people'} + you
                     </p>
                   </div>
                 </div>

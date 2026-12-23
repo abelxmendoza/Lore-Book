@@ -15,6 +15,8 @@ vi.mock('../../../hooks/useLoreReadinessQuests', () => ({
         label: 'Career & work',
         prompt: 'Tell me about your first real job — what you learned and how it changed you.',
         progress: 0.55,
+        memoryCount: 1,
+        memoriesNeeded: 4,
       },
       {
         id: 'demo-family',
@@ -22,6 +24,8 @@ vi.mock('../../../hooks/useLoreReadinessQuests', () => ({
         label: 'Family',
         prompt: 'Share a memory from home that still shapes who you are today.',
         progress: 0.4,
+        memoryCount: 2,
+        memoriesNeeded: 2,
       },
     ],
   }),
@@ -35,7 +39,8 @@ describe('LoreReadinessQuestChips', () => {
   it('renders quest suggestions', () => {
     render(<LoreReadinessQuestChips onSelectPrompt={vi.fn()} />);
     expect(screen.getByText('Fill knowledge gaps for lorebooks')).toBeInTheDocument();
-    expect(screen.getByText(/Career & work · 55%/)).toBeInTheDocument();
+    expect(screen.getByText(/Career & work · 1 memory so far · 4 more to unlock/)).toBeInTheDocument();
+    expect(screen.queryByText(/55%/)).not.toBeInTheDocument();
   });
 
   it('can be dismissed with the close button', async () => {
@@ -62,14 +67,14 @@ describe('LoreReadinessQuestChips', () => {
     const user = userEvent.setup();
     render(<LoreReadinessQuestChips onSelectPrompt={vi.fn()} />);
 
-    expect(screen.getByText(/Career & work · 55%/)).toBeInTheDocument();
+    expect(screen.getByText(/Career & work · 1 memory so far · 4 more to unlock/)).toBeInTheDocument();
 
     await user.click(screen.getByTestId('lore-readiness-quests-toggle'));
-    expect(screen.queryByText(/Career & work · 55%/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Career & work · 1 memory so far · 4 more to unlock/)).not.toBeInTheDocument();
     expect(screen.getByText('Fill knowledge gaps for lorebooks')).toBeInTheDocument();
 
     await user.click(screen.getByTestId('lore-readiness-quests-toggle'));
-    expect(screen.getByText(/Career & work · 55%/)).toBeInTheDocument();
+    expect(screen.getByText(/Career & work · 1 memory so far · 4 more to unlock/)).toBeInTheDocument();
   });
 
   it('stays collapsed across remounts in the same session', async () => {
@@ -79,7 +84,7 @@ describe('LoreReadinessQuestChips', () => {
     first.unmount();
 
     render(<LoreReadinessQuestChips onSelectPrompt={vi.fn()} />);
-    expect(screen.queryByText(/Career & work · 55%/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Career & work · 1 memory so far · 4 more to unlock/)).not.toBeInTheDocument();
     expect(screen.getByText('Fill knowledge gaps for lorebooks')).toBeInTheDocument();
   });
 });

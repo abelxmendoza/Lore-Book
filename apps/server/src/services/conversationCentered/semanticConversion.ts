@@ -24,6 +24,8 @@ export type ConversionContext = {
   // `undefined` = message-level resolution did not run (fall back to per-unit);
   // `[]` = it ran and found nothing (no subject person, no extra LLM call).
   resolvedEntities?: Array<{ id: string; type: string; name: string }>;
+  /** True when reprocessing a stored unit after the fact (journal backfill). */
+  backfill?: boolean;
 };
 
 export type ConversionResult = {
@@ -44,6 +46,12 @@ export type ConversionResult = {
 export type GroundedExperienceDate = {
   /** ISO calendar date (YYYY-MM-DD) handed to the journal writer. */
   date: string;
+  /**
+   * Inclusive end of the grounded period for month/year precision
+   * ("June 2024" → 2024-06-30, "in 2019" → 2019-12-31). Null for
+   * day-precision dates, which are their own end.
+   */
+  occurredEnd: string | null;
   temporalSource: TemporalSource;
   precision: TemporalPrecision;
   /** The wording/metadata key the date came from, for provenance. */
@@ -52,9 +60,11 @@ export type GroundedExperienceDate = {
 
 export type ExperienceJournalDecision = {
   shouldJournal: boolean;
-  reason: 'ongoing' | 'explicit_date' | 'none';
+  reason: 'ongoing' | 'explicit_date' | 'decision' | 'dated_claim' | 'none';
   temporalScope: string;
   groundedDate: GroundedExperienceDate | null;
+  /** DECISION units are intent, not confirmed occurrence. */
+  planned?: boolean;
 };
 
 const TEMPORAL_SOURCES: ReadonlySet<string> = new Set([
@@ -109,6 +119,21 @@ function isoCalendarDate(year: number, month: number, day: number): string | nul
   return `${year}-${pad(month)}-${pad(day)}`;
 }
 
+/** Inclusive last day of a month/year-precision period starting at `date`. */
+export function endOfPeriodIso(date: string, precision: TemporalPrecision): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (precision === 'year') return isoCalendarDate(year, 12, 31);
+  if (precision === 'month') {
+    // Day 0 of the next month is the last day of this one (leap-safe).
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return isoCalendarDate(year, month, lastDay);
+  }
+  return null;
+}
+
 /** Explicit calendar date stated in the unit content, most specific first. */
 function groundedDateFromContent(content: string): GroundedExperienceDate | null {
   const text = content ?? '';
@@ -119,7 +144,13 @@ function groundedDateFromContent(content: string): GroundedExperienceDate | null
     precision: TemporalPrecision,
   ): GroundedExperienceDate | null =>
     match && date
-      ? { date, temporalSource: 'user_stated', precision, expression: match[0] }
+      ? {
+          date,
+          occurredEnd: endOfPeriodIso(date, precision),
+          temporalSource: 'user_stated',
+          precision,
+          expression: match[0],
+        }
       : null;
 
   // 2024-06-05
@@ -152,6 +183,17 @@ function groundedDateFromContent(content: string): GroundedExperienceDate | null
 
   // in June 2024 — month precision
   match = new RegExp(`\\b(?:in|during)\\s+(${monthAlt})\\.?\\s+(\\d{4})\\b`, 'i').exec(text);
+  hit = found(
+    match,
+    match && isoCalendarDate(+match[2], MONTHS[match[1].toLowerCase()], 1),
+    'month',
+  );
+  if (hit) return hit;
+
+  // Bare June 2024 — month precision ("I graduated June 2024", "June 2024
+  // was when we moved"). A month name + year is an explicit period claim;
+  // a bare year alone still is not (see below).
+  match = new RegExp(`\\b(${monthAlt})\\.?\\s+(\\d{4})\\b`, 'i').exec(text);
   hit = found(
     match,
     match && isoCalendarDate(+match[2], MONTHS[match[1].toLowerCase()], 1),
@@ -195,14 +237,22 @@ function groundedDateFromMetadata(unit: ExtractedUnit): GroundedExperienceDate |
           : typeof bag.temporal_precision === 'string'
             ? bag.temporal_precision
             : null;
+      const precision = (rawPrecision && TEMPORAL_PRECISIONS.has(rawPrecision)
+        ? rawPrecision
+        : 'date') as TemporalPrecision;
+      const explicitEnd = ['occurred_end', 'occurredEnd', 'end_date']
+        .map((endKey) => bag[endKey])
+        .find((endValue): endValue is string => typeof endValue === 'string' && !!endValue.trim());
+      const parsedEnd = explicitEnd ? Date.parse(explicitEnd) : NaN;
       return {
         date: iso.slice(0, 10),
+        occurredEnd: Number.isFinite(parsedEnd)
+          ? new Date(parsedEnd).toISOString().slice(0, 10)
+          : endOfPeriodIso(iso.slice(0, 10), precision),
         temporalSource: (rawSource && TEMPORAL_SOURCES.has(rawSource)
           ? rawSource
           : 'user_stated') as TemporalSource,
-        precision: (rawPrecision && TEMPORAL_PRECISIONS.has(rawPrecision)
-          ? rawPrecision
-          : 'date') as TemporalPrecision,
+        precision,
         expression: key,
       };
     }
@@ -250,6 +300,39 @@ export function decideExperienceJournal(unit: ExtractedUnit): ExperienceJournalD
 }
 
 /**
+ * Journal floor across unit types. EXPERIENCE keeps its ongoing/dated rules.
+ * DECISION and CLAIM units journal only with an explicit grounded date —
+ * "I decided to move in June 2024", "our wedding is September 12, 2027" are
+ * dated life events that otherwise never reach the journal/timeline — while
+ * undated decisions/claims stay out (they are intent/assertion, not events).
+ * DECISION entries carry planned metadata: a decision is intent, not a
+ * confirmed occurrence.
+ */
+export function decideUnitJournal(unit: ExtractedUnit): ExperienceJournalDecision {
+  if (unit.metadata?.source === 'ai_interpretation') {
+    return { shouldJournal: false, reason: 'none', temporalScope: 'UNKNOWN', groundedDate: null };
+  }
+  if (unit.type === 'EXPERIENCE') return decideExperienceJournal(unit);
+  if (unit.type === 'DECISION' || unit.type === 'CLAIM') {
+    const groundedDate = explicitGroundedDateForExperience(unit);
+    if (!groundedDate) {
+      return { shouldJournal: false, reason: 'none', temporalScope: 'UNKNOWN', groundedDate: null };
+    }
+    const planned = unit.type === 'DECISION';
+    return {
+      shouldJournal: true,
+      reason: planned ? 'decision' : 'dated_claim',
+      temporalScope:
+        (typeof unit.metadata?.temporal_scope === 'string' && unit.metadata.temporal_scope) ||
+        (planned ? 'PLANNED' : 'UNKNOWN'),
+      groundedDate,
+      planned,
+    };
+  }
+  return { shouldJournal: false, reason: 'none', temporalScope: 'UNKNOWN', groundedDate: null };
+}
+
+/**
  * Converts semantic units into memory artifacts
  * This is the finalization layer that commits understanding to memory
  */
@@ -277,9 +360,13 @@ export class SemanticConversionService {
 
         // EXPERIENCE → journal_entries when ONGOING, or when it carries an
         // explicit grounded date (dated life event — see journal floor above).
+        // DECISION / CLAIM → journal_entries only with a grounded date.
         // Skip journal entry creation for AI responses (they're interpretations, not facts)
-        if (unit.type === 'EXPERIENCE' && unit.metadata?.source !== 'ai_interpretation') {
-          const decision = decideExperienceJournal(unit);
+        if (
+          (unit.type === 'EXPERIENCE' || unit.type === 'DECISION' || unit.type === 'CLAIM') &&
+          unit.metadata?.source !== 'ai_interpretation'
+        ) {
+          const decision = decideUnitJournal(unit);
           if (decision.shouldJournal) {
             const entryId = await this.convertExperienceToEntry(unit, context, decision);
             if (entryId) {
@@ -376,8 +463,8 @@ export class SemanticConversionService {
   }
 
   /**
-   * Convert a journal-worthy EXPERIENCE unit (ONGOING pattern or explicitly
-   * dated life event) to a journal_entry. The entry writer
+   * Convert a journal-worthy unit (EXPERIENCE ongoing/dated, DECISION or
+   * CLAIM with a grounded date) to a journal_entry. The entry writer
    * (memoryService.saveEntry) accepts an explicit occurrence `date` +
    * `temporalSource` + `occurrencePrecision`, which is what grounds the entry
    * on the timeline; the same facts are mirrored into metadata
@@ -392,7 +479,10 @@ export class SemanticConversionService {
     try {
       // Extract tags from content
       const tags = this.extractTags(unit.content);
-      tags.push(decision.reason === 'ongoing' ? 'ongoing' : 'dated-event');
+      if (decision.reason === 'ongoing') tags.push('ongoing');
+      else if (decision.reason === 'decision') tags.push('decision', 'planned', 'dated-event');
+      else if (decision.reason === 'dated_claim') tags.push('dated-claim', 'dated-event');
+      else tags.push('dated-event');
 
       // Fixed: Use unit's own utterance_id if available
       const utteranceId = unit.utterance_id ?? context.utteranceId;
@@ -407,6 +497,7 @@ export class SemanticConversionService {
         ...(grounded
           ? {
               date: grounded.date,
+              ...(grounded.occurredEnd ? { occurredEnd: grounded.occurredEnd } : {}),
               temporalSource: grounded.temporalSource,
               occurrencePrecision: grounded.precision,
             }
@@ -414,10 +505,16 @@ export class SemanticConversionService {
         metadata: {
           temporal_scope: decision.temporalScope,
           journal_reason: decision.reason,
+          unit_type: unit.type,
+          ...(decision.planned
+            ? { planned: true, occurrence_status: 'planned' }
+            : {}),
+          ...(context.backfill ? { journal_backfill: true } : {}),
           ...(grounded
             ? {
                 event_date: grounded.date,
                 occurred_at: grounded.date,
+                ...(grounded.occurredEnd ? { occurred_end: grounded.occurredEnd } : {}),
                 temporal_source: grounded.temporalSource,
                 temporal_expression: grounded.expression,
                 time_precision: grounded.precision,
@@ -436,7 +533,8 @@ export class SemanticConversionService {
         entryId: entry.id,
         reason: decision.reason,
         ...(grounded ? { eventDate: grounded.date } : {}),
-      }, 'Converted EXPERIENCE unit to journal_entry');
+        unitType: unit.type,
+      }, 'Converted unit to journal_entry');
 
       return entry.id;
     } catch (error) {

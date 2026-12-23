@@ -19,6 +19,8 @@ vi.mock('../../src/logger', () => ({
 import {
   semanticConversionService,
   decideExperienceJournal,
+  decideUnitJournal,
+  endOfPeriodIso,
   explicitGroundedDateForExperience,
 } from '../../src/services/conversationCentered/semanticConversion';
 
@@ -185,5 +187,129 @@ describe('convertUnitsToMemoryArtifacts — journal floor wiring', () => {
       }),
     );
     expect(saveEntry.mock.calls[0][0].date).toBeUndefined();
+  });
+});
+
+describe('bare Month YYYY grounding + end-of-period occurredEnd', () => {
+  it.each([
+    ['I graduated June 2024.', '2024-06-01', '2024-06-30'],
+    ['June 2024 was when we moved.', '2024-06-01', '2024-06-30'],
+    ['I moved to Austin in June 2024.', '2024-06-01', '2024-06-30'],
+    ['We met Feb 2024.', '2024-02-01', '2024-02-29'],
+    ['I moved to Austin in 2019.', '2019-01-01', '2019-12-31'],
+  ])('grounds %j as %s..%s', (content, date, occurredEnd) => {
+    expect(explicitGroundedDateForExperience(unit(content))).toMatchObject({
+      date,
+      occurredEnd,
+    });
+  });
+
+  it('day-precision dates have no separate period end', () => {
+    expect(explicitGroundedDateForExperience(unit('I graduated on June 5, 2024.')))
+      .toMatchObject({ date: '2024-06-05', occurredEnd: null });
+    expect(endOfPeriodIso('2024-06-05', 'date')).toBeNull();
+    expect(endOfPeriodIso('2023-02-01', 'month')).toBe('2023-02-28');
+    expect(endOfPeriodIso('2019-01-01', 'year')).toBe('2019-12-31');
+  });
+
+  it('passes occurredEnd through to the journal writer + metadata', async () => {
+    vi.clearAllMocks();
+    saveEntry.mockResolvedValue({ id: 'entry-1' });
+    await semanticConversionService.convertUnitsToMemoryArtifacts(
+      [unit('I graduated June 2024.')],
+      ctx as any,
+    );
+    expect(saveEntry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        date: '2024-06-01',
+        occurredEnd: '2024-06-30',
+        occurrencePrecision: 'month',
+        metadata: expect.objectContaining({
+          occurred_at: '2024-06-01',
+          occurred_end: '2024-06-30',
+          time_precision: 'month',
+        }),
+      }),
+    );
+  });
+});
+
+describe('DECISION + dated CLAIM journal floor', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    saveEntry.mockResolvedValue({ id: 'entry-1' });
+  });
+
+  it('journals a dated DECISION with planned metadata', async () => {
+    const decisionUnit = unit('I decided to move to Austin in June 2024.', {}, { type: 'DECISION' });
+    expect(decideUnitJournal(decisionUnit)).toMatchObject({
+      shouldJournal: true,
+      reason: 'decision',
+      planned: true,
+    });
+    const result = await semanticConversionService.convertUnitsToMemoryArtifacts(
+      [decisionUnit],
+      ctx as any,
+    );
+    expect(result.journalEntries).toEqual(['entry-1']);
+    expect(saveEntry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        date: '2024-06-01',
+        occurredEnd: '2024-06-30',
+        tags: expect.arrayContaining(['decision', 'planned']),
+        metadata: expect.objectContaining({
+          journal_reason: 'decision',
+          unit_type: 'DECISION',
+          planned: true,
+          occurrence_status: 'planned',
+          extracted_unit_id: 'u1',
+        }),
+      }),
+    );
+  });
+
+  it('journals a dated CLAIM without planned metadata', async () => {
+    const claimUnit = unit('Our wedding is September 12, 2027.', {}, { type: 'CLAIM' });
+    expect(decideUnitJournal(claimUnit)).toMatchObject({
+      shouldJournal: true,
+      reason: 'dated_claim',
+      planned: false,
+    });
+    const result = await semanticConversionService.convertUnitsToMemoryArtifacts(
+      [claimUnit],
+      ctx as any,
+    );
+    expect(result.journalEntries).toEqual(['entry-1']);
+    expect(saveEntry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        date: '2027-09-12',
+        metadata: expect.objectContaining({
+          journal_reason: 'dated_claim',
+          unit_type: 'CLAIM',
+        }),
+      }),
+    );
+    expect(saveEntry.mock.calls[0][0].metadata.planned).toBeUndefined();
+  });
+
+  it.each([
+    ['DECISION', 'I decided to move to Austin.'],
+    ['CLAIM', 'Austin is where I live now.'],
+  ])('does not journal an undated %s', async (type, content) => {
+    const result = await semanticConversionService.convertUnitsToMemoryArtifacts(
+      [unit(content, {}, { type })],
+      ctx as any,
+    );
+    expect(result.journalEntries).toEqual([]);
+    expect(saveEntry).not.toHaveBeenCalled();
+  });
+
+  it('does not journal an AI-interpretation DECISION even when dated', async () => {
+    const result = await semanticConversionService.convertUnitsToMemoryArtifacts(
+      [unit('You decided to move in June 2024.', { source: 'ai_interpretation' }, { type: 'DECISION' })],
+      ctx as any,
+    );
+    expect(result.journalEntries).toEqual([]);
+    expect(saveEntry).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+const { backfillJournalFromExtractedUnits } = vi.hoisted(() => ({
+  backfillJournalFromExtractedUnits: vi.fn(),
+}));
+
+vi.mock('../../conversationCentered/journalBackfillService', () => ({
+  backfillJournalFromExtractedUnits,
+}));
+
 import { stitchedTimelineService, type StitchedTimelineItem } from '../../chronologyV2/stitchedTimelineService';
 
 import { arcService, type LifeArc } from './arcService';
@@ -358,6 +366,38 @@ describe('LifeArcProposalService build — autoCreateReady', () => {
 
     expect(createReadyArcsSpy).not.toHaveBeenCalled();
     expect(result.autoCreated).toBeUndefined();
+  });
+
+  it('backfills the journal before proposals on persist builds, never on dry runs', async () => {
+    const order: string[] = [];
+    backfillJournalFromExtractedUnits.mockImplementation(async () => {
+      order.push('backfill');
+      return {
+        scanned: 1,
+        alreadyJournaled: 0,
+        eligible: 1,
+        journaled: 1,
+        skipped: 0,
+        journalEntryIds: ['entry-1'],
+      };
+    });
+    vi.spyOn(stitchedTimelineService, 'getStitchedTimeline').mockImplementation(async () => {
+      order.push('audit');
+      return { items: [], unresolved_items: [], data_errors: [] } as never;
+    });
+    vi.spyOn(arcService, 'listForUser').mockResolvedValue([]);
+    const service = new LifeArcProposalService();
+    vi.spyOn(service, 'list').mockResolvedValue([]);
+
+    const dryRun = await service.build('synthetic-user', false, { backfillJournal: true });
+    expect(backfillJournalFromExtractedUnits).not.toHaveBeenCalled();
+    expect(dryRun.journalBackfill).toBeUndefined();
+
+    order.length = 0;
+    const result = await service.build('synthetic-user', true, { backfillJournal: true });
+    expect(backfillJournalFromExtractedUnits).toHaveBeenCalledWith('synthetic-user');
+    expect(order).toEqual(['backfill', 'audit']);
+    expect(result.journalBackfill).toMatchObject({ journaled: 1 });
   });
 });
 

@@ -8,6 +8,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { SavedGeneratedTimeline } from '../../lib/generatedTimelinesLibrary';
+import { formatEventDateShort } from './timelineEventUtils';
 
 type LorebookAvailability = {
   canCreate: boolean;
@@ -68,15 +69,30 @@ function formatWhen(iso: string): string {
 }
 
 function spanLabel(events: SavedGeneratedTimeline['events']): string | null {
-  const times = events
-    .map((e) => new Date(e.start_time).getTime())
-    .filter((t) => Number.isFinite(t));
-  if (times.length === 0) return null;
-  const min = new Date(Math.min(...times));
-  const max = new Date(Math.max(...times));
-  const opts: Intl.DateTimeFormatOptions = { month: 'short', year: 'numeric' };
-  const a = min.toLocaleDateString(undefined, opts);
-  const b = max.toLocaleDateString(undefined, opts);
+  const dated = events.filter((e) => Number.isFinite(new Date(e.start_time).getTime()));
+  if (dated.length === 0) return null;
+  const sorted = [...dated].sort(
+    (x, y) => new Date(x.start_time).getTime() - new Date(y.start_time).getTime(),
+  );
+  // Precision-aware endpoints: a year-precision edge reads "2025", not
+  // "Jan 2025"; month/approximate edges keep their honest granularity.
+  // Day-precision edges collapse to month + year for the compact card span.
+  const endpoint = (e: SavedGeneratedTimeline['events'][number]) =>
+    e.time_precision === 'year' ||
+    e.time_precision === 'month' ||
+    e.time_precision === 'approximate' ||
+    e.occurrence_status === 'unresolved'
+      ? formatEventDateShort(
+          e.start_time,
+          e.occurrence_status === 'unresolved' ? 'approximate' : e.time_precision,
+          e.time_confidence,
+        )
+      : new Date(e.start_time).toLocaleDateString(undefined, {
+          month: 'short',
+          year: 'numeric',
+        });
+  const a = endpoint(sorted[0]);
+  const b = endpoint(sorted[sorted.length - 1]);
   return a === b ? a : `${a} – ${b}`;
 }
 

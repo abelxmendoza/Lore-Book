@@ -155,8 +155,16 @@ export function getSwimlaneArcBarEligibility(
   const start = new Date(arc.start_date).getTime();
   // Mirror of server lifeArcBarEligibility: open-ended or active arcs are
   // ongoing (start -> today) and draw; same-day suppression is closed-only.
+  // Future planned arcs are the exception: a future end_date is their real
+  // end, and a future start with no end yet must not read as invalid just
+  // because "today" precedes it.
   const ongoing = !arc.end_date || arc.is_active === true;
-  const end = ongoing ? now.getTime() : new Date(arc.end_date as string).getTime();
+  const declaredEnd = arc.end_date ? new Date(arc.end_date).getTime() : Number.NaN;
+  const end = Number.isFinite(declaredEnd) && declaredEnd > now.getTime()
+    ? declaredEnd
+    : ongoing
+      ? Math.max(now.getTime(), start)
+      : declaredEnd;
   if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
     return { drawable: false, reason: 'invalid_dates' };
   }

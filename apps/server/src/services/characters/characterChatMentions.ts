@@ -77,11 +77,12 @@ export async function loadCharacterChatMentions(
     const entityIds = (row.metadata as { entity_ids?: string[] } | null)?.entity_ids ?? [];
     const byEntityId = entityIds.includes(characterId);
     const matchedName = findMatchedNeedle(row.content ?? '', needles);
-    // User messages: entity id or name/alias. Assistant: only when entity id is tagged
-    // (avoids flooding the list with every Lore reply that happens to say a common name).
+    // Mentions are the user's own chat messages. Assistant replies that echo
+    // the name back are not new evidence and double-count the same turn, so
+    // they never enter the list (or its count).
     const role = row.role === 'assistant' ? 'assistant' : 'user';
-    const matches =
-      role === 'assistant' ? byEntityId : byEntityId || Boolean(matchedName);
+    if (role === 'assistant') return;
+    const matches = byEntityId || Boolean(matchedName);
     if (!matches) return;
     seen.add(row.id);
     mentions.push({
@@ -105,7 +106,7 @@ export async function loadCharacterChatMentions(
         .select('id, content, created_at, session_id, role, metadata')
         .eq('user_id', userId)
         .in('session_id', chunk)
-        .in('role', ['user', 'assistant'])
+        .eq('role', 'user')
         .order('created_at', { ascending: false })
         .limit(MAX_RAW_ROWS);
       for (const row of messages ?? []) addRow(row);

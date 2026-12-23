@@ -221,4 +221,150 @@ describe('subject timeline compiler', () => {
     expect(compilation.contextEvents[0]?.subjectRelation).toBe('INCIDENTAL_MENTION');
     expect(compilation.contextEvents[0]?.whyIncluded).toContain('thought_about');
   });
+
+  it('keeps a mention-only person as a primary subject association', () => {
+    const intent = interpretSubjectTimelineQuery('Marcus timeline');
+    const compilation = compileSubjectTimeline({
+      query: intent.rawQuery,
+      intent,
+      subject: {
+        entityId: 'char-marcus',
+        entityType: 'person',
+        displayName: 'Marcus',
+        aliases: [],
+        confidence: 1,
+        matchKind: 'exact',
+      },
+      items: [
+        item({
+          id: 'event:graduation',
+          sourceId: 'graduation',
+          sourceIds: ['graduation'],
+          title: 'Graduation',
+          body: 'Marcus graduated alongside me in June 2024.',
+          occurredAt: '2024-06-01T00:00:00.000Z',
+        }),
+      ],
+    });
+    expect(compilation.contextEvents).toEqual([]);
+    expect(compilation.events[0]).toMatchObject({
+      source_id: 'graduation',
+      subjectRelation: 'SUBJECT_ASSOCIATION',
+    });
+    expect(compilation.events[0]?.whyIncluded).toContain('mention_only');
+    expect(compilation.events[0]?.relevance).toBeGreaterThanOrEqual(0.48);
+  });
+
+  it('keeps a mention-only place as a primary subject association', () => {
+    const intent = interpretSubjectTimelineQuery('Harbor City timeline');
+    const compilation = compileSubjectTimeline({
+      query: intent.rawQuery,
+      intent,
+      subject: {
+        entityId: 'loc-harbor-city',
+        entityType: 'place',
+        displayName: 'Harbor City',
+        aliases: [],
+        confidence: 1,
+        matchKind: 'exact',
+      },
+      items: [
+        item({
+          id: 'event:move',
+          sourceId: 'move',
+          sourceIds: ['move'],
+          title: 'The move',
+          body: 'Harbor City became home that spring.',
+          occurredAt: '2024-03-01T00:00:00.000Z',
+        }),
+      ],
+    });
+    expect(compilation.contextEvents).toEqual([]);
+    expect(compilation.events[0]).toMatchObject({
+      source_id: 'move',
+      subjectRelation: 'SUBJECT_ASSOCIATION',
+    });
+    expect(compilation.events[0]?.whyIncluded).toContain('place_mention_only');
+  });
+
+  it.each([
+    ['person', 'Marcus', 'Marcus was not there for the ceremony.'],
+    ['place', 'Harbor City', 'We talked about Harbor City all evening.'],
+  ] as const)('keeps strong-negative %s attribution incidental', (entityType, displayName, body) => {
+    const intent = interpretSubjectTimelineQuery(`${displayName} timeline`);
+    const compilation = compileSubjectTimeline({
+      query: intent.rawQuery,
+      intent,
+      subject: {
+        entityId: `entity-${displayName}`,
+        entityType,
+        displayName,
+        aliases: [],
+        confidence: 1,
+        matchKind: 'exact',
+      },
+      items: [item({ id: 'event:neg', sourceId: 'neg', sourceIds: ['neg'], body })],
+    });
+    expect(compilation.events).toEqual([]);
+    expect(compilation.contextEvents[0]?.subjectRelation).toBe('INCIDENTAL_MENTION');
+  });
+
+  it('compiles unresolved items too, deduped against resolved items', () => {
+    const intent = interpretSubjectTimelineQuery('Marcus timeline');
+    const resolved = item({
+      id: 'event:graduation',
+      sourceId: 'graduation',
+      sourceIds: ['graduation', 'journal-graduation'],
+      title: 'Graduation',
+      body: 'Marcus graduated alongside me in June 2024.',
+      occurredAt: '2024-06-01T00:00:00.000Z',
+    });
+    const compilation = compileSubjectTimeline({
+      query: intent.rawQuery,
+      intent,
+      subject: {
+        entityId: 'char-marcus',
+        entityType: 'person',
+        displayName: 'Marcus',
+        aliases: [],
+        confidence: 1,
+        matchKind: 'exact',
+      },
+      items: [resolved],
+      unresolvedItems: [
+        // Same evidence merged under the resolved item — must not compile twice.
+        item({
+          id: 'journal:journal-graduation',
+          sourceId: 'journal-graduation',
+          sourceIds: ['journal-graduation'],
+          sourceKind: 'journal_entry',
+          title: 'Graduation',
+          body: 'Marcus graduated alongside me in June 2024.',
+          occurredAt: null,
+          occurrenceStatus: 'unresolved',
+        }),
+        // Undated subject evidence only present in the unresolved tray.
+        item({
+          id: 'journal:road-trip',
+          sourceId: 'road-trip',
+          sourceIds: ['road-trip'],
+          sourceKind: 'journal_entry',
+          title: 'Road trip',
+          body: 'Marcus drove the whole way home.',
+          occurredAt: null,
+          occurrenceStatus: 'unresolved',
+        }),
+      ],
+    });
+    const sourceIds = [...compilation.events, ...compilation.contextEvents].map(
+      (event) => event.source_id,
+    );
+    expect(sourceIds.sort()).toEqual(['graduation', 'road-trip']);
+    const unresolved = compilation.events.find((event) => event.source_id === 'road-trip');
+    expect(unresolved).toMatchObject({
+      subjectRelation: 'SUBJECT_ASSOCIATION',
+      occurrence_status: 'unresolved',
+      occurred_at: null,
+    });
+  });
 });
