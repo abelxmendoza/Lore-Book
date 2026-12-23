@@ -397,7 +397,10 @@ export function buildEntityArcProposalsFromItems(
     seenNames.add(nameKey);
     if (seed.status && /abandoned|archived|deleted/i.test(seed.status)) continue;
 
-    const namePattern = new RegExp(`\\b${escapeRegExp(name)}\\b`, 'i');
+    // Lookarounds, not \b: names ending in punctuation ("Acme, Inc.",
+    // "Acme (US)") have no word boundary after the final character, so
+    // \b anchors made them unmatchable in timeline text.
+    const namePattern = new RegExp(`(?<![\\w])${escapeRegExp(name)}(?![\\w])`, 'i');
     const matched = dated
       .filter((entry) => evidenceMatchesSeed(entry, seed, namePattern))
       .sort((a, b) => a.dateMs - b.dateMs);

@@ -54,6 +54,49 @@ describe('lifeArcBarEligibility', () => {
     ).toEqual({ drawable: false, reason: 'single_day_span' });
   });
 
+  it('draws a single-moment present-reaching named era', () => {
+    expect(
+      lifeArcBarEligibility(
+        {
+          ...base,
+          start_date: '2026-11-16',
+          end_date: null,
+          is_active: true,
+          metadata: {
+            detector: 'entity_anchored',
+            present_reaching: true,
+            source_record_ids: ['resolved_event:one'],
+          },
+        },
+        now,
+      ),
+    ).toEqual({ drawable: true, reason: null });
+  });
+
+  it('still suppresses single-moment arcs that are closed or zero-evidence', () => {
+    expect(
+      lifeArcBarEligibility(
+        {
+          ...base,
+          metadata: { present_reaching: true, source_record_ids: ['resolved_event:one'] },
+        },
+        now,
+      ),
+    ).toEqual({ drawable: false, reason: 'insufficient_evidence' });
+    expect(
+      lifeArcBarEligibility(
+        {
+          ...base,
+          start_date: '2026-11-16',
+          end_date: null,
+          is_active: true,
+          metadata: { present_reaching: true, source_record_ids: [] },
+        },
+        now,
+      ),
+    ).toEqual({ drawable: false, reason: 'insufficient_evidence' });
+  });
+
   it('still suppresses an ongoing occasion and thin-evidence arc', () => {
     expect(
       lifeArcBarEligibility(

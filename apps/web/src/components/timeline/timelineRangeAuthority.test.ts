@@ -170,4 +170,30 @@ describe('timelineRangeAuthority', () => {
       now,
     )).toEqual({ drawable: false, reason: 'single_day_span' });
   });
+
+  it('draws a single-moment present-reaching named era, suppresses other thin evidence', () => {
+    const now = new Date('2026-12-22T12:00:00Z');
+    expect(getSwimlaneArcBarEligibility(
+      arc({
+        id: 'named-era',
+        title: 'Vanguard Robotics era',
+        start_date: '2026-11-16',
+        end_date: null,
+        is_active: true,
+        metadata: { present_reaching: true, source_record_ids: ['resolved_event:one'] },
+      }),
+      now,
+    )).toEqual({ drawable: true, reason: null });
+    expect(getSwimlaneArcBarEligibility(
+      arc({
+        id: 'thin',
+        title: 'Thin',
+        start_date: '2026-11-16',
+        end_date: null,
+        is_active: true,
+        metadata: { source_record_ids: ['resolved_event:one'] },
+      }),
+      now,
+    )).toEqual({ drawable: false, reason: 'insufficient_evidence' });
+  });
 });

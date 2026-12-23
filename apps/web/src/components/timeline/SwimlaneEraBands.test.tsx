@@ -1,7 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { SwimlaneEraBands, type SwimlaneBand } from './SwimlaneEraBands';
+import {
+  SwimlaneEraBands,
+  swimlaneBandsHeight,
+  SWIMLANE_BANDS_H,
+  SWIMLANE_BAND_ROW_H,
+  type SwimlaneBand,
+} from './SwimlaneEraBands';
 
 const eraBand: SwimlaneBand = {
   id: 'era-college',
@@ -62,6 +68,33 @@ describe('SwimlaneEraBands', () => {
     expect(era.style.width).toBe('12px');
     expect(era).toHaveAttribute('title', 'College years');
     expect(era.textContent).toBe('');
+  });
+
+  it('stacks concurrent arc bands into sub-lanes instead of painting over each other', () => {
+    const career: SwimlaneBand = { ...arcBand, id: 'arc-career', label: 'Career chapter', x: 100, width: 300 };
+    const relationship: SwimlaneBand = { ...arcBand, id: 'arc-rel', label: 'Relationship chapter', x: 150, width: 300 };
+    const later: SwimlaneBand = { ...arcBand, id: 'arc-later', label: 'Later chapter', x: 500, width: 200 };
+    const { container } = render(
+      <SwimlaneEraBands
+        eraBands={[eraBand]}
+        arcBands={[career, relationship, later]}
+        top={48}
+        onSelectEra={vi.fn()}
+        onSelectArc={vi.fn()}
+      />,
+    );
+    const careerBtn = screen.getByRole('button', { name: 'Arc: Career chapter (selected)' });
+    const relBtn = screen.getByRole('button', { name: 'Arc: Relationship chapter (selected)' });
+    const laterBtn = screen.getByRole('button', { name: 'Arc: Later chapter (selected)' });
+    // Overlapping arcs get different rows; the non-overlapping one reuses row 0.
+    expect(relBtn.style.top).not.toBe(careerBtn.style.top);
+    expect(laterBtn.style.top).toBe(careerBtn.style.top);
+    // Container grows by one row to hold the stacked arc.
+    const group = container.querySelector('[data-testid="swimlane-era-bands"]') as HTMLElement;
+    expect(group.style.height).toBe(`${SWIMLANE_BANDS_H + SWIMLANE_BAND_ROW_H}px`);
+    expect(swimlaneBandsHeight([eraBand], [career, relationship, later]))
+      .toBe(SWIMLANE_BANDS_H + SWIMLANE_BAND_ROW_H);
+    expect(swimlaneBandsHeight([eraBand], [arcBand])).toBe(SWIMLANE_BANDS_H);
   });
 
   it('renders nothing when there are no bands', () => {

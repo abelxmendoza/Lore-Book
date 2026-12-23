@@ -386,6 +386,35 @@ describe('buildEntityArcProposalsFromItems', () => {
     expect(proposalArcLifecycle(drafts[0], now)).toEqual({ is_active: true, end_date: null });
   });
 
+  it.each(['Acme, Inc.', 'Acme (US)'])(
+    'matches punctuation-bearing organization name %s in timeline text',
+    (name) => {
+      const drafts = buildEntityArcProposalsFromItems([
+        event({
+          sourceId: 'start',
+          title: `Started at ${name}`,
+          body: `Marcus started a new job at ${name} this month.`,
+          occurredAt: '2026-12-01T08:00:00.000Z',
+        }),
+      ], [{ ...orgSeed, id: 'org-acme', name }], now);
+      expect(drafts).toHaveLength(1);
+      expect(drafts[0].title).toBe(`${name} era`);
+      expect(drafts[0].evidence).toHaveLength(1);
+    },
+  );
+
+  it('does not match an entity name embedded in a longer word', () => {
+    const drafts = buildEntityArcProposalsFromItems([
+      event({
+        sourceId: 'embedded',
+        title: 'Vanguard Roboticsx launch',
+        body: 'Marcus read about Vanguard Roboticsx.',
+        occurredAt: '2026-12-01T08:00:00.000Z',
+      }),
+    ], [orgSeed], now);
+    expect(drafts).toEqual([]);
+  });
+
   it('matches by entity ref id even without a name mention', () => {
     const drafts = buildEntityArcProposalsFromItems([
       event({ sourceId: 'a', title: 'First week', body: 'Onboarding.', metadata: { organizations: ['org-vanguard'] }, occurredAt: '2026-01-05T00:00:00.000Z' }),
