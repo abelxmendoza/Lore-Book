@@ -46,4 +46,42 @@ describe('resolveCurrentRole', () => {
   it('returns null with no employment', () => {
     expect(resolveCurrentRole([])).toBeNull();
   });
+
+  it('newer resume end date beats older resume marking the same job current', () => {
+    // Regression: the older document says MemoVault is current; the newer
+    // document ends that job and starts a new current role. The former role
+    // must not resurface as Current, regardless of array order.
+    const older = resume('2026-01-15', [
+      { title: 'Technician', company: 'MemoVault', startDate: '2024-03', isCurrent: true },
+    ]);
+    const newer = resume('2026-11-20', [
+      { title: 'Technician', company: 'MemoVault', startDate: '2024-03', endDate: '2026-10' },
+      { title: 'Senior Technician', company: 'Vanguard Robotics', startDate: '2026-11', isCurrent: true },
+    ]);
+    for (const docs of [[older, newer], [newer, older]]) {
+      const merged = mergeEmployment(docs);
+      const former = merged.find((e) => e.company === 'MemoVault');
+      expect(former?.endDate).toBe('2026-10');
+      expect(former?.isCurrent).toBeFalsy();
+      expect(former?.sourceUploadedAt).toBe('2026-11-20');
+      const role = resolveCurrentRole(merged);
+      expect(role?.company).toBe('Vanguard Robotics');
+      expect(role?.basis).toBe('marked-current');
+    }
+  });
+
+  it('newer resume marking a job current beats an older end date for it', () => {
+    const merged = mergeEmployment([
+      resume('2026-11-20', [
+        { title: 'Technician', company: 'MemoVault', startDate: '2024-03', isCurrent: true },
+      ]),
+      resume('2026-01-15', [
+        { title: 'Technician', company: 'MemoVault', startDate: '2024-03', endDate: '2025-12' },
+      ]),
+    ]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].isCurrent).toBe(true);
+    expect(merged[0].endDate).toBeFalsy();
+    expect(resolveCurrentRole(merged)?.basis).toBe('marked-current');
+  });
 });

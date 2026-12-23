@@ -5,9 +5,12 @@ import { fetchCareerSummary } from '../../api/career';
 import { useDiscoverySummary } from '../../hooks/useDiscoverySummary';
 
 /**
- * One review door on home. Counts trace to real queries and are labeled by
- * source: MRQ proposals (/api/mrq/pending) and unverified resume claims
- * (/api/career/summary). Both review in the Memory Review Queue / documents.
+ * Review doors on home, split by source so each count lands on a surface
+ * that can actually show it: MRQ memory proposals (/api/mrq/pending) review
+ * in the Memory Review Queue; unverified document claims
+ * (/api/career/summary) review in the Documents claims inbox. A single
+ * combined button used to send document claims to memory-review, which
+ * cannot display them.
  */
 export function ReviewQueueCard() {
   const navigate = useNavigate();
@@ -32,19 +35,12 @@ export function ReviewQueueCard() {
   const stillLoading = loading || (unverifiedClaims === null && !claimsError);
 
   return (
-    <button
-      type="button"
-      onClick={() => navigate('/discovery/memory-review')}
-      className="group w-full rounded-2xl border border-amber-500/20 bg-gradient-to-br from-amber-500/8 via-black/25 to-orange-500/5 p-4 text-left transition-all hover:border-amber-500/40"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <ClipboardCheck className="h-4 w-4 text-amber-400" />
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-white/40">
-            Review queue
-          </span>
-        </div>
-        <ChevronRight className="h-4 w-4 text-white/25 group-hover:text-amber-300 transition-colors" />
+    <div className="w-full rounded-2xl border border-amber-500/20 bg-gradient-to-br from-amber-500/8 via-black/25 to-orange-500/5 p-4">
+      <div className="flex items-center gap-2">
+        <ClipboardCheck className="h-4 w-4 text-amber-400" />
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-white/40">
+          Review queue
+        </span>
       </div>
 
       {stillLoading ? (
@@ -55,17 +51,46 @@ export function ReviewQueueCard() {
         </p>
       ) : (
         <>
-          <p className="mt-2 text-lg font-semibold text-white">
-            {total} {total === 1 ? 'item' : 'items'} waiting on you
-          </p>
-          <p className="mt-1 text-xs text-white/45">
-            {proposals !== null && <>{proposals} memory proposals</>}
-            {proposals !== null && unverifiedClaims !== null && ' · '}
-            {unverifiedClaims !== null && <>{unverifiedClaims} unverified document claims</>}
-            {claimsError && <> · document claims unavailable</>}
-          </p>
+          {total > 0 && (
+            <p className="mt-2 text-lg font-semibold text-white">
+              {total} {total === 1 ? 'item' : 'items'} waiting on you
+            </p>
+          )}
+          <div className="mt-2 flex flex-col gap-1.5">
+            {proposals !== null && proposals > 0 && (
+              <button
+                type="button"
+                data-testid="review-queue-proposals"
+                onClick={() => navigate('/discovery/memory-review')}
+                className="group flex items-center justify-between gap-3 rounded-xl border border-white/8 bg-black/20 px-3 py-2 text-left transition-colors hover:border-amber-500/40"
+              >
+                <span className="text-xs text-white/70">
+                  {proposals} memory {proposals === 1 ? 'proposal' : 'proposals'}
+                  <span className="text-white/40"> · review in Memory Review</span>
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-white/25 group-hover:text-amber-300 transition-colors" />
+              </button>
+            )}
+            {unverifiedClaims !== null && unverifiedClaims > 0 && (
+              <button
+                type="button"
+                data-testid="review-queue-document-claims"
+                onClick={() => navigate('/documents')}
+                className="group flex items-center justify-between gap-3 rounded-xl border border-white/8 bg-black/20 px-3 py-2 text-left transition-colors hover:border-amber-500/40"
+              >
+                <span className="text-xs text-white/70">
+                  {unverifiedClaims} unverified document {unverifiedClaims === 1 ? 'claim' : 'claims'}
+                  <span className="text-white/40"> · review in Documents</span>
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-white/25 group-hover:text-amber-300 transition-colors" />
+              </button>
+            )}
+            {claimsError && (
+              <p className="text-xs text-white/45">Document claims unavailable right now.</p>
+            )}
+          </div>
         </>
       )}
-    </button>
+    </div>
   );
 }

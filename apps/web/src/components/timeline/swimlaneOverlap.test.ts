@@ -79,6 +79,19 @@ describe('computeSubLanes', () => {
     expect(count).toBe(2);
   });
 
+  it('treats active arcs as running to today even with a stale end_date', () => {
+    const now = new Date('2026-07-01').getTime();
+    const active = { ...arc('a', '2024-01-01', '2024-06-01'), is_active: true };
+    const { map, count } = computeSubLanes(
+      [active, arc('b', '2025-01-01', '2025-02-01')],
+      0,
+      now,
+    );
+    expect(count).toBe(2);
+    expect(map.get('a')).toBe(0);
+    expect(map.get('b')).toBe(1);
+  });
+
   it('widens short arcs by minSpanMs so rendered bars do not collide', () => {
     // Two 1-day arcs, 2 days apart: no date overlap, but at low zoom each bar
     // renders ≥ min pixel width. With a 5-day minimum span they must stack.

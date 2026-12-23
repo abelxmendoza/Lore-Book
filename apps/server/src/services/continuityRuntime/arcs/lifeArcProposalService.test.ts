@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { stitchedTimelineService, type StitchedTimelineItem } from '../../chronologyV2/stitchedTimelineService';
 
-import { arcService } from './arcService';
+import { arcService, type LifeArc } from './arcService';
 import {
   buildArcProposalsFromItems,
   buildEntityArcProposalsFromItems,
   dedupeClusterDraftsAgainstEntityDrafts,
   buildMergeUpdatePatch,
   LifeArcProposalService,
+  overlapsExistingArc,
   proposalArcLifecycle,
   proposalMatchesPriorDecision,
   proposalReadyForAutoCreate,
@@ -431,5 +432,53 @@ describe('buildEntityArcProposalsFromItems', () => {
     expect(entity).toHaveLength(1);
     expect(clusters).toHaveLength(1);
     expect(dedupeClusterDraftsAgainstEntityDrafts(clusters, entity)).toEqual([]);
+  });
+});
+
+describe('overlapsExistingArc', () => {
+  const now = new Date('2026-07-01T00:00:00.000Z').getTime();
+  const proposal = { track: 'career' as const, start_date: '2026-06-01', end_date: '2026-06-20' };
+  const existingArc = (overrides: Partial<LifeArc>): LifeArc => ({
+    id: 'arc-1',
+    user_id: 'user-1',
+    title: 'Vanguard Robotics era',
+    arc_type: 'work',
+    track: 'career',
+    dominant_emotion: null,
+    emotional_arc: null,
+    parent_id: null,
+    start_date: '2026-01-01',
+    end_date: null,
+    is_active: true,
+    summary: null,
+    confidence: 0.9,
+    source: 'inferred',
+    tags: [],
+    metadata: {},
+    created_at: '2026-01-01T00:00:00.000Z',
+    updated_at: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  });
+
+  it('treats an open-ended arc as running start → today', () => {
+    // Regression: end_date null used to collapse to the start date, so a
+    // proposal months into a still-running arc passed the overlap guard.
+    expect(overlapsExistingArc(proposal, [existingArc({})], now)).toBe(true);
+  });
+
+  it('treats an active arc as running to today even with a stale end_date', () => {
+    expect(
+      overlapsExistingArc(proposal, [existingArc({ end_date: '2026-02-01', is_active: true })], now),
+    ).toBe(true);
+  });
+
+  it('does not flag proposals after a closed arc ended', () => {
+    expect(
+      overlapsExistingArc(proposal, [existingArc({ end_date: '2026-02-01', is_active: false })], now),
+    ).toBe(false);
+  });
+
+  it('ignores open-ended arcs on other tracks', () => {
+    expect(overlapsExistingArc(proposal, [existingArc({ track: 'inner' })], now)).toBe(false);
   });
 });
