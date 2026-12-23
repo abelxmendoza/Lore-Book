@@ -25,6 +25,11 @@ export function isCloseFamilyMember(member: FamilyMember): boolean {
 export function filterFamilyTreeByDepth(tree: FamilyTree, depth: FamilyTreeDepth): FamilyTree {
   if (depth === 'full') return tree;
   const members = tree.members.filter(isCloseFamilyMember);
+  // Close is a lens, not a hiding place: when the only relatives on record
+  // are extended kin (a grandmother who moved in, an aunt), the close view
+  // must not present an empty tree / "Close 0" while Full has people.
+  // Fall back to the full tree until a nuclear relative exists.
+  if (countRelatives(members) === 0 && countRelatives(tree.members) > 0) return tree;
   const ids = new Set(members.map((member) => member.id));
   return {
     ...tree,
@@ -47,7 +52,9 @@ export function countRelatives(members: FamilyMember[]): number {
 
 export function familyTreeDepthCounts(tree: FamilyTree): { close: number; full: number } {
   return {
-    close: countRelatives(tree.members.filter(isCloseFamilyMember)),
+    // Count the close view as rendered (including the extended-kin
+    // fallback above), never a number the toggle cannot show.
+    close: countRelatives(filterFamilyTreeByDepth(tree, 'close').members),
     full: countRelatives(tree.members),
   };
 }

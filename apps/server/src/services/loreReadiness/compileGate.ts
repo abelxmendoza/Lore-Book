@@ -149,13 +149,19 @@ export function evaluationToQuestPrompts(
   const quests: QuestPrompt[] = [];
 
   for (const topic of building) {
-    const gap = topic.gaps?.find((g) => g.severity === 'blocker') ?? topic.gaps?.[0];
+    // Skip gaps whose floor is already met, and derive the shortfall in
+    // the prompt from the topic's current counts — a stored suggestion
+    // can carry a stale number that contradicts the chip's own
+    // "memories so far / more to unlock" counts.
+    const gap =
+      topic.gaps?.find((g) => g.severity === 'blocker' && gapShortfall(topic, g) > 0) ??
+      topic.gaps?.find((g) => gapShortfall(topic, g) > 0);
     if (!gap?.suggestion) continue;
     quests.push({
       id: `${topic.topic.id}-${gap.id}`,
       topicId: topic.topic.id,
       label: topic.topic.label,
-      prompt: gapPromptToChatPrompt(gap.suggestion, topic.topic.label),
+      prompt: gapPromptForTopic(topic, gap),
       progress: topic.progress,
       ...questMemoryCount(summary, topic),
     });
@@ -179,6 +185,30 @@ export function evaluationToQuestPrompts(
   }
 
   return quests;
+}
+
+type QuestTopic = Awaited<ReturnType<typeof loreReadinessService.getSummary>>['topics'][number];
+type QuestGap = NonNullable<QuestTopic['gaps']>[number];
+
+/** Current shortfall for a gap; non-count gaps keep their stored shape. */
+export function gapShortfall(topic: QuestTopic, gap: QuestGap): number {
+  if (gap.id === 'atoms') return Math.max(0, topic.atomsNeeded);
+  if (gap.id === 'entries') return Math.max(0, topic.entriesNeeded);
+  if (typeof gap.required === 'number' && typeof gap.current === 'number') {
+    return Math.max(0, gap.required - gap.current);
+  }
+  return 1;
+}
+
+export function gapPromptForTopic(topic: QuestTopic, gap: QuestGap): string {
+  const needed = gapShortfall(topic, gap);
+  if (gap.id === 'atoms' && needed > 0) {
+    return `Share ${needed} more ${needed === 1 ? 'story' : 'stories'} about ${topic.topic.label.toLowerCase()} — can you walk me through one?`;
+  }
+  if (gap.id === 'entries' && needed > 0) {
+    return `Add ${needed} more journal or chat ${needed === 1 ? 'episode' : 'episodes'} for ${topic.topic.label.toLowerCase()} — can you walk me through one?`;
+  }
+  return gapPromptToChatPrompt(gap.suggestion ?? '', topic.topic.label);
 }
 
 function gapPromptToChatPrompt(suggestion: string, topicLabel: string): string {

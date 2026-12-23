@@ -19,6 +19,7 @@ import {
   type CohesionCandidate,
 } from './narrativeCohesion';
 import { projectCanonicalTimeline } from '../chronologyAuthority/canonicalTimelineProjector';
+import { isSoftArchived } from '../reviewableRecord';
 import type { CanonicalTemporalModel } from '../temporal/canonicalTemporalModel';
 import { projectTemporalItem, type TemporalSurfaceProjection } from '../temporal/temporalSurfaceProjection';
 import {
@@ -809,7 +810,7 @@ export class StitchedTimelineService {
 
     const moments = [...datedMoments, ...undatedMoments];
     const { data: eventRows, error: eventsError } = timelineEventsRes;
-    const resolvedRows = resolvedEventsRes.rows;
+    const resolvedRows = resolvedEventsRes.rows.filter((r: any) => !isSoftArchived(r.metadata));
     const dataErrors: NonNullable<StitchedTimelineResult['data_errors']> = [];
     if (eventsError) {
       logger.error({ error: eventsError, userId }, 'Failed to load timeline events for stitch');
@@ -863,7 +864,7 @@ export class StitchedTimelineService {
       for (const link of occasionLinks) {
         if (link.resolved_event_id) {
           const e = linkedEvents.rows.find((r) => r.id === link.resolved_event_id);
-          if (!e) continue;
+          if (!e || isSoftArchived(e.metadata)) continue;
           const key = `event:${e.id}`;
           const meta = (e.metadata ?? {}) as Record<string, unknown>;
           const temporalMeta = (meta.temporal ?? {}) as Record<string, unknown>;
@@ -899,7 +900,7 @@ export class StitchedTimelineService {
         }
         if (link.journal_entry_id) {
           const m = (linkedJournal.data ?? []).find((j) => j.id === link.journal_entry_id);
-          if (!m) continue;
+          if (!m || isSoftArchived(m.metadata)) continue;
           const sourceId = m.id;
           const key = `moment:${sourceId}`;
           const timeConfidence = typeof m.time_confidence === 'number' ? m.time_confidence : 1.0;
@@ -942,6 +943,7 @@ export class StitchedTimelineService {
       }
 
       for (const e of linked.rows) {
+        if (isSoftArchived(e.metadata)) continue;
         const key = `event:${e.id}`;
         const meta = (e.metadata ?? {}) as Record<string, unknown>;
         const narrative = (meta.narrative_structure ?? {}) as Record<string, unknown>;

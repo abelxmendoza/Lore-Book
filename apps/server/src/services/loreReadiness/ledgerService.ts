@@ -96,6 +96,16 @@ export async function loadLedgerSummary(
       topics.push(topicFromLedgerRow(template, row as LedgerRow));
     }
 
+    const fullLife = topics.find((t) => t.topic.id === 'full_life');
+    if (
+      topics.some((t) => t.atomCount > atomSnapshot) ||
+      (fullLife && atomSnapshot > 0 && fullLife.atomCount !== atomSnapshot)
+    ) {
+      // Stale ledger: topic slices contradict the knowledge total they
+      // were snapshotted against. Recompute instead of serving both.
+      return null;
+    }
+
     const readyTopicCount = topics.filter((t) => t.level === 'ready').length;
     const buildingTopicCount = topics.filter((t) => t.level === 'building').length;
     const overallProgress = Math.min(1, atomSnapshot / 20);
@@ -123,15 +133,54 @@ export async function loadLedgerSummary(
   }
 }
 
+/**
+ * Repair stored gaps against the row's own counts on read: a gap whose
+ * floor is already met is dropped, and atom/entry gaps carry the current
+ * count and a suggestion with the current shortfall — never a stale
+ * "share 12 more" beside a chip that says 2 more to unlock.
+ */
+export function repairLedgerGaps(
+  template: (typeof LORE_TOPICS)[number],
+  row: Pick<LedgerRow, 'atom_count' | 'entry_count' | 'gaps'>,
+  entryCount: number,
+): ReadinessGap[] {
+  const repaired: ReadinessGap[] = [];
+  for (const gap of row.gaps ?? []) {
+    if (gap.id === 'atoms') {
+      const needed = Math.max(0, template.minAtoms - row.atom_count);
+      if (needed === 0) continue;
+      repaired.push({
+        ...gap,
+        current: row.atom_count,
+        required: template.minAtoms,
+        suggestion: `Share ${needed} more ${needed === 1 ? 'story' : 'stories'} about ${template.label.toLowerCase()}.`,
+      });
+    } else if (gap.id === 'entries') {
+      const needed = Math.max(0, template.minEntries - entryCount);
+      if (needed === 0) continue;
+      repaired.push({
+        ...gap,
+        current: entryCount,
+        required: template.minEntries,
+        suggestion: `Add ${needed} more journal or chat ${needed === 1 ? 'episode' : 'episodes'} for ${template.label.toLowerCase()}.`,
+      });
+    } else {
+      repaired.push(gap);
+    }
+  }
+  return repaired;
+}
+
 function topicFromLedgerRow(
   template: (typeof LORE_TOPICS)[number],
   row: LedgerRow
 ): LoreTopicReadiness {
   // Ledger rows written before the count fix can carry entry counts above
   // the topic's real memory (atom) count; distinct source memories can
-  // never exceed the memories themselves.
-  const entryCount =
-    row.atom_count > 0 ? Math.min(row.entry_count, row.atom_count) : row.entry_count;
+  // never exceed the memories themselves — including at zero atoms,
+  // where a kept entry count contradicted "no atoms" on the same card.
+  const entryCount = Math.min(Math.max(0, row.entry_count), Math.max(0, row.atom_count));
+  const gaps = repairLedgerGaps(template, row, entryCount);
   return {
     topic: template,
     level: row.readiness_level as LoreTopicReadiness['level'],
@@ -142,7 +191,7 @@ function topicFromLedgerRow(
     atomsNeeded: Math.max(0, template.minAtoms - row.atom_count),
     entriesNeeded: Math.max(0, template.minEntries - entryCount),
     canGenerate: row.can_generate,
-    gaps: row.gaps ?? [],
+    gaps,
     dimensionScores: row.dimension_scores,
     focusCandidates: row.focus_candidates,
     signalSummary: row.signal_summary,

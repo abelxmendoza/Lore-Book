@@ -19,6 +19,11 @@ function stitchedOccurredStart(item: StitchedTimelineItem): string | null {
 }
 import { normalizeNameKey } from '../../utils/nameNormalization';
 import { formatFactsAndMeaning } from './significanceRecall';
+import {
+  findSelfCharacter as findCanonicalSelfCharacter,
+  resolvePersonRefs,
+} from '../characters/characterEvidenceDerivation';
+import { isSelfCharacterMetadata } from '../relationships/relatedPersonType';
 
 const FAMILY_REL_RE =
   /family|parent|child|sibling|spouse|cousin|mother|father|brother|sister|grand|in-law|partner|wife|husband|grandmother|grandfather|abuela|abuelo|aunt|uncle|niece|nephew/i;
@@ -84,14 +89,20 @@ async function loadCharacters(userId: string): Promise<CharacterRow[]> {
   return (data ?? []) as CharacterRow[];
 }
 
-function findSelfCharacter(chars: CharacterRow[]): CharacterRow | null {
+function findSelfCharacterRow(chars: CharacterRow[]): CharacterRow | null {
+  // Canonical self detection: explicit flags, then reserved self names
+  // ("Me"/"You"); protagonist level only as a last fallback. The old
+  // is_self-or-You-or-protagonist scan could crown a protagonist-stamped
+  // relative as the user while the real "Me" card sat unrecognized.
   return (
+    findCanonicalSelfCharacter(chars) ??
     chars.find(
       (c) =>
-        c.metadata?.is_self === true ||
-        c.importance_level === 'protagonist' ||
-        /^you$/i.test(c.name)
-    ) ?? null
+        c.importance_level === 'protagonist' &&
+        c.metadata?.distinct_from_self !== true &&
+        c.metadata?.confirmed_distinct !== true
+    ) ??
+    null
   );
 }
 
@@ -108,15 +119,24 @@ async function loadMemoryCounts(userId: string): Promise<Map<string, number>> {
   return counts;
 }
 
-async function loadTimelineCounts(userId: string): Promise<Map<string, number>> {
+async function loadTimelineCounts(
+  userId: string,
+  chars: CharacterRow[] = [],
+): Promise<Map<string, number>> {
   const { data } = await supabaseAdmin
     .from('resolved_events')
-    .select('people')
+    .select('people, metadata')
     .eq('user_id', userId);
 
   const counts = new Map<string, number>();
   for (const row of data ?? []) {
-    for (const personId of (row.people as string[] | null) ?? []) {
+    // people[] may hold names / "Me", not just ids — resolve before
+    // counting so chat recall credits the person, not the string.
+    const personIds =
+      chars.length > 0
+        ? resolvePersonRefs((row.people as string[] | null) ?? [], chars)
+        : ((row.people as string[] | null) ?? []);
+    for (const personId of personIds) {
       counts.set(personId, (counts.get(personId) ?? 0) + 1);
     }
   }
@@ -174,10 +194,7 @@ function toRosterEntry(
     (typeof meta.mention_count === 'number' ? meta.mention_count : 0);
   const timelineEventCount = timelineCounts.get(char.id) ?? 0;
   const isSelf =
-    char.metadata?.is_self === true ||
-    char.importance_level === 'protagonist' ||
-    /^you$/i.test(char.name) ||
-    char.id === self?.id;
+    isSelfCharacterMetadata(char.metadata, char.name) || char.id === self?.id;
 
   return {
     id: char.id,
@@ -194,14 +211,14 @@ function toRosterEntry(
  * Full character roster with evidence counts from foundation tables.
  */
 export async function fetchCharacterRoster(userId: string): Promise<CharacterRosterEntry[]> {
-  const [chars, memoryCounts, timelineCounts, rels] = await Promise.all([
-    loadCharacters(userId),
+  const chars = await loadCharacters(userId);
+  const [memoryCounts, timelineCounts, rels] = await Promise.all([
     loadMemoryCounts(userId),
-    loadTimelineCounts(userId),
+    loadTimelineCounts(userId, chars),
     loadRelationships(userId),
   ]);
 
-  const self = findSelfCharacter(chars);
+  const self = findSelfCharacterRow(chars);
   return chars.map((c) => toRosterEntry(c, self, memoryCounts, timelineCounts, rels));
 }
 
@@ -211,7 +228,7 @@ export async function fetchCharacterRoster(userId: string): Promise<CharacterRos
 export async function fetchFamilyMembers(userId: string): Promise<FamilyMemberEntry[]> {
   const roster = await fetchCharacterRoster(userId);
   const rels = await loadRelationships(userId);
-  const self = findSelfCharacter(await loadCharacters(userId));
+  const self = findSelfCharacterRow(await loadCharacters(userId));
 
   const familyCharIds = new Set<string>();
   for (const rel of rels) {
@@ -274,7 +291,7 @@ export async function fetchEntityProfile(userId: string, entityName: string): Pr
     loadRelationships(userId),
     loadCharacters(userId),
   ]);
-  const self = findSelfCharacter(selfChars);
+  const self = findSelfCharacterRow(selfChars);
 
   const [{ data: facts }, { data: romantic }, stitched] = await Promise.all([
     supabaseAdmin
@@ -484,7 +501,7 @@ export async function formatFamilyTreeForChat(userId: string): Promise<string | 
 
   if (members.length === 0) return null;
 
-  const self = findSelfCharacter(chars);
+  const self = findSelfCharacterRow(chars);
   const idToName = new Map(chars.map((c) => [c.id, c.name]));
   const familyIds = new Set(members.map((m) => m.id));
   if (self) familyIds.add(self.id);

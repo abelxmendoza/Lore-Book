@@ -44,4 +44,28 @@ describe('canonical character event counts', () => {
     expect(byId.get(MAYA)).toBe(2);
     expect(byId.get(JAMIE)).toBe(1);
   });
+
+  it('resolves name and "Me" people references instead of crediting nobody', async () => {
+    tableResults = {
+      characters: {
+        data: [
+          { id: 'char-self', name: 'Me', alias: [], metadata: { is_self: true } },
+          { id: MAYA, name: 'Maya', alias: [], metadata: { relationship_to_user: 'mother' } },
+          { id: JAMIE, name: 'Jamie', alias: [], metadata: {} },
+        ],
+        error: null,
+      },
+      resolved_events: {
+        data: [
+          { id: 'evt-move-in', people: ['Me', 'Maya'] },
+          { id: 'evt-ambiguous', people: ['Nobody'] },
+        ],
+        error: null,
+      },
+    };
+    const byId = await countCanonicalEventsForCharacters(USER, [MAYA, JAMIE, 'char-self']);
+    expect(byId.get(MAYA)).toBe(1);
+    expect(byId.get('char-self')).toBe(1);
+    expect(byId.get(JAMIE)).toBe(0);
+  });
 });

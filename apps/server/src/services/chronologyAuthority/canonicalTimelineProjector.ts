@@ -15,7 +15,7 @@ import {
   canonicalTemporalFromLegacy,
   type CanonicalTemporalModel,
 } from '../temporal/canonicalTemporalModel';
-import { isReviewPending } from '../reviewableRecord';
+import { isReviewPending, isSoftArchived } from '../reviewableRecord';
 
 export type ProjectionRole = 'canonical' | 'evidence' | 'unresolved' | 'excluded';
 export type OccurrenceStatus = 'confirmed' | 'range' | 'unresolved';
@@ -295,6 +295,13 @@ export function projectCanonicalTimeline(items: ProjectableTimelineItem[]): {
 
     // Hard speech-act rejects never appear on Omni (even as unresolved).
     if (hardExcludeActs.has(eligibility.speechAct)) {
+      projected.projectionRole = 'excluded';
+      excluded.push(projected);
+      continue;
+    }
+
+    // Soft-archived duplicate merged into a keeper row: never surface.
+    if (isSoftArchived(item.metadata)) {
       projected.projectionRole = 'excluded';
       excluded.push(projected);
       continue;

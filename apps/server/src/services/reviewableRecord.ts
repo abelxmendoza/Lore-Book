@@ -22,3 +22,15 @@ export function isReviewPending(metadata: unknown): boolean {
   return value.review_required === true
     || ['pending', 'review_required', 'pending_verification'].includes(state);
 }
+
+/**
+ * Soft-archived duplicate (timeline dedupe repair): the row is preserved
+ * for provenance/audit but merged into a keeper row and must not surface
+ * on timeline/search/count surfaces. Never hard-deleted.
+ */
+export function isSoftArchived(metadata: unknown): boolean {
+  if (!metadata || typeof metadata !== 'object') return false;
+  const value = metadata as Record<string, unknown>;
+  return value.archived === true
+    || (typeof value.merged_into === 'string' && value.merged_into.length > 0);
+}

@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  deriveCharacterEvidence,
+  findSelfCharacter,
+  resolvePersonRefs,
+  type EvidenceCharacter,
+} from './characterEvidenceDerivation';
+
+const self: EvidenceCharacter = {
+  id: 'char-self',
+  name: 'Me',
+  metadata: { is_self: true, is_user: true },
+};
+const mother: EvidenceCharacter = {
+  id: 'char-elena',
+  name: 'Elena',
+  archetype: 'family',
+  relationship_depth: 'mentioned_only',
+  metadata: { relationship_to_user: 'mother', kinship_label: 'Mother' },
+};
+const friend: EvidenceCharacter = {
+  id: 'char-marcus',
+  name: 'Marcus',
+  archetype: 'friend',
+  metadata: { relationship_to_user: 'friend' },
+};
+const mentioned: EvidenceCharacter = {
+  id: 'char-jamie',
+  name: 'Jamie',
+  relationship_depth: 'mentioned_only',
+  metadata: {},
+};
+
+describe('resolvePersonRefs', () => {
+  it('resolves ids, unique names, and reserved self words to the self card', () => {
+    const characters = [self, mother, friend];
+    expect(resolvePersonRefs(['char-elena', 'Marcus', 'Me', 'you'], characters)).toEqual([
+      'char-elena',
+      'char-marcus',
+      'char-self',
+    ]);
+  });
+
+  it('never attributes "Me" to a distinct card named Me, and never guesses ambiguous names', () => {
+    const distinctMe: EvidenceCharacter = {
+      id: 'char-distinct-me',
+      name: 'Me',
+      metadata: { distinct_from_self: true },
+    };
+    const otherElena: EvidenceCharacter = { id: 'char-elena-2', name: 'Elena', metadata: {} };
+    const characters = [self, distinctMe, mother, otherElena];
+    expect(findSelfCharacter(characters)?.id).toBe('char-self');
+    expect(resolvePersonRefs(['Me'], characters)).toEqual(['char-self']);
+    expect(resolvePersonRefs(['Elena'], characters)).toEqual([]);
+    expect(resolvePersonRefs(['char-elena'], characters)).toEqual(['char-elena']);
+  });
+
+  it('resolves "Me" to nobody when there is no self card', () => {
+    const distinctMe: EvidenceCharacter = {
+      id: 'char-distinct-me',
+      name: 'Me',
+      metadata: { distinct_from_self: true },
+    };
+    expect(resolvePersonRefs(['Me'], [distinctMe, mother])).toEqual([]);
+  });
+});
+
+describe('deriveCharacterEvidence', () => {
+  it('counts a move-in moment for a kinship-stamped person with no memory/fact/relationship rows', () => {
+    const derived = deriveCharacterEvidence({
+      characters: [self, mother, mentioned],
+      moments: [
+        {
+          key: 'journal:entry-move-in',
+          peopleRefs: ['Me', 'Elena'],
+          title: 'Elena moved in',
+          entryId: 'entry-move-in',
+        },
+        {
+          // Same moment arriving again as a resolved event counts once.
+          key: 'event:event-move-in',
+          dedupeKey: 'journal:entry-move-in',
+          peopleRefs: ['char-self', 'char-elena'],
+          title: 'Elena moved in',
+          entryId: 'entry-move-in',
+        },
+      ],
+    });
+
+    const elena = derived.get('char-elena')!;
+    expect(elena.memoryCount).toBe(1);
+    expect(elena.directMemoryCount).toBe(1);
+    expect(elena.moments).toHaveLength(1);
+    expect(elena.connectionIds).toEqual(['char-self']);
+    expect(derived.get('char-self')!.connectionIds).toContain('char-elena');
+    // Mentioned-only with no evidence stays at zero.
+    expect(derived.get('char-jamie')).toMatchObject({
+      memoryCount: 0,
+      directMemoryCount: 0,
+      connectionIds: [],
+    });
+  });
+
+  it('connects real relationship evidence to the user without a relationship row', () => {
+    const derived = deriveCharacterEvidence({ characters: [self, friend, mentioned] });
+    expect(derived.get('char-marcus')!.connectionIds).toEqual(['char-self']);
+    expect(derived.get('char-jamie')!.connectionIds).toEqual([]);
+  });
+
+  it('counts distinct evidence sources, not the same moment three ways', () => {
+    const derived = deriveCharacterEvidence({
+      characters: [self, mother],
+      memoryLinks: [{ character_id: 'char-elena', journal_entry_id: 'entry-1' }],
+      moments: [
+        { key: 'journal:entry-1', peopleRefs: ['Elena'], entryId: 'entry-1' },
+        { key: 'event:event-1', peopleRefs: ['Elena', 'Me'] },
+      ],
+      factCharacterIds: ['char-elena'],
+    });
+    const elena = derived.get('char-elena')!;
+    expect(elena.directMemoryCount).toBe(1);
+    expect(elena.memoryCount).toBe(3);
+    expect(elena.knowledgeCount).toBe(1);
+  });
+});

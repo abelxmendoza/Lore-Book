@@ -28,6 +28,7 @@ import {
   type PathStep,
 } from './kinship/relationshipPathComposer';
 import { sexFromFirstName, type InferredSex } from './kinship/sexFromName';
+import { isSelfCharacterMetadata } from './relationships/relatedPersonType';
 
 export type FamilyRelationType =
   | 'parent' | 'child' | 'sibling' | 'twin' | 'grandparent' | 'grandchild'
@@ -264,7 +265,7 @@ const ROMANTIC_OR_CRUSH_ARCHETYPES = new Set([
 ]);
 
 const KIN_RELATIONSHIP_TYPES =
-  /^(parent|mother|father|sibling|brother|sister|cousin|aunt|uncle|grand|step|niece|nephew|in_law)/;
+  /^(parent|mother|father|sibling|brother|sister|cousin|aunt|uncle|grand|step|niece|nephew|in_law|spouse|wife|husband|partner|child|son|daughter|adopted|godparent|godchild|twin|half_sibling)/;
 
 const EXPLICIT_KIN_IN_TEXT =
   /\b(?:my|his|her|their|our)\s+(?:grandmother|grandfather|mom|dad|mother|father|sister|brother|cousin|aunt|uncle|grandma|grandpa|abuela|abuelo|t[ií]o|t[ií]a|family)\b/;
@@ -425,6 +426,10 @@ function searchableKinshipText(row: CharacterKinshipRow): string {
     row.role,
     row.archetype,
     metadata.relationship_type,
+    metadata.relationship_to_user,
+    metadata.kinship_label,
+    metadata.kinship_role,
+    metadata.explicit_close_role,
     metadata.context,
     metadata.relationship_categories,
   ]
@@ -441,6 +446,10 @@ function primaryKinshipText(row: CharacterKinshipRow): string {
     row.role,
     row.archetype,
     metadata.relationship_type,
+    metadata.relationship_to_user,
+    metadata.kinship_label,
+    metadata.kinship_role,
+    metadata.explicit_close_role,
     metadata.relationship_categories,
   ]
     .flat()
@@ -475,6 +484,7 @@ function hasFamilySignal(row: CharacterKinshipRow): boolean {
   const role = String(row.role ?? '').toLowerCase().trim();
   const explicitKin =
     Boolean(String(metadata.kinship_label ?? metadata.kinship_role ?? '').trim()) ||
+    Boolean(String(metadata.explicit_close_role ?? '').trim()) ||
     displayNameHasFamilyTitle(row.name) ||
     KIN_RELATIONSHIP_TYPES.test(role) ||
     KIN_RELATIONSHIP_TYPES.test(String(metadata.relationship_type ?? '').toLowerCase()) ||
@@ -500,6 +510,10 @@ function hasFamilySignal(row: CharacterKinshipRow): boolean {
     return false;
   }
 
+  // A generic family archetype/relationship stamp alone does not admit a
+  // card (see the crush/generic-family guards above); specific kinship
+  // evidence does, and classifyKinship now reads the same fields this
+  // signal check trusts so admitted kin are never dropped as unclassifiable.
   return explicitKin;
 }
 
@@ -566,7 +580,40 @@ function classifyKinship(row: CharacterKinshipRow): { relation: FamilyRelationTy
   if (/\b(brother|sister|sibling)\b/.test(text)) {
     return { relation: 'sibling', label: 'Sibling', generation: 0, side: inferSide(text) ?? 'other' };
   }
-  return null;
+  if (/\b(step[_\s-]?mother|step[_\s-]?father|stepmom|stepdad|step[_\s-]?parent)\b/.test(text)) {
+    return { relation: 'step_parent', label: 'Step-parent', generation: -1, side: inferSide(text) ?? 'other' };
+  }
+  if (/\b(adopted[_\s-]?mother|adopted[_\s-]?father|adoptive[_\s-]?parent|adopted[_\s-]?parent)\b/.test(text)) {
+    return { relation: 'adopted_parent', label: 'Adoptive parent', generation: -1, side: inferSide(text) ?? 'other' };
+  }
+  if (/\b(godmother|godfather|godparent)\b/.test(text)) {
+    return { relation: 'godparent', label: 'Godparent', generation: -1, side: inferSide(text) ?? 'other' };
+  }
+  if (/\b(spouse|wife|husband)\b/.test(text)) {
+    return { relation: 'spouse', label: 'Spouse', generation: 0, side: 'other' };
+  }
+  if (/\b(daughter|son|child)\b/.test(text)) {
+    return { relation: 'child', label: 'Child', generation: 1, side: 'other' };
+  }
+  if (/\bniece\b/.test(text)) {
+    return { relation: 'niece', label: 'Niece', generation: 1, side: inferSide(text) ?? 'other' };
+  }
+  if (/\bnephew\b/.test(text)) {
+    return { relation: 'nephew', label: 'Nephew', generation: 1, side: inferSide(text) ?? 'other' };
+  }
+  if (/\b(parent)\b/.test(text)) {
+    return { relation: 'parent', label: 'Parent', generation: -1, side: inferSide(text) ?? 'other' };
+  }
+  // Explicit family signal without a specific kinship word (generic
+  // kinship label, "my family" context): a generic relative on the tree
+  // beats a person who exists everywhere else and nowhere in her own
+  // family tree.
+  return { relation: 'related', label: 'Relative', generation: 0, side: inferSide(text) ?? 'other' };
+}
+
+/** Exported for synthetic tests: kinship classification from card evidence. */
+export function deriveKinshipClassification(row: CharacterKinshipRow) {
+  return classifyKinship(row);
 }
 
 type LeadingKinship = { relation: FamilyRelationType; label: string; generation: number; side: 'maternal' | 'paternal' | 'both' | 'other' };
@@ -624,11 +671,30 @@ class FamilyTreeService {
       .limit(50);
 
     const rows = (data ?? []) as Array<{ id: string; name: string; importance_level?: string; metadata?: Record<string, unknown> }>;
-    const self = rows.find(r =>
-      r.metadata?.is_self === true ||
-      /^you$/i.test(r.name) ||
-      r.importance_level === 'protagonist'
-    );
+    // Canonical self detection, shared with every other surface: explicit
+    // is_self/is_user flags first, then a reserved self name ("Me"/"You").
+    // Checking only is_self + "You" rooted the tree on a virtual user when
+    // the self card was named "Me", orphaning every edge to her. The
+    // protagonist level is only a fallback — it must never outrank an
+    // explicit self card or claim a card confirmed distinct from self.
+    const self =
+      rows.find(r => {
+        const meta = r.metadata ?? {};
+        return (
+          meta.distinct_from_self !== true &&
+          meta.confirmed_distinct !== true &&
+          (meta.is_self === true || meta.is_user === true)
+        );
+      }) ??
+      rows.find(r => isSelfCharacterMetadata(r.metadata, r.name)) ??
+      rows.find(r => {
+        const meta = r.metadata ?? {};
+        return (
+          meta.distinct_from_self !== true &&
+          meta.confirmed_distinct !== true &&
+          r.importance_level === 'protagonist'
+        );
+      });
     return self?.id ?? null;
   }
 

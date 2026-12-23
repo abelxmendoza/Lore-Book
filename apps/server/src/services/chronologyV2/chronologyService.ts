@@ -1,7 +1,7 @@
 import { logger } from '../../logger';
 import type { MemoryEntry } from '../../types';
 import { supabaseAdmin } from '../supabaseClient';
-import { isReviewPending } from '../reviewableRecord';
+import { isReviewPending, isSoftArchived } from '../reviewableRecord';
 
 export type TimePrecision = 'exact' | 'day' | 'month' | 'year' | 'approximate';
 
@@ -98,6 +98,8 @@ export class ChronologyService {
         // if it were a dated occurrence either.
         const meta = (entry.metadata ?? {}) as Record<string, unknown>;
         if (meta.temporal_source === 'recording_fallback') return [];
+        // Soft-archived duplicates stay out of the index backfill.
+        if (isSoftArchived(meta)) return [];
         const startIso = entry.date;
         const buckets = computeChronologyBuckets(new Date(startIso));
         return [{
@@ -174,6 +176,7 @@ export class ChronologyService {
     const rows: ChronologyEntry[] = [];
     for (const journal of (data ?? []) as any[]) {
       const metadata = (journal.metadata ?? {}) as Record<string, unknown>;
+      if (isSoftArchived(metadata)) continue;
       const mentioned = typeof metadata.mentionedAt === 'string' ? metadata.mentionedAt : null;
       const saidAt = mentioned && Number.isFinite(Date.parse(mentioned)) ? mentioned : journal.created_at;
       const at = Date.parse(saidAt ?? '');
@@ -245,7 +248,10 @@ export class ChronologyService {
             .from('journal_entries')
             .select('id', { count: 'exact', head: true })
             .eq('user_id', userId)
-            .not('date', 'is', null);
+            .not('date', 'is', null)
+            // Archived duplicates keep index rows but are filtered on read;
+            // do not count them as missing-from-index forever.
+            .or('metadata->>archived.is.null,metadata->>archived.neq.true');
           needsBackfill = typeof count === 'number' && count > (data?.length ?? 0);
         } catch {
           // Count check is best-effort; the indexed rows still serve.
@@ -276,6 +282,7 @@ export class ChronologyService {
       // Filter by timeline IDs if provided
       let filteredData = (data || []).filter((row: any) => {
         const metadata = row.journal_entries?.metadata;
+        if (isSoftArchived(metadata)) return false;
         return options.includeReviewPending || !isReviewPending(metadata);
       });
       if (timelineIds && timelineIds.length > 0) {

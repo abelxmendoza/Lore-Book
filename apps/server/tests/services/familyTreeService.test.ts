@@ -18,6 +18,7 @@ import {
   characterHasFamilyTreeSignal,
   isFamilyTreeEligibleCharacter,
   resolveRawKinshipType,
+  deriveKinshipClassification,
   type FamilyMemberDTO,
   type FamilyTreeDTO,
   type CharacterKinshipRow,
@@ -806,5 +807,48 @@ describe('familyTreeService — resolveRawKinshipType (regression for the Ben Lo
 
   it('returns the generic bucket type itself when nothing more specific is available', () => {
     expect(resolveRawKinshipType(null, 'family', null)).toBe('family');
+  });
+});
+
+
+describe('familyTreeService — kinship classification from card evidence', () => {
+  it('classifies a mother stamped only in relationship_to_user / kinship_label', () => {
+    // Regression: the signal check trusted these fields but classification
+    // never read them, so the card passed the signal, classified to null,
+    // and vanished from the family tree.
+    expect(
+      deriveKinshipClassification(
+        kinRow({
+          name: 'Elena',
+          archetype: 'family',
+          metadata: { relationship_to_user: 'mother', kinship_label: 'Mother' },
+        }),
+      ),
+    ).toMatchObject({ relation: 'parent', label: 'Mother', generation: -1 });
+    expect(
+      deriveKinshipClassification(
+        kinRow({ name: 'Elena', metadata: { explicit_close_role: 'grandmother' } }),
+      ),
+    ).toMatchObject({ relation: 'grandparent', generation: -2 });
+  });
+
+  it('classifies spouse/child stamps and generic explicit kin', () => {
+    expect(
+      deriveKinshipClassification(kinRow({ name: 'Sam', metadata: { relationship_to_user: 'spouse' } })),
+    ).toMatchObject({ relation: 'spouse', generation: 0 });
+    expect(
+      deriveKinshipClassification(kinRow({ name: 'Ivy', metadata: { relationship_to_user: 'daughter' } })),
+    ).toMatchObject({ relation: 'child', generation: 1 });
+    expect(
+      deriveKinshipClassification(kinRow({ name: 'Elena', metadata: { kinship_label: 'Family' } })),
+    ).toMatchObject({ relation: 'related', label: 'Relative' });
+  });
+
+  it('still rejects a generic family stamp with no specific kinship', () => {
+    expect(
+      deriveKinshipClassification(
+        kinRow({ name: 'Alex', archetype: 'family', metadata: { relationship_type: 'family' } }),
+      ),
+    ).toBeNull();
   });
 });

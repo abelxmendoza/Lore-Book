@@ -173,3 +173,80 @@ describe('checkCompileGate form tiers', () => {
     expect(gate.allowed).toBe(true);
   });
 });
+
+
+describe('compileGate quests — gap count repair', () => {
+  it('derives the prompt shortfall from current counts, not a stale stored suggestion', () => {
+    const family = LORE_TOPICS.find((t) => t.id === 'family')!;
+    const quests = evaluationToQuestPrompts(
+      mockSummary([
+        {
+          topic: family,
+          level: 'building',
+          progress: 0.6,
+          atomCount: 4,
+          entryCount: 3,
+          atomsNeeded: 2,
+          entriesNeeded: 1,
+          canGenerate: false,
+          gaps: [
+            {
+              id: 'atoms',
+              label: 'Narrative atoms',
+              severity: 'blocker',
+              current: 0,
+              required: 6,
+              suggestion: 'Share 12 more stories about family.',
+            },
+          ],
+          dimensionScores: { volume: 0.6, diversity: 1, anchoring: 1, temporal: 1, evidence: 1 },
+        },
+      ]),
+    );
+    expect(quests).toHaveLength(1);
+    expect(quests[0].prompt).toContain('Share 2 more stories about family');
+    expect(quests[0].prompt).not.toContain('12');
+    expect(quests[0].memoryCount).toBe(3);
+    expect(quests[0].memoriesNeeded).toBe(1);
+  });
+
+  it('skips a gap whose floor is already met', () => {
+    const family = LORE_TOPICS.find((t) => t.id === 'family')!;
+    const quests = evaluationToQuestPrompts(
+      mockSummary([
+        {
+          topic: family,
+          level: 'building',
+          progress: 0.6,
+          atomCount: 6,
+          entryCount: 2,
+          atomsNeeded: 0,
+          entriesNeeded: 2,
+          canGenerate: false,
+          gaps: [
+            {
+              id: 'atoms',
+              label: 'Narrative atoms',
+              severity: 'blocker',
+              current: 0,
+              required: 6,
+              suggestion: 'Share 6 more stories about family.',
+            },
+            {
+              id: 'entries',
+              label: 'Source entries',
+              severity: 'blocker',
+              current: 2,
+              required: 4,
+              suggestion: 'Add 2 more journal or chat episodes for family.',
+            },
+          ],
+          dimensionScores: { volume: 0.6, diversity: 1, anchoring: 1, temporal: 1, evidence: 1 },
+        },
+      ]),
+    );
+    expect(quests).toHaveLength(1);
+    expect(quests[0].id).toBe('family-entries');
+    expect(quests[0].prompt).toContain('Add 2 more');
+  });
+});
