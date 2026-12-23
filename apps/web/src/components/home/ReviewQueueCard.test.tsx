@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fetchCareerSummary } from '../../api/career';
 import { characterSuggestionsApi } from '../../api/entitySuggestions';
+import { stitchedTimelineApi } from '../../api/stitchedTimeline';
 import { useDiscoverySummary } from '../../hooks/useDiscoverySummary';
 import { fireEvent, render, screen } from '../../test/utils';
 
@@ -18,8 +19,11 @@ vi.mock('../../api/entitySuggestions', () => ({
   characterSuggestionsApi: { list: vi.fn() },
 }));
 vi.mock('../../hooks/useDiscoverySummary', () => ({ useDiscoverySummary: vi.fn() }));
+vi.mock('../../api/stitchedTimeline', () => ({
+  stitchedTimelineApi: { get: vi.fn() },
+}));
 
-function mockCounts(proposals: number, unverifiedClaims: number, cardReviews = 0) {
+function mockCounts(proposals: number, unverifiedClaims: number, cardReviews = 0, timelineDateQueue = 0) {
   vi.mocked(useDiscoverySummary).mockReturnValue({
     summary: {
       pendingProposals: proposals,
@@ -49,6 +53,13 @@ function mockCounts(proposals: number, unverifiedClaims: number, cardReviews = 0
     })),
     count: 0,
   });
+  vi.mocked(stitchedTimelineApi.get).mockResolvedValue({
+    unresolved_items: Array.from({ length: timelineDateQueue }, (_, i) => ({
+      id: `unresolved-${i}`,
+      title: `Undated memory ${i}`,
+      body: '',
+    })),
+  } as Awaited<ReturnType<typeof stitchedTimelineApi.get>>);
 }
 
 describe('ReviewQueueCard', () => {
@@ -85,7 +96,7 @@ describe('ReviewQueueCard', () => {
     render(<ReviewQueueCard />);
 
     const cards = await screen.findByTestId('review-queue-character-cards');
-    expect(cards).toHaveTextContent('2 character cards to review');
+    expect(cards).toHaveTextContent('2 character cards needing review');
     expect(screen.getByText('2 items waiting on you')).toBeInTheDocument();
     expect(screen.queryByText(/Nothing waiting/)).not.toBeInTheDocument();
     fireEvent.click(cards);
@@ -99,5 +110,37 @@ describe('ReviewQueueCard', () => {
     expect(await screen.findByText(/Nothing waiting/)).toBeInTheDocument();
     expect(screen.queryByTestId('review-queue-document-claims')).not.toBeInTheDocument();
     expect(screen.queryByTestId('review-queue-proposals')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('review-queue-timeline-dates')).not.toBeInTheDocument();
+  });
+
+  it('counts the timeline date queue with the Timeline tray label and routes there', async () => {
+    mockCounts(0, 0, 1, 16);
+    render(<ReviewQueueCard />);
+
+    const timeline = await screen.findByTestId('review-queue-timeline-dates');
+    expect(timeline).toHaveTextContent('16 memories needing a date or review');
+    expect(screen.getByTestId('review-queue-character-cards')).toHaveTextContent(
+      '1 character card needing review',
+    );
+    expect(screen.getByText(/17 items waiting on you/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing waiting/)).not.toBeInTheDocument();
+    fireEvent.click(timeline);
+    expect(navigate).toHaveBeenCalledWith('/timeline');
+    // Fresh read, never the shared GET cache.
+    expect(stitchedTimelineApi.get).toHaveBeenCalledWith(
+      { scope_type: 'global' },
+      { cache: false },
+    );
+  });
+
+  it('never says nothing waiting when a queue failed to load', async () => {
+    mockCounts(0, 0);
+    vi.mocked(stitchedTimelineApi.get).mockRejectedValue(new Error('timeline down'));
+    render(<ReviewQueueCard />);
+
+    expect(
+      await screen.findByText(/Timeline date queue unavailable/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing waiting/)).not.toBeInTheDocument();
   });
 });

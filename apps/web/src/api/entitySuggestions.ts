@@ -57,12 +57,18 @@ export const characterSuggestionsApi = {
     if (options?.context === 'romantic') params.set('context', 'romantic');
     if (options?.rescan) params.set('rescan', 'true');
     const query = params.toString() ? `?${params.toString()}` : '';
+    // Review-queue counts must never serve the shared 5-minute GET cache:
+    // home fetched this before a card audit existed, cached the empty
+    // result, and kept saying "Nothing waiting" while the Character Book
+    // (refetching after the cache expired) showed the card needing review.
+    // Both surfaces read this same fresh response shape, so their numbers
+    // agree.
     return fetchJson<{
       success: boolean;
       suggestions: CharacterSuggestion[];
       cardReviewSuggestions?: CharacterCardReviewSuggestion[];
       count: number;
-    }>(`/api/characters/suggestions${query}`);
+    }>(`/api/characters/suggestions${query}`, undefined, { cache: false });
   },
 
   resolveCardReview: (characterId: string, action: 'keep' | 'delete') =>

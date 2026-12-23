@@ -55,9 +55,15 @@ export type CareerSummary = {
   } | null;
 };
 
-export async function fetchCareerSummary(): Promise<CareerSummary | null> {
+export async function fetchCareerSummary(options?: { fresh?: boolean }): Promise<CareerSummary | null> {
   try {
-    const res = await fetchJson<{ success: boolean; summary: CareerSummary }>('/api/career/summary');
+    const res = await fetchJson<{ success: boolean; summary: CareerSummary }>(
+      '/api/career/summary',
+      undefined,
+      // Review-queue counts bypass the 5-minute GET cache (see
+      // entitySuggestions.list) so home agrees with the Documents inbox.
+      options?.fresh ? { cache: false } : undefined,
+    );
     return res.success ? res.summary : null;
   } catch {
     return null;

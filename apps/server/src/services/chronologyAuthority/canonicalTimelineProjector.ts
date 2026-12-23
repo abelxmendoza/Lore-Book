@@ -330,10 +330,45 @@ export function projectCanonicalTimeline(items: ProjectableTimelineItem[]): {
     working.push(projected);
   }
 
+  // Dedupe identical facts within each source kind first: re-filing the
+  // same facts (and backfilling the originals) journals the same text+date
+  // twice under different row ids. Same normalized text + same grounded
+  // period (day, or month/year for period precision) is one moment; keep
+  // the highest-confidence copy and union the source ids.
+  const dedupeIdentical = (list: ProjectedTimelineItem[]): ProjectedTimelineItem[] => {
+    const byKey = new Map<string, ProjectedTimelineItem>();
+    for (const item of list) {
+      const text = (item.body || item.title).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (!text) {
+        byKey.set(`id:${item.id}`, item);
+        continue;
+      }
+      const day = dayKey(item.temporal.occurred.start ?? item.sortTime);
+      const period =
+        item.timePrecision === 'month'
+          ? day.slice(0, 7)
+          : item.timePrecision === 'year'
+            ? day.slice(0, 4)
+            : day;
+      const key = `${text}|${period}`;
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, item);
+        continue;
+      }
+      const keep =
+        (item.timeConfidence ?? 0) > (existing.timeConfidence ?? 0) ? item : existing;
+      const drop = keep === item ? existing : item;
+      keep.sourceIds = [...new Set([...keep.sourceIds, ...drop.sourceIds, drop.sourceId])];
+      byKey.set(key, keep);
+    }
+    return [...byKey.values()];
+  };
+
   // Collapse journal moments under resolved events same day + title similarity
-  const events = working.filter((i) => i.sourceKind === 'resolved_event');
-  const journals = working.filter((i) => i.sourceKind === 'journal_entry');
-  const others = working.filter((i) => i.sourceKind === 'timeline_event');
+  const events = dedupeIdentical(working.filter((i) => i.sourceKind === 'resolved_event'));
+  const journals = dedupeIdentical(working.filter((i) => i.sourceKind === 'journal_entry'));
+  const others = dedupeIdentical(working.filter((i) => i.sourceKind === 'timeline_event'));
 
   const significantTokens = (title: string) =>
     normalizeTitle(title)
@@ -362,9 +397,9 @@ export function projectCanonicalTimeline(items: ProjectableTimelineItem[]): {
     // significant tokens covering at least half of the smaller side's
     // vocabulary — a much weaker false-positive rate for "probably the same
     // moment" without any new data source.
-    const looseMatch =
+    const looseEvent =
       !sharedSource &&
-      events.some((e) => {
+      events.find((e) => {
         if (dayKey(e.sortTime) !== jDay) return false;
         if (normalizeTitle(e.title) === normalizeTitle(j.title)) return true;
         const eTokens = significantTokens(`${e.title} ${e.body}`);
@@ -373,7 +408,23 @@ export function projectCanonicalTimeline(items: ProjectableTimelineItem[]): {
         const smallerSide = Math.min(eTokens.length, jTokens.size);
         return overlap >= 2 && overlap / smallerSide >= 0.5;
       });
-    if (looseMatch || sharedSource) {
+    if (looseEvent || sharedSource) {
+      // Preserve the hidden journal evidence on the canonical event: its
+      // wording (often the only place a subject/place is named) must stay
+      // searchable, or Generate for that subject finds 0 moments while the
+      // event is visibly on the timeline.
+      const host =
+        looseEvent ||
+        events.find(
+          (e) => e.sourceIds?.includes(j.sourceId) || j.sourceIds?.includes(e.sourceId),
+        );
+      if (host) {
+        host.sourceIds = [...new Set([...host.sourceIds, j.sourceId, ...j.sourceIds])];
+        const evidenceText = (j.body || j.title).trim();
+        if (evidenceText && !host.body.toLowerCase().includes(evidenceText.toLowerCase())) {
+          host.body = host.body ? `${host.body} ${evidenceText}` : evidenceText;
+        }
+      }
       evidenceHidden += 1;
       continue;
     }

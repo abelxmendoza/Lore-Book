@@ -209,6 +209,37 @@ function groundedDateFromContent(content: string): GroundedExperienceDate | null
   return null;
 }
 
+/** Normalized text for duplicate detection: case/punctuation/space-insensitive. */
+export function normalizeJournalContent(content: string): string {
+  return (content ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Identity of a journaled fact independent of which extracted unit produced
+ * it. Re-filing the same facts creates NEW extracted_units (new ids), so
+ * provenance-by-unit-id alone journals the same fact twice; this key
+ * (normalized text + grounded period) is what makes journal writes and
+ * backfill idempotent across refile/backfill.
+ */
+export function journalContentKey(
+  content: string,
+  date: string | null | undefined,
+  precision?: string | null,
+): string {
+  const day = (date ?? '').slice(0, 10);
+  const period =
+    precision === 'month' ? day.slice(0, 7) : precision === 'year' ? day.slice(0, 4) : day;
+  return `${normalizeJournalContent(content)}|${period}`;
+}
+
+const PLANNED_CUES =
+  /\b(decided|decision|plan(?:ning|ned|s)? to|intend|going to|gonna|will|goal|aim(?:ing)? to|scheduled to|signed up to)\b/i;
+
 /**
  * Occurrence date carried in unit metadata/temporal_context. Only
  * occurrence-named keys count on their own; a bare `date` counts only when a
@@ -308,11 +339,45 @@ export function decideExperienceJournal(unit: ExtractedUnit): ExperienceJournalD
  * DECISION entries carry planned metadata: a decision is intent, not a
  * confirmed occurrence.
  */
-export function decideUnitJournal(unit: ExtractedUnit): ExperienceJournalDecision {
+export function decideUnitJournal(
+  unit: ExtractedUnit,
+  now: Date = new Date(),
+): ExperienceJournalDecision {
   if (unit.metadata?.source === 'ai_interpretation') {
     return { shouldJournal: false, reason: 'none', temporalScope: 'UNKNOWN', groundedDate: null };
   }
-  if (unit.type === 'EXPERIENCE') return decideExperienceJournal(unit);
+  if (unit.type === 'EXPERIENCE') {
+    const decision = decideExperienceJournal(unit);
+    // A future-dated experience statement is a plan, not a confirmed
+    // occurrence — journal it (so it appears) but label it planned.
+    if (
+      decision.shouldJournal &&
+      decision.groundedDate &&
+      decision.groundedDate.date > now.toISOString().slice(0, 10)
+    ) {
+      return { ...decision, planned: true, temporalScope: 'PLANNED' };
+    }
+    return decision;
+  }
+  // Extractors regularly type "I decided to run a marathon in October 2027"
+  // as THOUGHT (the thought patterns literally include "decided"), which
+  // used to drop future goals entirely. A THOUGHT with an explicit grounded
+  // date AND decision/intent cues (or a future date) is a dated plan.
+  if (unit.type === 'THOUGHT') {
+    const groundedDate = explicitGroundedDateForExperience(unit);
+    const future =
+      groundedDate != null && groundedDate.date > now.toISOString().slice(0, 10);
+    if (!groundedDate || (!future && !PLANNED_CUES.test(unit.content ?? ''))) {
+      return { shouldJournal: false, reason: 'none', temporalScope: 'UNKNOWN', groundedDate: null };
+    }
+    return {
+      shouldJournal: true,
+      reason: 'decision',
+      temporalScope: 'PLANNED',
+      groundedDate,
+      planned: true,
+    };
+  }
   if (unit.type === 'DECISION' || unit.type === 'CLAIM') {
     const groundedDate = explicitGroundedDateForExperience(unit);
     if (!groundedDate) {
@@ -363,7 +428,7 @@ export class SemanticConversionService {
         // DECISION / CLAIM → journal_entries only with a grounded date.
         // Skip journal entry creation for AI responses (they're interpretations, not facts)
         if (
-          (unit.type === 'EXPERIENCE' || unit.type === 'DECISION' || unit.type === 'CLAIM') &&
+          (unit.type === 'EXPERIENCE' || unit.type === 'DECISION' || unit.type === 'CLAIM' || unit.type === 'THOUGHT') &&
           unit.metadata?.source !== 'ai_interpretation'
         ) {
           const decision = decideUnitJournal(unit);
@@ -488,6 +553,19 @@ export class SemanticConversionService {
       const utteranceId = unit.utterance_id ?? context.utteranceId;
       const grounded = decision.groundedDate;
 
+      // Idempotent write: refile/backfill produce new extracted units for
+      // the same fact, so unit-id provenance alone double-journals. If this
+      // user already has a journal entry with the same normalized text and
+      // grounded period (or this exact unit), reuse it instead of writing.
+      const existingId = await this.findExistingJournalEntry(context.userId, unit, grounded);
+      if (existingId) {
+        logger.info(
+          { userId: context.userId, entryId: existingId, unitId: unit.id },
+          'Journal entry already exists for this fact; skipping duplicate write',
+        );
+        return existingId;
+      }
+
       // Create journal entry
       const entry = await memoryService.saveEntry({
         userId: context.userId,
@@ -539,6 +617,59 @@ export class SemanticConversionService {
       return entry.id;
     } catch (error) {
       logger.error({ error, unitId: unit.id }, 'Failed to convert EXPERIENCE to entry');
+      return null;
+    }
+  }
+
+  private async findExistingJournalEntry(
+    userId: string,
+    unit: ExtractedUnit,
+    grounded: GroundedExperienceDate | null,
+  ): Promise<string | null> {
+    try {
+      const key = journalContentKey(unit.content, grounded?.date, grounded?.precision);
+      let query = supabaseAdmin
+        .from('journal_entries')
+        .select('id, content, date, time_precision, metadata')
+        .eq('user_id', userId);
+      // Bound the scan: same calendar day when dated (period-precision rows
+      // share the period start), exact content when undated/ongoing.
+      query = grounded
+        ? query.gte('date', `${grounded.date}T00:00:00.000Z`).lte(
+            'date',
+            `${grounded.occurredEnd ?? grounded.date}T23:59:59.999Z`,
+          )
+        : query.eq('content', unit.content);
+      const { data, error } = await query.limit(50);
+      if (error || !data) return null;
+      for (const row of data as Array<Record<string, any>>) {
+        const meta = (row.metadata ?? {}) as Record<string, unknown>;
+        if (meta.extracted_unit_id === unit.id) return String(row.id);
+        const rowPrecision =
+          typeof row.time_precision === 'string'
+            ? row.time_precision === 'day'
+              ? 'date'
+              : row.time_precision
+            : grounded?.precision;
+        if (journalContentKey(String(row.content ?? ''), row.date, rowPrecision) === key) {
+          return String(row.id);
+        }
+        // Period-precision duplicate stored at a different day in the period
+        // (period-start vs period-end writers): same text + same month/year.
+        if (
+          grounded &&
+          (grounded.precision === 'month' || grounded.precision === 'year') &&
+          normalizeJournalContent(String(row.content ?? '')) ===
+            normalizeJournalContent(unit.content) &&
+          String(row.date ?? '').slice(0, grounded.precision === 'month' ? 7 : 4) ===
+            grounded.date.slice(0, grounded.precision === 'month' ? 7 : 4)
+        ) {
+          return String(row.id);
+        }
+      }
+      return null;
+    } catch {
+      // Lookup failure must never block journaling.
       return null;
     }
   }

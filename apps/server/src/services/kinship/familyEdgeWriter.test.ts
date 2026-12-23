@@ -187,6 +187,7 @@ describe('applyKinshipLabelToCharacter', () => {
     name?: string;
     metadata: Record<string, unknown> | null;
     archetype?: string | null;
+    relationship_depth?: string | null;
   }) {
     const { supabaseAdmin } = await import('../supabaseClient');
     (supabaseAdmin as any).from = vi.fn(() => ({
@@ -224,6 +225,32 @@ describe('applyKinshipLabelToCharacter', () => {
           relationship_to_user_source: 'chat_asserted',
         }),
         archetype: 'family',
+      }),
+    );
+  });
+
+  it('upgrades a stale mentioned_only depth when kinship evidence lands', async () => {
+    await mockCharacterRow({
+      name: 'Elena',
+      metadata: {},
+      archetype: null,
+      relationship_depth: 'mentioned_only',
+    });
+    const { applyKinshipLabelToCharacter } = await import('./familyEdgeWriter');
+
+    await applyKinshipLabelToCharacter('user-1', 'char-1', 'mother', {
+      characterName: 'Elena',
+      explicitClaim: true,
+    });
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        archetype: 'family',
+        relationship_depth: 'close',
+        metadata: expect.objectContaining({
+          kinship_label: 'Mother',
+          relationship_to_user: 'mother',
+        }),
       }),
     );
   });

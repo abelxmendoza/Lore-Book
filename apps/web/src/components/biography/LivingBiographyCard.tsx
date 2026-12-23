@@ -79,12 +79,30 @@ export const LivingBiographyCard = () => {
   }
 
   if (!card || !card.hasEnoughData) {
+    // Honest threshold with progress: one fact starts the story, so an
+    // empty card states exactly what is on file (and distinguishes a
+    // failed evidence read from a genuinely empty account).
+    const memories = (card?.evidence?.journalEntries ?? 0) + (card?.evidence?.timelineMemories ?? 0);
+    const people = card?.evidence?.people ?? 0;
     return (
       <div className="w-full rounded-2xl border border-dashed border-cyan-500/25 bg-cyan-500/5 p-5">
         <p className="text-xs font-semibold uppercase tracking-wider text-white/40 mb-1">Your Story Right Now</p>
-        <p className="text-sm text-white/60">
-          Not enough lore yet to tell your current chapter. Chat with a connected AI and it fills in.
-        </p>
+        {card?.evidenceUnavailable ? (
+          <p className="text-sm text-white/60">
+            Your story evidence is unavailable right now. Anything you have already shared is still saved.
+          </p>
+        ) : memories + people > 0 ? (
+          <p className="text-sm text-white/60">
+            Your story is forming — {memories} {memories === 1 ? 'memory' : 'memories'} and{' '}
+            {people} {people === 1 ? 'person' : 'people'} so far. One more fact and your current
+            chapter starts here.
+          </p>
+        ) : (
+          <p className="text-sm text-white/60">
+            No lore yet — 0 memories, 0 people. Share one fact with a connected AI and your
+            story starts here.
+          </p>
+        )}
       </div>
     );
   }
@@ -148,6 +166,17 @@ export const LivingBiographyCard = () => {
             </span>
           )}
         </div>
+
+        {!currentChapter && card.evidence && (
+          <p className="mb-4 text-sm text-white/60">
+            Built from {card.evidence.journalEntries + card.evidence.timelineMemories}{' '}
+            {card.evidence.journalEntries + card.evidence.timelineMemories === 1 ? 'memory' : 'memories'}
+            {card.evidence.people > 0
+              ? ` and ${card.evidence.people} ${card.evidence.people === 1 ? 'person' : 'people'}`
+              : ''}{' '}
+            so far — it grows as you share more.
+          </p>
+        )}
 
         {currentChapter && (
           <div className="flex items-start justify-between gap-3 mb-5">

@@ -22,6 +22,7 @@ import { LorebookTierMenu } from '../lorebook/LorebookTierMenu';
 import type { LorebookContentMeterModel } from '../../lib/lorebookContentMeter';
 import type { LorebookForm } from '../../lib/lorebookTiers';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { isPlannedEntry } from '../../lib/unifiedTimeline';
 import { MobileBottomSheet } from '../ui/MobileBottomSheet';
 import { NarrativeProvenancePanel } from '../narrative/NarrativeProvenancePanel';
 import { omniTimelineBottomInset } from './omniTimelineLayout';
@@ -373,7 +374,7 @@ interface MemEventProps {
 
 const MemEvent = ({ entry, x, track, selected, entryDetail, onHover, onClick, onTouchSelect }: MemEventProps) => {
   const c = TRACK_COLORS[track];
-  const dateLabel = formatEventDateCompact(entry.start_time, entry.time_precision, entry.time_confidence);
+  const dateLabel = `${isPlannedEntry(entry) ? 'Planned · ' : ''}${formatEventDateCompact(entry.start_time, entry.time_precision, entry.time_confidence)}`;
   const showLabel = entryDetail === 'full' || entryDetail === 'compact';
   const tap = useTapGuard(() => {
     onTouchSelect(entry);

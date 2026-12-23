@@ -98,6 +98,52 @@ describe('compileGate quests', () => {
     expect(quests[0].memoryCount).toBe(3);
     expect(quests[0].memoriesNeeded).toBe(2);
   });
+
+  it('derives chip counts from real memories, not inflated stored entry counts', () => {
+    // Synthetic fresh user: 3 real memories total, but stored topic entry
+    // counts claim 21 / 16 / 4 (chat-volume and provenance inflation).
+    const topic = (id: string, entryCount: number, atomCount: number, progress: number) => ({
+      topic: LORE_TOPICS.find((t) => t.id === id)!,
+      level: 'building' as const,
+      progress,
+      atomCount,
+      entryCount,
+      atomsNeeded: 5,
+      entriesNeeded: 0,
+      canGenerate: false,
+      gaps: [
+        {
+          id: 'atoms',
+          label: 'Narrative atoms',
+          severity: 'blocker' as const,
+          current: atomCount,
+          required: 20,
+          suggestion: 'Share another story about this part of your life.',
+        },
+      ],
+      dimensionScores: { volume: progress, diversity: 1, anchoring: 1, temporal: 1, evidence: 1 },
+    });
+    const summary = mockSummary([
+      topic('full_life', 21, 3, 0.6),
+      topic('personal', 16, 2, 0.5),
+      topic('creative', 4, 1, 0.4),
+    ]);
+    summary.stats.totalNarrativeAtoms = 3;
+    summary.stats.totalJournalEntries = 3;
+    summary.stats.totalChatMessages = 72;
+
+    const quests = evaluationToQuestPrompts(summary);
+
+    expect(quests.map((q) => [q.topicId, q.memoryCount])).toEqual([
+      ['full_life', 3],
+      ['personal', 2],
+      ['creative', 1],
+    ]);
+    // Needed is re-derived from the real count, not the stored 0.
+    expect(quests[0].memoriesNeeded).toBe(7);
+    expect(quests[1].memoriesNeeded).toBe(2);
+    expect(quests[2].memoriesNeeded).toBe(2);
+  });
 });
 
 describe('checkCompileGate form tiers', () => {

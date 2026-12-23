@@ -3,6 +3,7 @@
  * inference, surname sync, and chat corrections so every path stays consistent.
  */
 import { logger } from '../../logger';
+import { deriveRelationshipDepth } from '../characters/relationshipDepthDerivation';
 import { supabaseAdmin } from '../supabaseClient';
 
 const SYNTHETIC_ID_PREFIXES = ['__', 'name-', 'head-', 'group-'];
@@ -405,7 +406,7 @@ export async function applyKinshipLabelToCharacter(
 
   const { data: row } = await supabaseAdmin
     .from('characters')
-    .select('name, metadata, archetype')
+    .select('name, metadata, archetype, relationship_depth')
     .eq('user_id', userId)
     .eq('id', characterId)
     .maybeSingle();
@@ -451,18 +452,32 @@ export async function applyKinshipLabelToCharacter(
     nextMeta.relationship_to_user_inference_reason = toYou.reason;
   }
 
+  // Kinship evidence also retires a stale mentioned_only depth seed — the
+  // Family surface reads the metadata above, but the Characters card tag
+  // reads relationship_depth, and the two must not disagree about whether
+  // this person is really in the user's life.
+  const storedDepth =
+    typeof row.relationship_depth === 'string' ? row.relationship_depth : null;
+  const derivedDepth = deriveRelationshipDepth({
+    storedDepth,
+    archetype: row.archetype as string | null | undefined,
+    metadata: nextMeta,
+  });
+  const depthNeedsUpgrade = derivedDepth !== null && derivedDepth !== storedDepth;
+
   const kinshipUnchanged = meta.kinship_label === label;
   const toYouUnchanged =
     !toYou.apply ||
     (meta.relationship_to_user === toYou.value &&
       String(meta.relationship_to_user_source ?? '').startsWith('chat'));
-  if (kinshipUnchanged && toYouUnchanged) return;
+  if (kinshipUnchanged && toYouUnchanged && !depthNeedsUpgrade) return;
 
   const patch: Record<string, unknown> = {
     metadata: nextMeta,
     updated_at: new Date().toISOString(),
   };
   if (!row.archetype) patch.archetype = 'family';
+  if (depthNeedsUpgrade) patch.relationship_depth = derivedDepth;
 
   const { error } = await supabaseAdmin.from('characters').update(patch).eq('user_id', userId).eq('id', characterId);
   if (error) {

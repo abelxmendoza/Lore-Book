@@ -56,25 +56,65 @@ describe('LivingBiographyCard', () => {
 
   it('renders a loading skeleton while fetching', () => {
     mockFetchCard.mockReturnValue(new Promise(() => {})); // never resolves
-    const { container } = wrap(<LivingBiographyCard />);
-    expect(container.querySelector('[aria-hidden]')).toBeTruthy();
+    wrap(<LivingBiographyCard />);
+    expect(screen.getByRole('status')).toHaveTextContent(/Loading your story/);
   });
 
-  it('renders nothing when card is null', async () => {
+  it('shows honest zero progress when card is null', async () => {
     mockFetchCard.mockResolvedValue({ card: null });
-    const { container } = wrap(<LivingBiographyCard />);
-    await waitFor(() => {
-      expect(container.querySelector('[aria-hidden]')).toBeNull();
-      expect(container.firstChild).toBeNull();
-    });
+    wrap(<LivingBiographyCard />);
+    expect(await screen.findByText(/No lore yet — 0 memories, 0 people/)).toBeInTheDocument();
   });
 
-  it('renders nothing when hasEnoughData is false', async () => {
-    mockFetchCard.mockResolvedValue({ card: { ...FULL_CARD, hasEnoughData: false } });
-    const { container } = wrap(<LivingBiographyCard />);
-    await waitFor(() => {
-      expect(container.firstChild).toBeNull();
+  it('shows evidence progress when hasEnoughData is false', async () => {
+    mockFetchCard.mockResolvedValue({
+      card: {
+        ...FULL_CARD,
+        hasEnoughData: false,
+        evidence: { journalEntries: 1, timelineMemories: 1, people: 1 },
+      },
     });
+    wrap(<LivingBiographyCard />);
+    expect(
+      await screen.findByText(/Your story is forming — 2 memories and 1 person so far/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Not enough lore yet/)).not.toBeInTheDocument();
+  });
+
+  it('distinguishes unavailable evidence from an empty account', async () => {
+    mockFetchCard.mockResolvedValue({
+      card: {
+        ...FULL_CARD,
+        hasEnoughData: false,
+        evidence: { journalEntries: 0, timelineMemories: 0, people: 0 },
+        evidenceUnavailable: true,
+      },
+    });
+    wrap(<LivingBiographyCard />);
+    expect(
+      await screen.findByText(/Your story evidence is unavailable right now/),
+    ).toBeInTheDocument();
+  });
+
+  it('renders a fallback story from few facts with its evidence line', async () => {
+    mockFetchCard.mockResolvedValue({
+      card: {
+        name: 'Marcus Reed',
+        currentChapter: null,
+        topThemes: [],
+        keyPeople: [{ name: 'Jamie Park', relationship: 'friend', status: 'active' }],
+        currentFocus: [],
+        recentDevelopments: ['Started at Vanguard Robotics', 'Coffee with Jamie Park'],
+        lastUpdated: '2026-06-02T00:00:00.000Z',
+        hasEnoughData: true,
+        evidence: { journalEntries: 0, timelineMemories: 2, people: 1 },
+      },
+    });
+    wrap(<LivingBiographyCard />);
+    expect(await screen.findByText(/Built from 2 memories and 1 person so far/)).toBeInTheDocument();
+    expect(screen.getByText('Started at Vanguard Robotics')).toBeInTheDocument();
+    expect(screen.getByText('Jamie Park')).toBeInTheDocument();
+    expect(screen.queryByText(/Not enough lore yet/)).not.toBeInTheDocument();
   });
 
   it('renders the current chapter label when data is present', async () => {
@@ -95,7 +135,7 @@ describe('LivingBiographyCard', () => {
     });
   });
 
-  it('renders Identity Snapshot threads, goals, and evidence coverage when available', async () => {
+  it('renders Identity Snapshot threads and goals when available', async () => {
     mockFetchCard.mockResolvedValue({
       card: FULL_CARD,
       identitySnapshot: {
@@ -144,10 +184,9 @@ describe('LivingBiographyCard', () => {
     await waitFor(() => {
       expect(screen.getByText('Engineering Rebuild and Creative Launch')).toBeInTheDocument();
       expect(screen.getByText('Technical and Career Work')).toBeInTheDocument();
-      expect(screen.getByText('growing · 91%')).toBeInTheDocument();
+      expect(screen.getByText('growing')).toBeInTheDocument();
       expect(screen.getByText('Ship MemoVault beta')).toBeInTheDocument();
-      expect(screen.getByText(/Identity evidence coverage.*86%/)).toBeInTheDocument();
-    });
+      });
   });
 
   it('renders key people as clickable buttons', async () => {
@@ -209,11 +248,11 @@ describe('LivingBiographyCard', () => {
     });
   });
 
-  it('handles fetch error gracefully — renders nothing', async () => {
+  it('handles fetch error gracefully — shows unavailable, not empty', async () => {
     mockFetchCard.mockRejectedValue(new Error('network error'));
-    const { container } = wrap(<LivingBiographyCard />);
-    await waitFor(() => {
-      expect(container.firstChild).toBeNull();
-    });
+    wrap(<LivingBiographyCard />);
+    expect(
+      await screen.findByText(/Your story is unavailable right now/),
+    ).toBeInTheDocument();
   });
 });

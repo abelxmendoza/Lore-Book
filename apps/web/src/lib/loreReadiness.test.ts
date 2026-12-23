@@ -29,4 +29,21 @@ describe('loreReadiness', () => {
     expect(topic.canGenerate).toBe(true);
     expect(topic.level).toBe('ready');
   });
+
+  it('derives entry counts from real memories, not chat volume or provenance', () => {
+    // Synthetic fresh user: 3 real memories, heavy chat volume, and a
+    // domain row whose entry count exceeds its memories.
+    const stats = {
+      totalJournalEntries: 3,
+      totalChatMessages: 72,
+      totalNarrativeAtoms: 3,
+      totalWordCount: 300,
+      domainCoverage: [{ domain: 'personal', atomCount: 2, entryCount: 16 }],
+      entityCounts: { characters: 1, locations: 0, events: 0, skills: 0 },
+    };
+    const fullLife = LORE_TOPICS.find((t) => t.id === 'full_life')!;
+    const personal = LORE_TOPICS.find((t) => t.id === 'personal')!;
+    expect(computeTopicReadiness(fullLife, stats).entryCount).toBe(3);
+    expect(computeTopicReadiness(personal, stats).entryCount).toBe(2);
+  });
 });

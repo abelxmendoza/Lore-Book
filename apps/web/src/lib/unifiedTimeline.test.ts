@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { StitchedTimelineItem } from '../api/stitchedTimeline';
 import {
   filterChronologyByExactDate,
+  isPlannedEntry,
   sortStitchedItemsNewestFirst,
   stitchedItemsToChronology,
 } from './unifiedTimeline';
@@ -161,5 +162,27 @@ describe('stitchedItemsToChronology', () => {
 
     expect(sortStitchedItemsNewestFirst(canonical).map((item) => item.id)).toEqual(['event:newer', 'event:older']);
     expect(canonical.map((item) => item.id)).toEqual(['event:older', 'event:newer']);
+  });
+});
+
+describe('display dedupe + planned (round 3)', () => {
+  const base = {
+    kind: 'moment', sourceKind: 'journal_entry', sourceType: 'chat',
+    sortTime: '2025-03-03T00:00:00.000Z', userSortIndex: null,
+    title: 'Started at Northwind Clinic',
+    body: 'I started at Northwind Clinic on March 3, 2025.',
+    tags: [], timePrecision: 'date', timeConfidence: 0.95, temporalSource: 'user_stated',
+  } as any;
+  it('shows a re-filed fact once', () => {
+    const entries = stitchedItemsToChronology([
+      { ...base, id: 'moment:a', sourceId: 'a', sourceIds: ['a'] },
+      { ...base, id: 'moment:b', sourceId: 'b', sourceIds: ['b'] },
+    ]);
+    expect(entries).toHaveLength(1);
+  });
+  it('labels future/planned entries', () => {
+    expect(isPlannedEntry({ start_time: '2027-10-01T00:00:00.000Z', tags: [] }, new Date('2026-12-22T00:00:00Z'))).toBe(true);
+    expect(isPlannedEntry({ start_time: '2025-03-03T00:00:00.000Z', tags: ['planned'] }, new Date('2026-12-22T00:00:00Z'))).toBe(true);
+    expect(isPlannedEntry({ start_time: '2025-03-03T00:00:00.000Z', tags: [] }, new Date('2026-12-22T00:00:00Z'))).toBe(false);
   });
 });

@@ -15,12 +15,13 @@ import { supabaseAdmin } from '../supabaseClient';
 
 import {
   decideUnitJournal,
+  journalContentKey,
   semanticConversionService,
   type ConversionContext,
   type ConversionResult,
 } from './semanticConversion';
 
-export const JOURNAL_BACKFILL_UNIT_TYPES = ['EXPERIENCE', 'DECISION', 'CLAIM'] as const;
+export const JOURNAL_BACKFILL_UNIT_TYPES = ['EXPERIENCE', 'DECISION', 'CLAIM', 'THOUGHT'] as const;
 
 export type JournalBackfillSummary = {
   /** extracted_units rows examined. */
@@ -43,6 +44,8 @@ export type JournalBackfillContext = {
 
 export type JournalBackfillDeps = {
   loadJournaledUnitIds: (userId: string) => Promise<Set<string>>;
+  /** journalContentKey set of already-journaled facts (refile-proof). */
+  loadJournaledContentKeys?: (userId: string) => Promise<Set<string>>;
   loadUnitsPage: (userId: string, offset: number, limit: number) => Promise<ExtractedUnit[]>;
   loadContexts?: (
     userId: string,
@@ -67,15 +70,29 @@ export type JournalBackfillOptions = {
 export function selectJournalBackfillCandidates(
   units: ExtractedUnit[],
   journaledUnitIds: Set<string>,
+  journaledContentKeys: Set<string> = new Set(),
 ): ExtractedUnit[] {
   const seen = new Set<string>();
+  const seenContent = new Set<string>();
   return units.filter((unit) => {
     if (!unit?.id || seen.has(unit.id)) return false;
     seen.add(unit.id);
     if (!(JOURNAL_BACKFILL_UNIT_TYPES as readonly string[]).includes(unit.type)) return false;
     if (journaledUnitIds.has(unit.id)) return false;
     if (unit.metadata?.deprecated === true) return false;
-    return decideUnitJournal(unit).shouldJournal;
+    const decision = decideUnitJournal(unit);
+    if (!decision.shouldJournal) return false;
+    // Same fact re-filed as a new unit (or present twice in the scan) must
+    // journal once: dedupe on normalized text + grounded period, both
+    // against existing journal entries and within this selection.
+    const key = journalContentKey(
+      unit.content,
+      decision.groundedDate?.date,
+      decision.groundedDate?.precision,
+    );
+    if (journaledContentKeys.has(key) || seenContent.has(key)) return false;
+    seenContent.add(key);
+    return true;
   });
 }
 
@@ -93,6 +110,26 @@ async function loadJournaledUnitIds(userId: string): Promise<Set<string>> {
     if (typeof unitId === 'string' && unitId) ids.add(unitId);
   }
   return ids;
+}
+
+async function loadJournaledContentKeys(userId: string): Promise<Set<string>> {
+  const { data, error } = await supabaseAdmin
+    .from('journal_entries')
+    .select('content, date, time_precision')
+    .eq('user_id', userId)
+    .limit(10_000);
+  if (error) throw error;
+  const keys = new Set<string>();
+  for (const row of data ?? []) {
+    const r = row as { content?: unknown; date?: unknown; time_precision?: unknown };
+    if (typeof r.content !== 'string' || !r.content) continue;
+    const precision =
+      r.time_precision === 'day' ? 'date' : (r.time_precision as string | undefined);
+    keys.add(
+      journalContentKey(r.content, typeof r.date === 'string' ? r.date : null, precision),
+    );
+  }
+  return keys;
 }
 
 async function loadUnitsPage(
@@ -167,6 +204,7 @@ async function loadContexts(
 
 const defaultDeps: JournalBackfillDeps = {
   loadJournaledUnitIds,
+  loadJournaledContentKeys,
   loadUnitsPage,
   loadContexts,
   convert: (units, context) => semanticConversionService.convertUnitsToMemoryArtifacts(units, context),
@@ -190,6 +228,9 @@ export async function backfillJournalFromExtractedUnits(
   };
 
   const journaledUnitIds = await deps.loadJournaledUnitIds(userId);
+  const journaledContentKeys = deps.loadJournaledContentKeys
+    ? await deps.loadJournaledContentKeys(userId).catch(() => new Set<string>())
+    : new Set<string>();
 
   for (let page = 0; page < maxPages; page += 1) {
     if (summary.journaled >= maxConvert) break;
@@ -198,7 +239,7 @@ export async function backfillJournalFromExtractedUnits(
     summary.scanned += units.length;
     summary.alreadyJournaled += units.filter((unit) => journaledUnitIds.has(unit.id)).length;
 
-    const candidates = selectJournalBackfillCandidates(units, journaledUnitIds);
+    const candidates = selectJournalBackfillCandidates(units, journaledUnitIds, journaledContentKeys);
     summary.eligible += candidates.length;
     if (candidates.length > 0) {
       const contexts = deps.loadContexts
@@ -219,6 +260,14 @@ export async function backfillJournalFromExtractedUnits(
           summary.journalEntryIds.push(...result.journalEntries);
           // Idempotent within the run even if the unit reappears on a later page.
           journaledUnitIds.add(unit.id);
+          const decision = decideUnitJournal(unit);
+          journaledContentKeys.add(
+            journalContentKey(
+              unit.content,
+              decision.groundedDate?.date,
+              decision.groundedDate?.precision,
+            ),
+          );
         } else {
           summary.skipped += 1;
         }

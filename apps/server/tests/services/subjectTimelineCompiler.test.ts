@@ -5,6 +5,7 @@ import {
   compileSubjectTimeline,
   extractFocusedEvidence,
   interpretSubjectTimelineQuery,
+  journalRowsToTimelineItems,
 } from '../../src/services/timeline/subjectTimelineCompiler';
 import type { StitchedTimelineItem } from '../../src/services/chronologyV2/stitchedTimelineService';
 
@@ -366,5 +367,46 @@ describe('subject timeline compiler', () => {
       occurrence_status: 'unresolved',
       occurred_at: null,
     });
+  });
+});
+
+describe('subject compiler journal evidence + dedupe (round 3)', () => {
+  it('finds a visible journal memory naming the subject', () => {
+    const intent = interpretSubjectTimelineQuery('Northwind Clinic');
+    const items = journalRowsToTimelineItems([
+      {
+        id: 'journal-1',
+        content: 'I started at Northwind Clinic on March 3, 2025.',
+        date: '2025-03-03T00:00:00.000Z',
+        source: 'chat',
+        tags: ['dated-event'],
+        time_precision: 'day',
+        time_confidence: 0.95,
+        created_at: '2026-12-22T00:00:00.000Z',
+        metadata: {},
+      },
+    ]);
+    const compilation = compileSubjectTimeline({
+      query: intent.rawQuery, intent, subject: null, items,
+    });
+    expect(compilation.events).toHaveLength(1);
+    expect(compilation.events[0]).toMatchObject({ source_id: 'journal-1', time_precision: 'date' });
+  });
+
+  it('dedupes identical compiled moments from refile+backfill', () => {
+    const intent = interpretSubjectTimelineQuery('Northwind Clinic');
+    const rows = ['journal-1', 'journal-2'].map((id) => ({
+      id,
+      content: 'I started at Northwind Clinic on March 3, 2025.',
+      date: '2025-03-03T00:00:00.000Z',
+      source: 'chat', tags: [], time_precision: 'day', time_confidence: 0.95,
+      created_at: '2026-12-22T00:00:00.000Z', metadata: {},
+    }));
+    const compilation = compileSubjectTimeline({
+      query: intent.rawQuery, intent, subject: null,
+      items: journalRowsToTimelineItems(rows),
+    });
+    expect(compilation.events).toHaveLength(1);
+    expect(compilation.events[0]!.source_ids.sort()).toEqual(['journal-1', 'journal-2']);
   });
 });

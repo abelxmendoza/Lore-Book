@@ -52,6 +52,7 @@ vi.mock('../../src/services/biographyFoundationService', async () => {
   };
 });
 
+import { stitchedTimelineService } from '../../src/services/chronologyV2/stitchedTimelineService';
 import {
   getLivingBiographyCard,
   getNarrativeIdentityRecall,
@@ -157,6 +158,88 @@ describe('getLivingBiographyCard', () => {
     expect(generateBiography).toHaveBeenCalledWith('fresh-user-1');
     await getLivingBiographyCard('fresh-user-1');
     expect(generateBiography).toHaveBeenCalledTimes(1);
+  });
+
+  it('derives a story from timeline memories and a casual-depth person when the journal is empty', async () => {
+    // Fresh-account shape that rendered "Not enough lore yet" live: facts
+    // landed as timeline memories (no journal rows) and the one person is
+    // casual-depth with low importance, which deriveKeyPeople filters out.
+    getBiography.mockResolvedValue(null);
+    generateBiography.mockResolvedValue(null);
+    tableResults.journal_entries = { data: [], error: null, count: 0 };
+    tableResults.characters = {
+      data: [
+        { id: 'self-1', name: 'Marcus Reed', metadata: { is_self: true }, status: 'active' },
+        {
+          id: 'c1', name: 'Jamie Park', archetype: 'friend', role: 'friend', metadata: {},
+          status: 'active', importance_score: 0, relationship_depth: 'casual',
+          updated_at: '2026-06-01T00:00:00.000Z',
+        },
+      ],
+      error: null,
+    };
+    tableResults.character_relationships = { data: [], error: null };
+    tableResults.quests = { data: [], error: null };
+    vi.mocked(stitchedTimelineService.getStitchedTimeline).mockResolvedValueOnce({
+      items: [
+        { id: 't1', title: 'Started at Vanguard Robotics', body: '', sortTime: '2026-06-01T00:00:00.000Z' },
+      ],
+      unresolved_items: [
+        { id: 't2', title: 'Coffee with Jamie Park', body: '', sortTime: '2026-06-02T00:00:00.000Z' },
+        // Same memory arriving twice counts once.
+        { id: 't3', title: 'Coffee with Jamie Park', body: '', sortTime: '2026-06-02T00:00:00.000Z' },
+      ],
+    } as never);
+
+    const card = await getLivingBiographyCard('fresh-user-timeline');
+
+    expect(card.hasEnoughData).toBe(true);
+    expect(card.recentDevelopments).toEqual([
+      'Started at Vanguard Robotics',
+      'Coffee with Jamie Park',
+    ]);
+    expect(card.keyPeople.map(p => p.name)).toEqual(['Jamie Park']);
+    expect(card.evidence).toEqual({ journalEntries: 0, timelineMemories: 2, people: 1 });
+  });
+
+  it('keeps the story when the timeline read fails but journal evidence exists', async () => {
+    getBiography.mockResolvedValue(null);
+    generateBiography.mockResolvedValue(null);
+    tableResults.journal_entries = {
+      data: [
+        { id: 'j1', summary: 'Joined the MemoVault beta', content: 'Joined…', date: '2026-06-02T00:00:00.000Z', created_at: '2026-06-02T00:00:00.000Z' },
+      ],
+      error: null,
+      count: 1,
+    };
+    tableResults.characters = { data: [], error: null };
+    tableResults.character_relationships = { data: [], error: null };
+    tableResults.quests = { data: [], error: null };
+    vi.mocked(stitchedTimelineService.getStitchedTimeline)
+      .mockRejectedValueOnce(new Error('stitched unavailable'));
+
+    const card = await getLivingBiographyCard('fresh-user-stitched-down');
+
+    expect(card.hasEnoughData).toBe(true);
+    expect(card.recentDevelopments).toEqual(['Joined the MemoVault beta']);
+    expect(card.evidenceUnavailable).toBeUndefined();
+  });
+
+  it('marks an empty card evidenceUnavailable when sources fail, not as no lore', async () => {
+    getBiography.mockResolvedValue(null);
+    tableResults.journal_entries = { data: null, error: { message: 'journal read failed' }, count: null };
+    tableResults.characters = { data: null, error: { message: 'characters read failed' } };
+    tableResults.character_relationships = { data: [], error: null };
+    tableResults.quests = { data: [], error: null };
+    vi.mocked(stitchedTimelineService.getStitchedTimeline)
+      .mockRejectedValueOnce(new Error('stitched unavailable'));
+
+    const card = await getLivingBiographyCard('fresh-user-sources-down');
+
+    expect(card.hasEnoughData).toBe(false);
+    expect(card.evidenceUnavailable).toBe(true);
+    expect(card.evidence).toEqual({ journalEntries: 0, timelineMemories: 0, people: 0 });
+    expect(generateBiography).not.toHaveBeenCalled();
   });
 
   it('still reports not-enough-data when there is no snapshot and no live evidence', async () => {

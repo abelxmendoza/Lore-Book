@@ -97,13 +97,19 @@ function eventTime(e: GeneratedTimelineEvent): number {
 function formatDate(iso: string): string {
   const t = new Date(iso);
   if (!Number.isFinite(t.getTime())) return 'Undated';
-  return t.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  const calendar = /^\d{4}-\d{2}-\d{2}$/.test(iso) || /T00:00:00(\.000)?Z$/.test(iso);
+  return t.toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    ...(calendar ? { timeZone: 'UTC' } : {}),
+  });
 }
 
 function formatYear(iso: string): string {
   const t = new Date(iso);
   if (!Number.isFinite(t.getTime())) return '';
-  return String(t.getFullYear());
+  return String(t.getUTCFullYear());
 }
 
 function formatSavedAt(iso?: string): string | null {

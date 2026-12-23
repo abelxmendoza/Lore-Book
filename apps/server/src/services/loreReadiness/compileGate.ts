@@ -121,6 +121,24 @@ export type QuestPrompt = {
   memoriesNeeded: number;
 };
 
+/**
+ * Real memory count for a quest chip, derived from the same summary the
+ * gaps page reads — never above the topic's own memory (atom) count or
+ * the user's total memories, however inflated a stored entry count is.
+ */
+export function questMemoryCount(
+  summary: Awaited<ReturnType<typeof loreReadinessService.getSummary>>,
+  topic: Awaited<ReturnType<typeof loreReadinessService.getSummary>>['topics'][number]
+): { memoryCount: number; memoriesNeeded: number } {
+  const bounds = [topic.entryCount, topic.atomCount];
+  if (summary.stats.totalNarrativeAtoms > 0) bounds.push(summary.stats.totalNarrativeAtoms);
+  const memoryCount = Math.max(0, Math.min(...bounds));
+  return {
+    memoryCount,
+    memoriesNeeded: Math.max(0, topic.topic.minEntries - memoryCount),
+  };
+}
+
 export function evaluationToQuestPrompts(
   summary: Awaited<ReturnType<typeof loreReadinessService.getSummary>>
 ): QuestPrompt[] {
@@ -139,8 +157,7 @@ export function evaluationToQuestPrompts(
       label: topic.topic.label,
       prompt: gapPromptToChatPrompt(gap.suggestion, topic.topic.label),
       progress: topic.progress,
-      memoryCount: topic.entryCount,
-      memoriesNeeded: topic.entriesNeeded,
+      ...questMemoryCount(summary, topic),
     });
     if (quests.length >= 3) break;
   }
@@ -156,8 +173,7 @@ export function evaluationToQuestPrompts(
         label: nearest.topic.label,
         prompt: `Tell me more about ${nearest.topic.label.toLowerCase()} — a specific moment that shaped you.`,
         progress: nearest.progress,
-        memoryCount: nearest.entryCount,
-        memoriesNeeded: nearest.entriesNeeded,
+        ...questMemoryCount(summary, nearest),
       });
     }
   }

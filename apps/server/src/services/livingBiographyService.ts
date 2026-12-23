@@ -41,7 +41,11 @@ import {
   type LifePeriod,
 } from './biographyFoundationService';
 import { evaluateWrongDomain } from './characters/audit/wrongDomainCharacterGuard';
-import { deriveKeyPeople, type KeyPersonCandidate } from './keyPeopleDerivation';
+import {
+  deriveKeyPeople,
+  isExcludedFromKeyPeople,
+  type KeyPersonCandidate,
+} from './keyPeopleDerivation';
 import { isSelfCharacterMetadata } from './relationships/relatedPersonType';
 
 // ── Card types ────────────────────────────────────────────────────────────────
@@ -68,6 +72,23 @@ export type LivingBiographyCard = {
   hasEnoughData: boolean;
   /** Live journal rows behind a no-snapshot fallback card (exact count when available). */
   sourceEntryCount?: number;
+  /**
+   * Live evidence behind a no-snapshot fallback card, so home can show
+   * honest progress ("2 memories · 1 person so far") instead of a bare
+   * "not enough lore yet" when facts exist outside journal_entries.
+   */
+  evidence?: {
+    journalEntries: number;
+    timelineMemories: number;
+    people: number;
+  };
+  /**
+   * True when a live evidence source failed and the card is empty, so it may
+   * be empty for that reason
+   * that reason — distinct from a genuinely empty account, and home must
+   * not present it as "no lore yet".
+   */
+  evidenceUnavailable?: boolean;
 };
 
 export type NarrativeIdentityRecall = {
@@ -119,11 +140,27 @@ async function buildLivingBiographyCard(
     return buildLiveEvidenceCard(userId);
   }
 
-  const [currentFocus, recentDevelopments, keyPeople] = await Promise.all([
+  // Each live overlay is isolated: a stitched-timeline failure inside
+  // deriveCurrentFocus must not blank a card the snapshot can already tell.
+  const [focusResult, peopleResult] = await Promise.allSettled([
     deriveCurrentFocus(userId, bio),
-    Promise.resolve(deriveRecentDevelopments(bio)),
     deriveLiveKeyPeople(userId, bio),
   ]);
+  const currentFocus = focusResult.status === 'fulfilled' ? focusResult.value : [];
+  const keyPeople = peopleResult.status === 'fulfilled' ? peopleResult.value : [];
+  const recentDevelopments = deriveRecentDevelopments(bio);
+
+  // A hollow snapshot (no chapter, themes, people, focus, or developments)
+  // must not mask live facts filed after it was generated.
+  if (
+    !deriveCurrentChapter(bio, currentFocus)
+    && bio.themes.length === 0
+    && keyPeople.length === 0
+    && currentFocus.length === 0
+    && recentDevelopments.length === 0
+  ) {
+    return buildLiveEvidenceCard(userId);
+  }
 
   // Background refresh — never blocks the response. Serves the current
   // snapshot immediately; regenerates quietly if enough new evidence exists
@@ -179,75 +216,196 @@ function maybeBootstrapInBackground(userId: string): void {
 }
 
 /**
- * Evidence-only card for accounts with live journal/character rows but no
- * biography snapshot yet. Nothing is synthesized: recent developments are
- * the user's own journal summaries/opening words, key people are live
- * characters, and there is no invented chapter or theme.
+ * Evidence-only card for accounts with live journal/character/timeline rows
+ * but no biography snapshot yet. Nothing is synthesized: recent
+ * developments are the user's own journal summaries/opening words and
+ * timeline memory titles, key people are live characters, and there is no
+ * invented chapter or theme.
+ *
+ * Why this reads three sources, each isolated: round 2 read only
+ * journal_entries plus key-people-filtered characters, so a fresh account
+ * whose facts landed as timeline memories (resolved/timeline events, not
+ * journal rows — journal backfill only runs on the life-arc persist path)
+ * and whose one character was casual-depth with low importance (filtered
+ * by deriveKeyPeople's evidence floor) still rendered "Not enough lore
+ * yet" despite visible memories and a person. A stitched-timeline throw
+ * inside deriveCurrentFocus also rejected the whole Promise.all and
+ * blanked the card. One fact from any source is enough to start a story.
  */
 async function buildLiveEvidenceCard(userId: string): Promise<LivingBiographyCard> {
-  const empty: LivingBiographyCard = {
-    name: null,
-    currentChapter: null,
-    topThemes: [],
-    keyPeople: [],
-    currentFocus: [],
-    recentDevelopments: [],
-    lastUpdated: null,
-    hasEnoughData: false,
+  const emptyEvidence = { journalEntries: 0, timelineMemories: 0, people: 0 };
+  let sourceFailures = 0;
+
+  const [journalResult, charsResult, peopleResult, stitchedResult] = await Promise.allSettled([
+    supabaseAdmin
+      .from('journal_entries')
+      .select('id, content, summary, date, created_at', { count: 'exact' })
+      .eq('user_id', userId)
+      .order('date', { ascending: false })
+      .limit(10),
+    supabaseAdmin
+      .from('characters')
+      .select('id, name, archetype, role, status, metadata')
+      .eq('user_id', userId),
+    deriveLiveKeyPeople(userId, null),
+    stitchedTimelineService.getStitchedTimeline(userId, { limit: 40 }),
+  ]);
+
+  const journalRes = journalResult.status === 'fulfilled' ? journalResult.value : null;
+  if (!journalRes || journalRes.error) {
+    sourceFailures += 1;
+    logger.warn(
+      { err: journalResult.status === 'rejected' ? journalResult.reason : journalRes?.error, userId },
+      'LivingBiography: live-evidence journal read failed',
+    );
+  }
+  const charsRes = charsResult.status === 'fulfilled' ? charsResult.value : null;
+  if (!charsRes || charsRes.error) {
+    sourceFailures += 1;
+    logger.warn(
+      { err: charsResult.status === 'rejected' ? charsResult.reason : charsRes?.error, userId },
+      'LivingBiography: live-evidence character read failed',
+    );
+  }
+  const derivedKeyPeople = peopleResult.status === 'fulfilled' ? peopleResult.value : [];
+  if (peopleResult.status === 'rejected') sourceFailures += 1;
+  const stitched = stitchedResult.status === 'fulfilled' ? stitchedResult.value : null;
+  if (!stitched) {
+    sourceFailures += 1;
+    logger.warn(
+      { err: stitchedResult.status === 'rejected' ? stitchedResult.reason : undefined, userId },
+      'LivingBiography: live-evidence timeline read failed',
+    );
+  }
+
+  // Current focus reuses the timeline read above instead of fetching it a
+  // second time; its own failure degrades to no focus, never to no story.
+  const currentFocus = await deriveCurrentFocus(userId, null, stitched).catch((err) => {
+    logger.warn({ err, userId }, 'LivingBiography: live-evidence focus derivation failed');
+    return [] as string[];
+  });
+
+  const journalRows = ((journalRes?.data ?? []) as LiveJournalRow[])
+    .slice()
+    .sort((a, b) =>
+      new Date(b.date ?? b.created_at ?? 0).getTime() - new Date(a.date ?? a.created_at ?? 0).getTime());
+
+  const normalizeLine = (line: string) =>
+    line.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const seen = new Set<string>();
+  const recentDevelopments: string[] = [];
+  const pushDevelopment = (line: string | null) => {
+    if (!line || recentDevelopments.length >= MAX_DEVELOPMENTS) return;
+    const key = normalizeLine(line);
+    if (!key) return;
+    // Same memory can arrive as a journal row and a timeline title (one a
+    // prefix of the other) — count and show it once.
+    for (const existing of seen) {
+      if (existing === key || existing.startsWith(key) || key.startsWith(existing)) return;
+    }
+    seen.add(key);
+    recentDevelopments.push(line);
+  };
+  for (const row of journalRows) pushDevelopment(journalDevelopmentLine(row));
+
+  const timelineItems = [...(stitched?.items ?? []), ...(stitched?.unresolved_items ?? [])];
+  const timelineKeys = new Set<string>();
+  for (const item of timelineItems) {
+    const title = item.title?.trim();
+    if (title) timelineKeys.add(normalizeLine(title));
+    pushDevelopment(title ? journalDevelopmentLine({ summary: title }) : null);
+  }
+
+  // Live people for a fresh story: hard exclusions (ended/blocked/wrong
+  // domain/place/public figure/self) still apply, but deriveKeyPeople's
+  // casual-depth evidence floor — tuned so stale casual contacts do not
+  // rank as "people who matter" on established accounts — must not erase
+  // the only person a fresh account has mentioned.
+  const characters = charsRes?.data ?? [];
+  const livePeople: LivingBiographyPerson[] = characters
+    .filter((c) => {
+      if (isSelfCharacterMetadata((c.metadata ?? {}) as Record<string, unknown>, c.name)) return false;
+      if (c.archetype === 'place' || c.archetype === 'public_figure') return false;
+      if (evaluateWrongDomain(c.name).wrongDomain) return false;
+      const charMeta = (c.metadata ?? {}) as Record<string, unknown>;
+      const metaType = typeof charMeta.relationship_type === 'string' ? charMeta.relationship_type : null;
+      return !isExcludedFromKeyPeople({
+        name: c.name,
+        relationship: metaType ?? c.role ?? c.archetype ?? 'mentioned in your story',
+        status: c.status ?? 'active',
+        archetype: c.archetype,
+        characterStatus: c.status,
+        metadata: charMeta,
+        // relationshipDepth deliberately omitted: see casual-floor note above.
+      }, Date.now());
+    })
+    .map((c) => {
+      const charMeta = (c.metadata ?? {}) as Record<string, unknown>;
+      const metaType = typeof charMeta.relationship_type === 'string' ? charMeta.relationship_type : null;
+      return {
+        name: c.name,
+        relationship: metaType ?? c.role ?? c.archetype ?? 'mentioned in your story',
+        status: c.status ?? 'active',
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const keyPeople = [...derivedKeyPeople];
+  for (const person of livePeople) {
+    if (keyPeople.length >= MAX_PEOPLE) break;
+    if (!keyPeople.some((p) => p.name.trim().toLowerCase() === person.name.trim().toLowerCase())) {
+      keyPeople.push(person);
+    }
+  }
+
+  const evidence = {
+    journalEntries: journalRes?.count ?? journalRows.length,
+    timelineMemories: timelineKeys.size,
+    people: livePeople.length,
   };
 
-  try {
-    const [journalRes, charsRes, keyPeople, currentFocus] = await Promise.all([
-      supabaseAdmin
-        .from('journal_entries')
-        .select('id, content, summary, date, created_at', { count: 'exact' })
-        .eq('user_id', userId)
-        .order('date', { ascending: false })
-        .limit(10),
-      supabaseAdmin
-        .from('characters')
-        .select('id, name, metadata')
-        .eq('user_id', userId),
-      deriveLiveKeyPeople(userId, null),
-      deriveCurrentFocus(userId, null),
-    ]);
-
-    const journalRows = ((journalRes.data ?? []) as LiveJournalRow[])
-      .slice()
-      .sort((a, b) =>
-        new Date(b.date ?? b.created_at ?? 0).getTime() - new Date(a.date ?? a.created_at ?? 0).getTime());
-    const seen = new Set<string>();
-    const recentDevelopments: string[] = [];
-    for (const row of journalRows) {
-      const line = journalDevelopmentLine(row);
-      if (!line || seen.has(line.toLowerCase())) continue;
-      seen.add(line.toLowerCase());
-      recentDevelopments.push(line);
-      if (recentDevelopments.length >= MAX_DEVELOPMENTS) break;
-    }
-
-    if (recentDevelopments.length === 0 && keyPeople.length === 0) return empty;
-
-    const self = (charsRes.data ?? []).find(c =>
-      isSelfCharacterMetadata((c.metadata ?? {}) as Record<string, unknown>, c.name));
-
-    maybeBootstrapInBackground(userId);
-
+  if (recentDevelopments.length === 0 && keyPeople.length === 0 && currentFocus.length === 0) {
     return {
-      name: self?.name ?? null,
+      name: null,
       currentChapter: null,
       topThemes: [],
-      keyPeople,
-      currentFocus,
-      recentDevelopments,
-      lastUpdated: journalRows[0]?.date ?? journalRows[0]?.created_at ?? null,
-      hasEnoughData: true,
-      sourceEntryCount: journalRes.count ?? journalRows.length,
+      keyPeople: [],
+      currentFocus: [],
+      recentDevelopments: [],
+      lastUpdated: null,
+      hasEnoughData: false,
+      sourceEntryCount: evidence.journalEntries,
+      evidence: sourceFailures > 0 && evidence.journalEntries === 0
+        && evidence.timelineMemories === 0 && evidence.people === 0
+        ? emptyEvidence
+        : evidence,
+      evidenceUnavailable: sourceFailures > 0,
     };
-  } catch (err) {
-    logger.warn({ err, userId }, 'LivingBiography: live-evidence fallback failed');
-    return empty;
   }
+
+  const self = characters.find(c =>
+    isSelfCharacterMetadata((c.metadata ?? {}) as Record<string, unknown>, c.name));
+
+  maybeBootstrapInBackground(userId);
+
+  const timelineUpdatedAt = timelineItems
+    .map((item) => item.temporal?.recordedAt ?? item.sortTime ?? null)
+    .filter((value): value is string => Boolean(value))
+    .sort()
+    .at(-1) ?? null;
+
+  return {
+    name: self?.name ?? null,
+    currentChapter: null,
+    topThemes: [],
+    keyPeople,
+    currentFocus,
+    recentDevelopments,
+    lastUpdated: journalRows[0]?.date ?? journalRows[0]?.created_at ?? timelineUpdatedAt,
+    hasEnoughData: true,
+    sourceEntryCount: evidence.journalEntries,
+    evidence,
+  };
 }
 
 /**
@@ -278,8 +436,10 @@ export async function getNarrativeIdentityRecall(userId: string): Promise<Narrat
       content: formatLiveEvidenceRecall(card),
       card,
       provenance: {
-        sourceEntryCount: card.sourceEntryCount ?? card.recentDevelopments.length,
-        timelineEventCount: 0,
+        sourceEntryCount: card.evidence
+          ? card.evidence.journalEntries + card.evidence.timelineMemories
+          : card.sourceEntryCount ?? card.recentDevelopments.length,
+        timelineEventCount: card.evidence?.timelineMemories ?? 0,
         relationshipCount: card.keyPeople.length,
         generatedAt: card.lastUpdated,
       },
@@ -512,7 +672,13 @@ async function deriveLiveKeyPeople(
  * soon as quests / future timeline events change — without waiting for a
  * biography snapshot regenerate.
  */
-export async function deriveCurrentFocus(userId: string, bio: BiographyOutput | null): Promise<string[]> {
+export async function deriveCurrentFocus(
+  userId: string,
+  bio: BiographyOutput | null,
+  // Prefetched timeline (live-evidence card already read it); null means the
+  // caller's read failed and focus should degrade to projects/quests only.
+  prefetchedStitched?: { items: StitchedTimelineItem[] } | null,
+): Promise<string[]> {
   const focus: string[] = [];
   const seen = new Set<string>();
 
@@ -540,7 +706,9 @@ export async function deriveCurrentFocus(userId: string, bio: BiographyOutput | 
       .eq('status', 'active')
       .order('updated_at', { ascending: false })
       .limit(MAX_FOCUS),
-    stitchedTimelineService.getStitchedTimeline(userId, { limit: 40 }),
+    prefetchedStitched !== undefined
+      ? Promise.resolve(prefetchedStitched ?? { items: [] as StitchedTimelineItem[] })
+      : stitchedTimelineService.getStitchedTimeline(userId, { limit: 40 }),
   ]);
 
   for (const project of focusedProjects ?? []) {
