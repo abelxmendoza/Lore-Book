@@ -81,8 +81,8 @@ import {
 } from './timelineRangeAuthority';
 import type { StitchedTimelineItem } from '../../api/stitchedTimeline';
 import {
-  SWIMLANE_BANDS_H,
   SwimlaneEraBands,
+  swimlaneBandsHeight,
   type SwimlaneBand,
 } from './SwimlaneEraBands';
 
@@ -657,7 +657,6 @@ export const TimelineSwimlanes = ({
   // embedded in the canvas below the ruler at Year+ scales. Era selection is
   // Omni's selectedEraId — the same state the Life Chapters pills drive.
   const showBandRows = scale.showEraBands && (lifeEras.length > 0 || drawableCount > 0);
-  const bandsH = showBandRows ? SWIMLANE_BANDS_H : 0;
   const selectableEraBands = useMemo<SwimlaneBand[]>(() => {
     if (!showBandRows) return [];
     return lifeEras.flatMap((era) => {
@@ -693,6 +692,11 @@ export const TimelineSwimlanes = ({
       }),
     );
   }, [showBandRows, visibleTracks, drawableArcsByTrack, selectedArc, today, xOf]);
+  // Band rows stack when arcs overlap, so the reserved height follows the
+  // packed row count instead of a fixed two rows.
+  const bandsH = showBandRows
+    ? swimlaneBandsHeight(selectableEraBands, selectableArcBands)
+    : 0;
 
   // Cumulative top-offset per track (since each track has dynamic height)
   const { trackTops, totalTracksHeight } = useMemo(() => {

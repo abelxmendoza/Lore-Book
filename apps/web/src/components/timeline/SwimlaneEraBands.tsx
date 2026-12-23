@@ -30,6 +30,48 @@ export const SWIMLANE_BAND_ROW_H = 26;
 export const SWIMLANE_BANDS_H = SWIMLANE_BAND_ROW_H * 2 + 6;
 
 const LABEL_MIN_WIDTH = 44;
+/** Horizontal breathing room required between bands sharing a row. */
+const BAND_ROW_GAP_PX = 2;
+
+/**
+ * Greedy sub-lane packing for one band row group, mirroring the track-bar
+ * packing in swimlaneOverlap.computeSubLanes: sort by left edge, place each
+ * band in the first row whose last band has ended, open a new row when all
+ * are occupied. Concurrent arcs (career + relationship) therefore stack
+ * instead of painting over each other and intercepting each other's clicks.
+ * Returns band id -> row index (0-based) plus the row count.
+ */
+export function packSwimlaneBandRows(bands: SwimlaneBand[]): {
+  rowById: Map<string, number>;
+  rowCount: number;
+} {
+  const sorted = [...bands].sort((a, b) => a.x - b.x || b.width - a.width);
+  const rowById = new Map<string, number>();
+  const rowEnds: number[] = [];
+  for (const band of sorted) {
+    const end = band.x + Math.max(band.width, 3);
+    let row = rowEnds.findIndex((rowEnd) => band.x >= rowEnd + BAND_ROW_GAP_PX);
+    if (row === -1) row = rowEnds.length;
+    rowEnds[row] = Math.max(rowEnds[row] ?? 0, end);
+    rowById.set(band.id, row);
+  }
+  return { rowById, rowCount: rowEnds.length };
+}
+
+/**
+ * Canvas height the band rows need. Era rows pack first, arc rows below
+ * them; never shorter than the historical two-row reservation so tracks
+ * don't jump when only one group is present.
+ */
+export function swimlaneBandsHeight(
+  eraBands: SwimlaneBand[],
+  arcBands: SwimlaneBand[],
+): number {
+  const eraRows = Math.max(1, packSwimlaneBandRows(eraBands).rowCount);
+  const arcRows = packSwimlaneBandRows(arcBands).rowCount;
+  const arcBase = 2 + eraRows * SWIMLANE_BAND_ROW_H + 2;
+  return Math.max(SWIMLANE_BANDS_H, arcBase + arcRows * SWIMLANE_BAND_ROW_H + 2);
+}
 
 function BandButton({
   band,
@@ -86,19 +128,23 @@ export function SwimlaneEraBands({
   onSelectArc: (arcId: string) => void;
 }) {
   if (eraBands.length === 0 && arcBands.length === 0) return null;
+  const eraPacking = packSwimlaneBandRows(eraBands);
+  const arcPacking = packSwimlaneBandRows(arcBands);
+  const eraRows = Math.max(1, eraPacking.rowCount);
+  const arcBase = 2 + eraRows * SWIMLANE_BAND_ROW_H + 2;
   return (
     <div
       data-testid="swimlane-era-bands"
       role="group"
       aria-label="Life eras and arcs. Select an era to filter the timeline; select an arc to open it."
       className="absolute left-0 right-0"
-      style={{ top, height: SWIMLANE_BANDS_H, zIndex: 2 }}
+      style={{ top, height: swimlaneBandsHeight(eraBands, arcBands), zIndex: 2 }}
     >
       {eraBands.map((band) => (
         <BandButton
           key={`era-${band.id}`}
           band={band}
-          top={2}
+          top={2 + (eraPacking.rowById.get(band.id) ?? 0) * SWIMLANE_BAND_ROW_H}
           onSelect={(b) => onSelectEra(b.id)}
         />
       ))}
@@ -106,7 +152,7 @@ export function SwimlaneEraBands({
         <BandButton
           key={`arc-${band.id}`}
           band={band}
-          top={SWIMLANE_BAND_ROW_H + 4}
+          top={arcBase + (arcPacking.rowById.get(band.id) ?? 0) * SWIMLANE_BAND_ROW_H}
           onSelect={(b) => onSelectArc(b.id)}
         />
       ))}

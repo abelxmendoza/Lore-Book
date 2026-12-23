@@ -164,7 +164,15 @@ export function getSwimlaneArcBarEligibility(
     return { drawable: false, reason: 'single_day_span' };
   }
   const sourceIds = (arc.metadata as { source_record_ids?: unknown } | undefined)?.source_record_ids;
-  if (Array.isArray(sourceIds) && sourceIds.length < 2) {
+  // Mirror of server: a single-moment present-reaching named era (one
+  // source record, ongoing, metadata.present_reaching) draws; other
+  // thin-evidence arcs stay suppressed.
+  const singleMomentNamedEra =
+    Array.isArray(sourceIds) &&
+    sourceIds.length === 1 &&
+    ongoing &&
+    (arc.metadata as { present_reaching?: unknown } | undefined)?.present_reaching === true;
+  if (Array.isArray(sourceIds) && sourceIds.length < 2 && !singleMomentNamedEra) {
     return { drawable: false, reason: 'insufficient_evidence' };
   }
   return { drawable: true, reason: null };

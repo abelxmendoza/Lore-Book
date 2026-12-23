@@ -43,7 +43,17 @@ export function lifeArcBarEligibility(
   const evidenceCount = Array.isArray((arc.metadata as { source_record_ids?: unknown } | null)?.source_record_ids)
     ? ((arc.metadata as { source_record_ids: unknown[] }).source_record_ids.length)
     : null;
-  if (evidenceCount !== null && evidenceCount < 2) {
+  // Single-moment named eras: entity-anchored proposals admit one
+  // present-reaching dated moment ("started at <Org>") and materialize
+  // active/open-ended with metadata.present_reaching. Suppressing those
+  // for thin evidence made an accepted era vanish with no bar. The guard
+  // still applies to every other thin-evidence arc (closed, zero-evidence,
+  // or not present-reaching).
+  const singleMomentNamedEra =
+    evidenceCount === 1 &&
+    ongoing &&
+    (arc.metadata as { present_reaching?: unknown } | null)?.present_reaching === true;
+  if (evidenceCount !== null && evidenceCount < 2 && !singleMomentNamedEra) {
     return { drawable: false, reason: 'insufficient_evidence' };
   }
 
