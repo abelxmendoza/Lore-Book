@@ -38,6 +38,43 @@ describe('authErrorCopy', () => {
     expect(authErrorCopy('Invalid email address').message).toMatch(/valid/);
     expect(authErrorCopy(new TypeError('Failed to fetch')).message).toMatch(/connection/);
   });
+
+  it('maps invalid password credentials to human copy, never the raw string', () => {
+    for (const raw of [
+      new Error('Invalid login credentials'),
+      { message: 'Invalid login credentials', code: 'invalid_credentials' },
+      { code: 'invalid_credentials' },
+    ]) {
+      const copy = authErrorCopy(raw, 'password');
+      expect(copy.message).not.toContain('Invalid login credentials');
+      expect(copy.message).toMatch(/do not match/);
+      expect(copy.message).toMatch(/password set/);
+      expect(copy.retryAfterSeconds).toBeUndefined();
+    }
+  });
+
+  it('maps unconfirmed-email password failures to the magic-link path', () => {
+    const copy = authErrorCopy(
+      { message: 'Email not confirmed', code: 'email_not_confirmed' },
+      'password'
+    );
+    expect(copy.message).not.toContain('Email not confirmed');
+    expect(copy.message).toMatch(/magic link/);
+  });
+
+  it('password-context rate limits do not talk about sign-in links', () => {
+    const copy = authErrorCopy(new Error('Too many requests'), 'password');
+    expect(copy.message).toMatch(/password sign-in is paused/);
+    expect(copy.message).not.toMatch(/links have been sent/);
+    expect(copy.retryAfterSeconds).toBeGreaterThan(0);
+  });
+
+  it('password-context generic errors do not claim a link was being sent', () => {
+    const copy = authErrorCopy(new Error('pq: relation "auth.users" does not exist (42P01)'), 'password');
+    expect(copy.message).not.toContain('42P01');
+    expect(copy.message).not.toMatch(/sending your sign-in link/);
+    expect(copy.message).toMatch(/password/);
+  });
 });
 
 describe('authErrorCopyFromUrl', () => {
