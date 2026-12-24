@@ -438,7 +438,40 @@ export function projectCanonicalTimeline(items: ProjectableTimelineItem[]): {
     keptJournals.push(j);
   }
 
-  const canonical = sortByTime([...events, ...keptJournals, ...others]);
+  // timeline_events are a third copy of facts already journaled/resolved
+  // (extraction writes both). They were never collapsed cross-source, so
+  // one fact showed twice: journal keeper + timeline_event twin with a
+  // generated title. Collapse under a same-period journal/event host on
+  // shared-source identity or strong token overlap; period respects
+  // month/year precision (a June month fact matches its June twin).
+  const periodOf = (i: ProjectedTimelineItem) => {
+    const day = dayKey(i.temporal.occurred.start ?? i.sortTime);
+    return i.timePrecision === 'month' ? day.slice(0, 7) : i.timePrecision === 'year' ? day.slice(0, 4) : day;
+  };
+  const hosts = [...events, ...keptJournals];
+  const keptOthers: ProjectedTimelineItem[] = [];
+  for (const o of others) {
+    const oTokens = new Set(significantTokens(`${o.title} ${o.body}`));
+    const host = hosts.find((h) => {
+      if (h.sourceIds?.includes(o.sourceId) || o.sourceIds?.includes(h.sourceId)) return true;
+      const hp = periodOf(h); const op = periodOf(o);
+      const samePeriod = hp === op || hp.startsWith(op) || op.startsWith(hp);
+      if (!samePeriod) return false;
+      if (normalizeTitle(h.title) === normalizeTitle(o.title)) return true;
+      const hTokens = significantTokens(`${h.title} ${h.body}`);
+      if (!hTokens.length || !oTokens.size) return false;
+      const overlap = hTokens.filter((w) => oTokens.has(w)).length;
+      return overlap >= 2 && overlap / Math.min(hTokens.length, oTokens.size) >= 0.5;
+    });
+    if (host) {
+      host.sourceIds = [...new Set([...host.sourceIds, o.sourceId, ...o.sourceIds])];
+      evidenceHidden += 1;
+      continue;
+    }
+    keptOthers.push(o);
+  }
+
+  const canonical = sortByTime([...events, ...keptJournals, ...keptOthers]);
   return { canonical, unresolved, excluded, evidenceHidden };
 }
 

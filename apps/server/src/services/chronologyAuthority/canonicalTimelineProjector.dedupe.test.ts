@@ -191,4 +191,15 @@ describe('projectCanonicalTimeline — identical journal dedupe (round 3)', () =
     expect(canonical).toHaveLength(1);
     expect(unresolved).toHaveLength(0);
   });
+
+  it('collapses timeline_event twin under journal keeper (round5)', () => {
+    const items=[
+      baseItem({id:'moment:j1',sourceId:'j1',sourceKind:'journal_entry',sortTime:'2025-06-01T00:00:00.000Z',title:'Mother Rosa moved',body:'My mother Rosa moved to Austin in June 2025.',timePrecision:'month'}),
+      baseItem({id:'event:t1',sourceId:'t1',sourceKind:'timeline_event',kind:'event',sortTime:'2025-06-01T00:00:00.000Z',title:'Family Move — Rosa to Austin',body:'Rosa moved to Austin.',timePrecision:'date'}),
+      baseItem({id:'moment:j2',sourceId:'j2',sourceKind:'journal_entry',sortTime:'2025-03-03T00:00:00.000Z',title:'Harbor Clinic',body:'I started working as a nurse at Harbor Clinic on March 3, 2025.',timePrecision:'date'}),
+      baseItem({id:'event:t2',sourceId:'t2',sourceKind:'timeline_event',kind:'event',sortTime:'2025-03-03T00:00:00.000Z',title:'Harbor Clinic Checkup and Family Updates',body:'Started at Harbor Clinic as nurse.',timePrecision:'date'}),
+    ];
+    const {canonical}=projectCanonicalTimeline(items);
+    expect(canonical).toHaveLength(2);
+  });
 });

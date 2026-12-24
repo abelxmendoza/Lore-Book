@@ -1210,7 +1210,7 @@ export class StitchedTimelineService {
         });
       }
 
-      for (const e of characterId ? [] : (eventRows ?? [])) {
+      for (const e of characterId ? [] : (eventRows ?? []).filter((r:any)=>!isSoftArchived(r.metadata))) {
         if (seenEventIds.has(e.id)) continue;
         const occurredAt = e.occurred_at ?? e.event_date ?? null;
         const sortTime = occurredAt ?? e.created_at ?? new Date(0).toISOString();

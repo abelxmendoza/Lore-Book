@@ -91,4 +91,8 @@ describe('deriveRelationshipDepth', () => {
       }),
     ).toBe('mentioned_only');
   });
+
+  it('relationship row type mother beats mentioned_only (round5 Rosa)', () => {
+    expect(deriveRelationshipDepth({storedDepth:'mentioned_only',archetype:'family',relationshipTypes:['mother']})).toBe('close');
+  });
 });

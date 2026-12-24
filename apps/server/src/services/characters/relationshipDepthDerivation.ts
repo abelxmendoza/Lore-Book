@@ -36,6 +36,7 @@ export type RelationshipDepthEvidence = {
   archetype?: string | null;
   role?: string | null;
   metadata?: Record<string, unknown> | null;
+  relationshipTypes?: Array<string | null | undefined>;
 };
 
 const KINSHIP_VALUES = new Set([
@@ -160,6 +161,9 @@ export function deriveRelationshipDepth(
     considerValue(evidence.role, true);
   }
   considerValue(meta.relationship_to_user, !familyExcluded);
+  considerValue(meta.relationship_label, !familyExcluded);
+  considerValue(meta.category, !familyExcluded);
+  for (const t of evidence.relationshipTypes ?? []) considerValue(t, !familyExcluded);
   considerValue(meta.relationship_type, !familyExcluded);
 
   const archetypes = String(evidence.archetype ?? '')

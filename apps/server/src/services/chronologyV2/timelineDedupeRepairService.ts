@@ -77,6 +77,14 @@ export type ResolvedRepairRow = {
   metadata?: Record<string, unknown> | null;
 };
 
+export type TimelineEventRepairRow = {
+  id: string; title: string; description?: string | null;
+  event_date?: string | null; occurred_at?: string | null;
+  confidence?: number | null; tags?: string[] | null;
+  source_id?: string | null; created_at?: string | null;
+  metadata?: Record<string, unknown> | null;
+};
+
 export type RowPatch = Record<string, unknown>;
 
 export type DedupeGroupPlan = {
@@ -95,14 +103,18 @@ export type TimelineRepairSummary = {
   precisionRepaired: number;
   plannedRepaired: number;
   chronologyIndexSynced: number;
+  timelineEventsScanned: number;
+  timelineEventsArchived: number;
   journalBackfill: unknown | null;
   journalBackfillError: string | null;
-  groups: { journal: DedupeGroupPlan[]; resolved: DedupeGroupPlan[] };
+  groups: { journal: DedupeGroupPlan[]; resolved: DedupeGroupPlan[]; timelineEvents: DedupeGroupPlan[] };
 };
 
 export type TimelineRepairStore = {
   loadJournal: (userId: string) => Promise<JournalRepairRow[]>;
   loadResolved: (userId: string) => Promise<ResolvedRepairRow[]>;
+  loadTimelineEvents?: (userId: string) => Promise<TimelineEventRepairRow[]>;
+  updateTimelineEvent?: (userId: string, id: string, patch: RowPatch) => Promise<void>;
   updateJournal: (userId: string, id: string, patch: RowPatch) => Promise<void>;
   updateResolved: (userId: string, id: string, patch: RowPatch) => Promise<void>;
   upsertChronologyIndex: (rows: RowPatch[]) => Promise<void>;
@@ -590,6 +602,50 @@ export function planResolvedDedupe(
   return { groups: plans, patches };
 }
 
+const sigTokens=(t:string)=>normalizeJournalContent(t).split(' ').filter(w=>w.length>=5);
+/** timeline_events twins of journal facts (extraction writes both tables;
+ *  resolved_events is empty for chat-only users, so this was the unscanned
+ *  duplicate source). Soft-archive timeline_event losers only. */
+export function planTimelineEventDedupe(
+  rows: TimelineEventRepairRow[], journal: JournalRepairRow[], now: Date,
+): { groups: DedupeGroupPlan[]; patches: Map<string, RowPatch> } {
+  const patches=new Map<string,RowPatch>(); const plans:DedupeGroupPlan[]=[];
+  const active=rows.filter(r=>!isSoftArchived(r.metadata));
+  const journalActive=journal.filter(r=>!isSoftArchived(r.metadata));
+  const archived=new Set<string>();
+  for(const row of active){
+    const date=row.occurred_at??row.event_date??null;
+    const period=rowPeriod(date, claimedPrecision(null, meta(row)));
+    const text=`${row.title??''} ${row.description??''}`;
+    const tokens=new Set(sigTokens(text));
+    const host=journalActive.find(j=>{
+      if(row.source_id && (row.source_id===j.id || meta(j).extracted_unit_id===row.source_id)) return true;
+      const jp=rowPeriod(j.date, claimedPrecision(j.time_precision, meta(j)));
+      if(!period||!jp) return false;
+      const same=period.start===jp.start||period.start.startsWith(jp.start.slice(0,7))&&jp.coarse||jp.start.startsWith(period.start.slice(0,7))&&period.coarse;
+      if(!same) return false;
+      const jt=sigTokens(j.content??'');
+      if(!jt.length||!tokens.size) return false;
+      const overlap=jt.filter(w=>tokens.has(w)).length;
+      return overlap>=2 && overlap/Math.min(jt.length,tokens.size)>=0.5;
+    });
+    if(host){ archived.add(row.id); plans.push({keeperId:host.id,loserIds:[row.id]}); patches.set(row.id,archivePatch(row,host.id,now)); }
+  }
+  // within-table identical twins with no journal host
+  const rest=active.filter(r=>!archived.has(r.id));
+  const groups=groupDuplicates(rest,
+    r=>normalizeJournalContent(`${r.title??''} ${r.description??''}`),
+    r=>rowPeriod(r.occurred_at??r.event_date??null, claimedPrecision(null,meta(r))),
+    r=>r.source_id?`source:${r.source_id}`:null);
+  for(const g of groups){
+    const keeper=pickKeeper(g,r=>r.confidence??0.5);
+    const losers=g.filter(r=>r.id!==keeper.id);
+    plans.push({keeperId:keeper.id,loserIds:losers.map(l=>l.id)});
+    for(const l of losers) patches.set(l.id,archivePatch(l,keeper.id,now));
+  }
+  return {groups:plans,patches};
+}
+
 // ── store (Supabase default) ────────────────────────────────────────────────
 
 const PAGE = 1000;
@@ -624,6 +680,16 @@ const defaultStore: TimelineRepairStore = {
       'id, title, summary, start_time, end_time, temporal_precision, temporal_confidence, confidence, tags, people, locations, activities, source_fingerprint, source_message_id, created_at, metadata',
       userId,
     ),
+  loadTimelineEvents: (userId) =>
+    loadAll<TimelineEventRepairRow>(
+      'timeline_events',
+      'id, title, description, event_date, occurred_at, confidence, tags, source_id, created_at, metadata',
+      userId,
+    ),
+  updateTimelineEvent: async (userId, id, patch) => {
+    const { error } = await supabaseAdmin.from('timeline_events').update(patch).eq('user_id', userId).eq('id', id);
+    if (error) throw error;
+  },
   updateJournal: async (userId, id, patch) => {
     const { error } = await supabaseAdmin
       .from('journal_entries')
@@ -718,9 +784,10 @@ export async function repairTimelineDuplicates(
     }
   }
 
-  const [journalRows, resolvedRows] = await Promise.all([
+  const [journalRows, resolvedRows, timelineEventRows] = await Promise.all([
     store.loadJournal(userId),
     store.loadResolved(userId),
+    store.loadTimelineEvents ? store.loadTimelineEvents(userId) : Promise.resolve([] as TimelineEventRepairRow[]),
   ]);
 
   const journalPatches = new Map<string, RowPatch>();
@@ -762,6 +829,7 @@ export async function repairTimelineDuplicates(
   for (const [id, patch] of journalDedupe.patches) {
     journalPatches.set(id, mergePatch(journalPatches.get(id), patch));
   }
+  const timelineDedupe = planTimelineEventDedupe(timelineEventRows, plannedJournal, now);
   const resolvedDedupe = planResolvedDedupe(repairedResolved, now);
   for (const [id, patch] of resolvedDedupe.patches) {
     resolvedPatches.set(id, mergePatch(resolvedPatches.get(id), patch));
@@ -786,6 +854,7 @@ export async function repairTimelineDuplicates(
   if (!dryRun) {
     for (const [id, patch] of journalPatches) await store.updateJournal(userId, id, patch);
     for (const [id, patch] of resolvedPatches) await store.updateResolved(userId, id, patch);
+    if (store.updateTimelineEvent) for (const [id, patch] of timelineDedupe.patches) await store.updateTimelineEvent(userId, id, patch);
     await store.upsertChronologyIndex(indexRows);
   }
 
@@ -800,9 +869,11 @@ export async function repairTimelineDuplicates(
     precisionRepaired,
     plannedRepaired,
     chronologyIndexSynced: indexRows.length,
+    timelineEventsScanned: timelineEventRows.length,
+    timelineEventsArchived: timelineDedupe.groups.reduce((n,g)=>n+g.loserIds.length,0),
     journalBackfill,
     journalBackfillError,
-    groups: { journal: journalDedupe.groups, resolved: resolvedDedupe.groups },
+    groups: { journal: journalDedupe.groups, resolved: resolvedDedupe.groups, timelineEvents: timelineDedupe.groups },
   };
   logger.info({ userId, ...summary, groups: undefined }, 'Timeline dedupe repair complete');
   return summary;
