@@ -533,3 +533,51 @@ export function deriveCharacterDetailEvidence(input: {
     }),
   };
 }
+
+/**
+ * Last-resort identity evidence from the character row alone, for when the
+ * full detail derivation throws. The loader used to swallow that failure at
+ * debug level and return the raw stored values, so a Mother card with
+ * counted mentions opened as mentioned_only / 0 memories / 0 connections
+ * with nothing in the logs. Kinship metadata, stamped mention counts, and
+ * associated ids are already on the row — depth and counts must never read
+ * below what the row itself proves.
+ */
+export function identityEvidenceFallbackFromCharacter(input: {
+  character: EvidenceCharacter;
+  rawMemoryCount?: number;
+  rawRelationshipCount?: number;
+}): {
+  relationshipDepth: ReturnType<typeof deriveRelationshipDepth>;
+  memoryCount: number;
+  relationshipCount: number;
+} {
+  const meta = input.character.metadata ?? {};
+  const stampedCount = (value: unknown): number =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0
+      ? Math.floor(value)
+      : 0;
+  const associatedIds = new Set(
+    [
+      ...(input.character.associated_with_character_ids ?? []),
+      ...(input.character.mentioned_by_character_ids ?? []),
+    ].filter((id) => id && id !== input.character.id),
+  );
+  return {
+    relationshipDepth: deriveRelationshipDepth({
+      storedDepth: input.character.relationship_depth ?? null,
+      archetype: input.character.archetype ?? null,
+      role: input.character.role ?? null,
+      metadata: meta,
+      tags: input.character.tags ?? [],
+      summary: input.character.summary ?? null,
+      contextOfMention: input.character.context_of_mention ?? null,
+    }),
+    memoryCount: Math.max(
+      input.rawMemoryCount ?? 0,
+      stampedCount(meta.mention_count),
+      stampedCount(meta.source_memory_count),
+    ),
+    relationshipCount: Math.max(input.rawRelationshipCount ?? 0, associatedIds.size),
+  };
+}

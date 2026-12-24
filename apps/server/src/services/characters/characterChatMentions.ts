@@ -9,6 +9,7 @@
  * because it fell outside a small recency window; MAX_MENTIONS below is a display
  * ceiling for very chatty characters, not an arbitrary cutoff on which threads count.
  */
+import { logger } from '../../logger';
 import { supabaseAdmin } from '../supabaseClient';
 import { entityConversationLinkService } from '../conversationCentered/entityConversationLinkService';
 
@@ -21,6 +22,8 @@ export type CharacterChatMention = {
   /** Which name/alias matched in the message body (when known). */
   matchedName?: string;
   role?: 'user' | 'assistant';
+  /** 'journal' = journal-evidence fallback, not a clickable chat thread. */
+  source?: 'chat' | 'journal';
 };
 
 type ChatMessageRow = {
@@ -93,6 +96,7 @@ export async function loadCharacterChatMentions(
       sessionTitle: titleBySession.get(row.session_id),
       matchedName: matchedName ?? (byEntityId ? characterName : undefined),
       role,
+      source: 'chat',
     });
   };
 
@@ -101,7 +105,7 @@ export async function loadCharacterChatMentions(
     const chunkSize = 80;
     for (let i = 0; i < sessionIds.length; i += chunkSize) {
       const chunk = sessionIds.slice(i, i + chunkSize);
-      const { data: messages } = await supabaseAdmin
+      const { data: messages, error: messagesError } = await supabaseAdmin
         .from('chat_messages')
         .select('id, content, created_at, session_id, role, metadata')
         .eq('user_id', userId)
@@ -109,6 +113,12 @@ export async function loadCharacterChatMentions(
         .eq('role', 'user')
         .order('created_at', { ascending: false })
         .limit(MAX_RAW_ROWS);
+      if (messagesError) {
+        logger.error(
+          { err: messagesError, characterId },
+          'chat mentions: linked-thread message query failed',
+        );
+      }
       for (const row of messages ?? []) addRow(row);
     }
   }
@@ -116,7 +126,7 @@ export async function loadCharacterChatMentions(
   // Sweep by name/alias across every thread, not just linked ones — catches mentions
   // in threads that predate entity_conversation_links or where linking missed.
   for (const needle of needles) {
-    const { data: recent } = await supabaseAdmin
+    const { data: recent, error: sweepError } = await supabaseAdmin
       .from('chat_messages')
       .select('id, content, created_at, session_id, role, metadata')
       .eq('user_id', userId)
@@ -124,6 +134,12 @@ export async function loadCharacterChatMentions(
       .ilike('content', `%${needle}%`)
       .order('created_at', { ascending: false })
       .limit(150);
+    if (sweepError) {
+      logger.error(
+        { err: sweepError, characterId },
+        'chat mentions: name sweep query failed',
+      );
+    }
     for (const row of recent ?? []) addRow(row);
   }
 
@@ -132,11 +148,17 @@ export async function loadCharacterChatMentions(
     ...new Set(mentions.filter((m) => !m.sessionTitle).map((m) => m.sessionId)),
   ];
   if (missingTitles.length > 0) {
-    const { data: sessions } = await supabaseAdmin
+    const { data: sessions, error: sessionsError } = await supabaseAdmin
       .from('conversation_sessions')
       .select('id, title')
       .eq('user_id', userId)
       .in('id', missingTitles.slice(0, 200));
+    if (sessionsError) {
+      logger.error(
+        { err: sessionsError, characterId },
+        'chat mentions: session title query failed',
+      );
+    }
     const titleMap = new Map((sessions ?? []).map((s) => [s.id as string, (s.title as string) ?? 'Conversation']));
     for (const m of mentions) {
       if (!m.sessionTitle) m.sessionTitle = titleMap.get(m.sessionId);

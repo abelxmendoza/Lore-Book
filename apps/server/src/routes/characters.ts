@@ -2821,24 +2821,67 @@ router.get('/:id/provenance', requireAuth, async (req: AuthenticatedRequest, res
     const provenanceReport = await provenanceEdgeService.getEntityProvenance(entityId, userId);
 
     // Mutation history from cognition_mutations audit log
-    const { data: mutations } = await supabaseAdmin
+    const { data: mutations, error: mutationsError } = await supabaseAdmin
       .from('cognition_mutations')
       .select('id, mutation_type, before_state, after_state, rationale, created_at')
       .eq('user_id', userId)
       .eq('artifact_id', entityId)
       .order('created_at', { ascending: true })
       .limit(50);
+    if (mutationsError) {
+      logger.error({ err: mutationsError, entityId }, 'provenance mutations query failed');
+    }
 
-    // Source utterances for the mention edges
+    // Source utterances for the mention edges. utterances has no `content`
+    // column (original_text / normalized_text) — selecting it errored
+    // silently and source utterances were always [].
     let sourceUtterances: Array<{ id: string; content: string; created_at: string }> = [];
     if (provenanceReport.sourceMessageIds.length > 0) {
-      const { data: utteranceData } = await supabaseAdmin
+      const { data: utteranceData, error: utteranceError } = await supabaseAdmin
         .from('utterances')
-        .select('id, content, created_at')
+        .select('id, content:original_text, created_at')
         .eq('user_id', userId)
         .in('id', provenanceReport.sourceMessageIds.slice(0, 20))
         .order('created_at', { ascending: true });
+      if (utteranceError) {
+        logger.error({ err: utteranceError, entityId }, 'provenance source utterances query failed');
+      }
       sourceUtterances = utteranceData ?? [];
+    }
+
+    // Journal-evidence fallback (parity with characterQueryService): a
+    // person known through journal moments but never named in chat has no
+    // provenance edges, yet her card counts those moments. Derive from the
+    // identity loader's shared memories instead of reporting 0 mentions.
+    let journalFallback: {
+      mentionCount: number;
+      firstMentionedAt: string | null;
+      lastMentionedAt: string | null;
+      sourceUtterances: Array<{ id: string; content: string; created_at: string }>;
+    } | null = null;
+    if (provenanceReport.mentionCount === 0 || sourceUtterances.length === 0) {
+      try {
+        const { loadCharacterIdentity } = await import(
+          '../services/characters/characterIdentityLoader'
+        );
+        const { provenanceFromJournalEvidence } = await import(
+          '../services/characters/characterJournalEvidence'
+        );
+        const identity = await loadCharacterIdentity(userId, entityId);
+        if (identity && identity.shared_memories.length > 0) {
+          journalFallback = provenanceFromJournalEvidence({
+            refs: identity.shared_memories,
+          });
+          if (sourceUtterances.length === 0) {
+            sourceUtterances = journalFallback.sourceUtterances;
+          }
+        }
+      } catch (fallbackError) {
+        logger.error(
+          { err: fallbackError, entityId },
+          'provenance journal-evidence fallback failed',
+        );
+      }
     }
 
     // Upstream lineage — what produced this entity?
@@ -2846,9 +2889,10 @@ router.get('/:id/provenance', requireAuth, async (req: AuthenticatedRequest, res
 
     res.json({
       entityId,
-      mentionCount:      provenanceReport.mentionCount,
-      firstMentionedAt:  provenanceReport.firstMentionedAt,
-      lastMentionedAt:   provenanceReport.lastMentionedAt,
+      mentionCount:      Math.max(provenanceReport.mentionCount, journalFallback?.mentionCount ?? 0),
+      firstMentionedAt:  provenanceReport.firstMentionedAt ?? journalFallback?.firstMentionedAt ?? null,
+      lastMentionedAt:   provenanceReport.lastMentionedAt ?? journalFallback?.lastMentionedAt ?? null,
+      evidenceSource:    provenanceReport.mentionCount > 0 ? 'provenance_edges' : journalFallback ? 'journal' : 'none',
       edges:             provenanceReport.edges,
       lineage,
       sourceUtterances,

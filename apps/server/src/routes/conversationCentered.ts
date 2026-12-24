@@ -74,6 +74,10 @@ import { narrativeContinuityService } from '../services/narrativeContinuityServi
 import { omegaChatService } from '../services/omegaChatService';
 import { selfAwarenessService } from '../services/selfAwarenessService';
 import { evaluateLifeLogEligibility, isPublishableLifeLogTitle } from '../services/events/lifeLogEligibilityPolicy';
+import {
+  mergeJournalMoments,
+  type JournalMomentRow,
+} from '../services/events/journalMomentMerge';
 import { maintainLifeLogForUser } from '../services/events/lifeLogMaintenanceService';
 import { scheduleLifeLogCoverageRecovery } from '../services/events/lifeLogCoverageRecoveryService';
 import { supabaseAdmin } from '../services/supabaseClient';
@@ -1476,6 +1480,39 @@ async function resolveEntityNamesToDisplay(ids: string[], userId: string): Promi
   return resolveEntityNamesWithMap(ids, nameMap);
 }
 
+const JOURNAL_MOMENT_COLUMNS =
+  'id, content, summary, date, end_time, time_precision, time_confidence, tags, source, created_at, updated_at, metadata';
+const JOURNAL_MOMENT_PAGE = 1000;
+const JOURNAL_MOMENT_MAX_ROWS = 10_000;
+
+/**
+ * Dated journal rows for the Moments merge. Chat-only users have no
+ * resolved_events — their moments live here, as they do on the timeline.
+ * Failure degrades to resolved-only rather than failing Moments.
+ */
+async function loadJournalMomentRows(userId: string): Promise<JournalMomentRow[]> {
+  const rows: JournalMomentRow[] = [];
+  try {
+    for (let offset = 0; offset < JOURNAL_MOMENT_MAX_ROWS; offset += JOURNAL_MOMENT_PAGE) {
+      const { data, error } = await supabaseAdmin
+        .from('journal_entries')
+        .select(JOURNAL_MOMENT_COLUMNS)
+        .eq('user_id', userId)
+        .not('date', 'is', null)
+        .order('date', { ascending: false })
+        .order('id', { ascending: true })
+        .range(offset, offset + JOURNAL_MOMENT_PAGE - 1);
+      if (error) throw error;
+      rows.push(...((data ?? []) as unknown as JournalMomentRow[]));
+      if (!data || data.length < JOURNAL_MOMENT_PAGE) break;
+    }
+  } catch (error) {
+    logger.warn({ error, userId }, 'Failed to load journal moments for Life Log');
+    return [];
+  }
+  return rows;
+}
+
 /**
  * GET /api/conversation/cast/trends
  * How the user's cast changes over time — new faces, rising, dormant.
@@ -1621,20 +1658,24 @@ router.get(
     });
     scheduleLifeLogCoverageRecovery(userId);
 
+    // Journal moments merge in below; load them alongside resolved events.
+    const journalRowsPromise = loadJournalMomentRows(userId);
+
     // Load events once, then apply eligibility and user overrides in memory.
-    const { data: events, error } = await supabaseAdmin
+    const { data: eventsData, error } = await supabaseAdmin
       .from('resolved_events')
       .select('*')
       .eq('user_id', userId)
       .order('start_time', { ascending: false, nullsFirst: false });
 
-    if (error) {
-      if (isTableMissingError(error)) {
-        logger.warn({ userId }, 'resolved_events table missing, returning empty list');
-        return res.json({ success: true, events: [] });
-      }
+    if (error && !isTableMissingError(error)) {
       throw error;
     }
+    if (error) {
+      // No resolved_events table: journal moments below still surface.
+      logger.warn({ userId }, 'resolved_events table missing, serving journal moments only');
+    }
+    const events = eventsData ?? [];
 
     const eligibleEvents = (events ?? []).filter((event) => {
       const metadata = (event.metadata ?? {}) as Record<string, unknown>;
@@ -1751,6 +1792,7 @@ router.get(
         ...event,
         people: resolveEntityNamesWithMap(Array.isArray(event.people) ? event.people : [], entityNameMap),
         locations: resolveEntityNamesWithMap(Array.isArray(event.locations) ? event.locations : [], entityNameMap),
+        activities: Array.isArray(event.activities) ? event.activities : [],
         source_count: sourceCounts.get(event.id) ?? 0,
         impact: primaryImpact
           ? {
@@ -1765,9 +1807,37 @@ router.get(
       };
     });
 
+    // Moments also live in journal_entries: chat-only users have no
+    // resolved_events, so without this merge Moments/search show 0 while
+    // the timeline shows their dated journal moments. Withheld resolved
+    // rows (quarantined, ineligible, user-archived) still block their
+    // journal twins so a hidden event cannot resurface through the journal.
+    const journalRows = await journalRowsPromise;
+    const returnedIds = new Set(eventsWithCounts.map((event) => event.id));
+    const mergedEvents = mergeJournalMoments(eventsWithCounts, journalRows, {
+      dedupeAgainst: events.filter((event) => !returnedIds.has(event.id)),
+    });
+
+    // Journal people/locations may carry entity ids; resolve them to
+    // display names the same way resolved-event refs are resolved above.
+    const journalEntityIds = mergedEvents
+      .filter((event) => event.id.startsWith('journal:'))
+      .flatMap((event) => [...(event.people ?? []), ...(event.locations ?? [])])
+      .filter((id): id is string => typeof id === 'string' && UUID_RE.test(id));
+    const journalNameMap = await loadEntityNameMap(journalEntityIds, userId);
+    const moments = mergedEvents.map((event) =>
+      event.id.startsWith('journal:')
+        ? {
+            ...event,
+            people: resolveEntityNamesWithMap(event.people ?? [], journalNameMap),
+            locations: resolveEntityNamesWithMap(event.locations ?? [], journalNameMap),
+          }
+        : event,
+    );
+
     res.json({
       success: true,
-      events: eventsWithCounts,
+      events: moments,
     });
   })
 );

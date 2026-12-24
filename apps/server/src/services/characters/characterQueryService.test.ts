@@ -274,4 +274,112 @@ describe('getCharacterQuery', () => {
       recent: [],
     });
   });
+  it('Info parity: journal evidence backs provenance + chat mentions when chat never names her', async () => {
+    // Synthetic mother known only through journal moments ("my mother"):
+    // provenance_edges empty, chat sweep empty, card counts 4 moments.
+    const entryIds = [
+      '11111111-1111-4111-8111-111111111111',
+      '22222222-2222-4222-8222-222222222222',
+      '33333333-3333-4333-8333-333333333333',
+    ];
+    const { loadCharacterIdentity } = await import('./characterIdentityLoader');
+    (loadCharacterIdentity as any).mockResolvedValue({
+      id: 'rosa-id',
+      name: 'Rosa Alvarez',
+      alias: [],
+      status: 'active',
+      archetype: 'family',
+      role: 'Mother',
+      relationship_depth: 'close',
+      context_hooks: [],
+      ontology_tags: [],
+      tags: [],
+      metadata: { relationship_to_user: 'mother', mention_count: 4 },
+      associated_with_character_ids: [],
+      mentioned_by_character_ids: [],
+      memory_count: 4,
+      relationship_count: 1,
+      relationships: [],
+      shared_memories: [
+        ...entryIds.map((entryId, i) => ({
+          id: `journal:${entryId}`,
+          entry_id: entryId,
+          date: `2025-0${6 + i}-01`,
+          summary: 'Moment with my mother',
+        })),
+        {
+          id: 'event:evt-1',
+          entry_id: 'event:evt-1',
+          date: '2025-09-01',
+          summary: 'Family dinner with my mother',
+        },
+      ],
+    });
+
+    const selects: Array<[string, string]> = [];
+    const journalRows = entryIds.map((id, i) => ({
+      id,
+      date: `2025-0${6 + i}-01T12:00:00.000Z`,
+      created_at: `2025-0${6 + i}-01T12:00:00.000Z`,
+      content: `Journal moment ${i + 1} with my mother.`,
+      summary: 'Moment with my mother',
+      tags: [],
+      source: 'journal',
+      metadata: {},
+    }));
+    const { supabaseAdmin } = await import('../supabaseClient');
+    (supabaseAdmin as any).from = vi.fn((table: string) => {
+      const result =
+        table === 'journal_entries'
+          ? { data: journalRows, error: null }
+          : { data: [], error: null };
+      const chain: any = {
+        select: (cols: string) => {
+          selects.push([table, cols]);
+          return chain;
+        },
+        eq: () => chain,
+        in: () => chain,
+        ilike: () => chain,
+        order: () => chain,
+        limit: () => chain,
+        not: () => chain,
+        maybeSingle: () => Promise.resolve({ data: null, error: null }),
+        single: () => Promise.resolve({ data: null, error: null }),
+        then: (resolve: any, reject: any) => Promise.resolve(result).then(resolve, reject),
+      };
+      return chain;
+    });
+
+    const { getCharacterQuery } = await import('./characterQueryService');
+    const query = await getCharacterQuery('user-1', 'rosa-id', {
+      sections: 'identity,memories,provenance,chatMentions',
+    });
+
+    expect(query).not.toBeNull();
+    // journal_entries has no title column; selecting it zeroed hydration.
+    for (const [table, cols] of selects) {
+      if (table === 'journal_entries') {
+        expect(cols).not.toMatch(/(^|,)\s*title\s*(,|$)/);
+      }
+      if (table === 'utterances') {
+        expect(cols).not.toMatch(/(^|,)\s*content\s*(,|$)/);
+      }
+    }
+    // Memories hydrate despite the event-only moment key in the batch.
+    expect(query!.sections.memories).toHaveLength(4);
+    expect(query!.sections.memories?.[0].content).toContain('with my mother');
+    // Provenance matches the card count instead of reporting 0 mentions.
+    expect(query!.sections.provenance?.mentionCount).toBe(4);
+    expect(query!.sections.provenance?.evidenceSource).toBe('journal');
+    expect(
+      (query!.sections.provenance?.sourceUtterances as unknown[]).length,
+    ).toBe(4);
+    // Chat mentions fall back to journal evidence, marked as journal.
+    expect(query!.sections.chatMentions).toHaveLength(4);
+    expect(
+      query!.sections.chatMentions?.every((mention) => mention.source === 'journal'),
+    ).toBe(true);
+  });
+
 });
