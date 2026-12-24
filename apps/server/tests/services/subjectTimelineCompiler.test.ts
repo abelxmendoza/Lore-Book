@@ -410,3 +410,131 @@ describe('subject compiler journal evidence + dedupe (round 3)', () => {
     expect(compilation.events[0]!.source_ids.sort()).toEqual(['journal-1', 'journal-2']);
   });
 });
+
+describe('subject compiler chat-echo dedupe (round 8)', () => {
+  const canonicalRow = {
+    id: 'journal-canonical',
+    content: 'I started working as a nurse at Northwind Clinic on March 3, 2025.',
+    date: '2025-03-03T00:00:00.000Z',
+    source: 'chat', tags: [], time_precision: 'day', time_confidence: 0.95,
+    created_at: '2026-12-22T00:00:00.000Z', metadata: {},
+  };
+  const compileRows = (rows: Array<Record<string, any>>) => {
+    const intent = interpretSubjectTimelineQuery('Northwind Clinic');
+    return compileSubjectTimeline({
+      query: intent.rawQuery, intent, subject: null,
+      items: journalRowsToTimelineItems(rows),
+    });
+  };
+
+  it('merges a paraphrased Dec 2026 chat echo into the Mar 2025 dated memory, echo first', () => {
+    const compilation = compileRows([
+      {
+        id: 'journal-echo',
+        content: 'I began working as a nurse at Northwind Clinic in March 2025.',
+        date: '2026-12-22T00:00:00.000Z',
+        source: 'chat', tags: [], time_precision: 'day', time_confidence: 0.95,
+        created_at: '2026-12-22T00:00:00.000Z', metadata: {},
+      },
+      canonicalRow,
+    ]);
+    expect(compilation.events).toHaveLength(1);
+    expect(compilation.events[0]).toMatchObject({
+      source_id: 'journal-canonical',
+      start_time: '2025-03-03T00:00:00.000Z',
+    });
+    expect(compilation.events[0]!.source_ids.sort()).toEqual([
+      'journal-canonical', 'journal-echo',
+    ]);
+  });
+
+  it('merges an identical chat echo even with day precision and high confidence', () => {
+    const compilation = compileRows([
+      canonicalRow,
+      {
+        ...canonicalRow,
+        id: 'journal-echo',
+        date: '2026-12-22T00:00:00.000Z',
+      },
+    ]);
+    expect(compilation.events).toHaveLength(1);
+    expect(compilation.events[0]!.source_id).toBe('journal-canonical');
+    expect(compilation.events[0]!.source_ids.sort()).toEqual([
+      'journal-canonical', 'journal-echo',
+    ]);
+  });
+
+  it('keeps strongly dated manual repeats of the same wording separate', () => {
+    const checkup = 'I went to Northwind Clinic for a checkup today.';
+    const compilation = compileRows([
+      {
+        id: 'journal-first', content: checkup,
+        date: '2025-03-03T00:00:00.000Z',
+        source: 'manual', tags: [], time_precision: 'day', time_confidence: 0.95,
+        created_at: '2025-03-03T00:00:00.000Z', metadata: {},
+      },
+      {
+        id: 'journal-second', content: checkup,
+        date: '2026-12-22T00:00:00.000Z',
+        source: 'manual', tags: [], time_precision: 'day', time_confidence: 0.95,
+        created_at: '2026-12-22T00:00:00.000Z', metadata: {},
+      },
+    ]);
+    expect(compilation.events).toHaveLength(2);
+  });
+
+  it('keeps a distinct later chat fact about the same subject separate', () => {
+    const compilation = compileRows([
+      canonicalRow,
+      {
+        id: 'journal-checkup',
+        content: 'I went to Northwind Clinic for a checkup and my blood pressure was normal.',
+        date: '2026-12-22T00:00:00.000Z',
+        source: 'chat', tags: [], time_precision: 'day', time_confidence: 0.95,
+        created_at: '2026-12-22T00:00:00.000Z', metadata: {},
+      },
+    ]);
+    expect(compilation.events).toHaveLength(2);
+  });
+
+  it('keeps a repeat occurrence in a different year separate', () => {
+    const compilation = compileRows([
+      canonicalRow,
+      {
+        id: 'journal-return',
+        content: 'I started working as a nurse at Northwind Clinic again in March 2026.',
+        date: '2026-12-22T00:00:00.000Z',
+        source: 'chat', tags: [], time_precision: 'day', time_confidence: 0.95,
+        created_at: '2026-12-22T00:00:00.000Z', metadata: {},
+      },
+    ]);
+    expect(compilation.events).toHaveLength(2);
+  });
+
+  it('merges an undated current-thread echo into the dated memory', () => {
+    const intent = interpretSubjectTimelineQuery('Northwind Clinic');
+    const compilation = compileSubjectTimeline({
+      query: intent.rawQuery, intent, subject: null,
+      items: [
+        ...journalRowsToTimelineItems([canonicalRow]),
+        item({
+          id: 'thread:msg-1:0',
+          sourceId: 'msg-1',
+          sourceIds: ['msg-1'],
+          sourceKind: 'timeline_event',
+          sourceType: 'current_thread',
+          title: 'Started nursing at Northwind Clinic in March 2025',
+          body: 'I started nursing at Northwind Clinic in March 2025.',
+          occurredAt: null,
+          timePrecision: 'sequence_only',
+          timeConfidence: 0.2,
+        }),
+      ],
+    });
+    expect(compilation.events).toHaveLength(1);
+    expect(compilation.events[0]!.source_id).toBe('journal-canonical');
+    expect(compilation.events[0]!.source_ids.sort()).toEqual([
+      'journal-canonical', 'msg-1',
+    ]);
+  });
+});

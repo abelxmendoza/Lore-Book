@@ -105,3 +105,79 @@ describe('round6 Rosa evidence fields', () => {
     expect(deriveRelationshipDepth({storedDepth:'mentioned_only',tags:['mother']})).toBe('close');
   });
 });
+
+describe('round8 mother/family evidence outside metadata', () => {
+  it('top-level summary/context kin phrase derives close', () => {
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'mentioned_only',
+        archetype: 'family',
+        metadata: {},
+        summary: 'Elena is my mother. She moved in during June 2025.',
+      }),
+    ).toBe('close');
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'mentioned_only',
+        metadata: {},
+        contextOfMention: 'Moved in with my mother in June 2025',
+      }),
+    ).toBe('close');
+  });
+
+  it('"What I Know" facts derive close; family category alone derives moderate', () => {
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'mentioned_only',
+        metadata: {},
+        factTexts: ['Elena is my mother'],
+        factCategories: ['family'],
+      }),
+    ).toBe('close');
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'mentioned_only',
+        metadata: {},
+        factTexts: ['Elena lives in Austin'],
+        factCategories: ['family'],
+      }),
+    ).toBe('moderate');
+  });
+
+  it('compound Mother/Family role and nested metadata derive close', () => {
+    expect(
+      deriveRelationshipDepth({ storedDepth: 'mentioned_only', role: 'Mother / Family', metadata: {} }),
+    ).toBe('close');
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'mentioned_only',
+        metadata: { relationship_to_user: { value: 'mother' } },
+      }),
+    ).toBe('close');
+  });
+
+  it('guards still stand: public figure, family exclusion, stored real depth', () => {
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'mentioned_only',
+        metadata: { is_public_figure: true },
+        factTexts: ['She played my mother in a film'],
+      }),
+    ).toBe('mentioned_only');
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'mentioned_only',
+        metadata: { family_excluded: true },
+        summary: 'Elena is my mother',
+        factCategories: ['mother'],
+      }),
+    ).toBe('mentioned_only');
+    expect(
+      deriveRelationshipDepth({
+        storedDepth: 'casual',
+        metadata: {},
+        factTexts: ['Elena is my mother'],
+      }),
+    ).toBe('casual');
+  });
+});

@@ -1149,6 +1149,26 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
         .eq('entity_type', 'character')
         .in('entity_id', characterIds);
 
+      // Round 8: "What I Know" fact text/category is depth evidence too
+      // (a mother known only through facts must not tag mentioned_only).
+      const { data: factEvidenceData } = await supabaseAdmin
+        .from('entity_facts')
+        .select('entity_id, fact, category, status')
+        .eq('entity_type', 'character')
+        .in('entity_id', characterIds);
+      const factEvidenceByCharacter = new Map<
+        string,
+        Array<{ fact?: string | null; category?: string | null }>
+      >();
+      for (const factRow of factEvidenceData ?? []) {
+        const factStatus = String(factRow.status ?? 'active').toLowerCase();
+        if (factStatus === 'contradicted' || factStatus === 'retracted' || factStatus === 'deleted')
+          continue;
+        const existingFacts = factEvidenceByCharacter.get(factRow.entity_id) ?? [];
+        existingFacts.push({ fact: factRow.fact, category: factRow.category });
+        factEvidenceByCharacter.set(factRow.entity_id, existingFacts);
+      }
+
       const { data: perceptionCountsData } = await supabaseAdmin
         .from('perception_entries')
         .select('subject_person_id, source_character_id')
@@ -1411,6 +1431,12 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
             metadata,
             relationshipTypes: relationships.map((r) => r.relationship_type),
             tags: char.tags ?? [],
+            summary: char.summary ?? null,
+            contextOfMention: char.context_of_mention ?? null,
+            factTexts: (factEvidenceByCharacter.get(char.id) ?? []).map((fact) => fact.fact),
+            factCategories: (factEvidenceByCharacter.get(char.id) ?? []).map(
+              (fact) => fact.category,
+            ),
           }),
           associated_with_character_ids: char.associated_with_character_ids ?? [],
           mentioned_by_character_ids: char.mentioned_by_character_ids ?? [],

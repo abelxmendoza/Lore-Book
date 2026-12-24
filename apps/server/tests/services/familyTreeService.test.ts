@@ -852,3 +852,63 @@ describe('familyTreeService — kinship classification from card evidence', () =
     ).toBeNull();
   });
 });
+
+describe('familyTreeService — round8 typed mother stamp (Rosa shape)', () => {
+  it('classifies metadata.type/relationship/relationship_kind mother as parent gen -1', () => {
+    for (const metadata of [
+      { type: 'mother' },
+      { relationship: 'mother' },
+      { relationship_kind: 'mother' },
+      { type: 'Mother' },
+    ]) {
+      expect(deriveKinshipClassification(kinRow({ name: 'Rosa', metadata }))).toMatchObject({
+        relation: 'parent',
+        label: 'Mother',
+        generation: -1,
+        side: 'maternal',
+      });
+      expect(characterHasFamilyTreeSignal(kinRow({ name: 'Rosa', metadata }))).toBe(true);
+    }
+  });
+
+  it('classifies a summary naming my mother Rosa, and rejects non-kin type stamps', () => {
+    expect(
+      deriveKinshipClassification(
+        kinRow({ name: 'Rosa', metadata: { summary: 'My mother Rosa, 58, moved into my house.' } }),
+      ),
+    ).toMatchObject({ relation: 'parent', generation: -1 });
+    expect(
+      deriveKinshipClassification(kinRow({ name: 'Rosa', metadata: { type: 'family' } })),
+    ).toBeNull();
+    expect(
+      deriveKinshipClassification(
+        kinRow({ name: 'Rosa', metadata: { type: 'mother', family_excluded: true } }),
+      ),
+    ).toBeNull();
+  });
+
+  it('upgrades a generic Relative gen0 node to Mom parent gen -1, no review flag', async () => {
+    const { upgradeGenericMemberFromCardKinship } = await import(
+      '../../src/services/familyTreeService'
+    );
+    const generic = member({ id: 'rosa', name: 'Rosa', relation: 'related', relation_label: 'Relative', generation: 0 });
+    const row = { name: 'Rosa', metadata: { type: 'mother' } };
+    const upgraded = upgradeGenericMemberFromCardKinship(generic, row);
+    expect(upgraded).toMatchObject({
+      relation: 'parent',
+      relation_label: 'Mom',
+      generation: -1,
+      side: 'maternal',
+      kinship_title: 'Mom',
+    });
+    expect(assessNodeReview(upgraded, row)).toBeNull();
+    // Even before the label catches up, a mother stamp is never needs-review.
+    expect(assessNodeReview(generic, row)).toBeNull();
+    // Specific relations and generic-only cards are untouched.
+    const cousin = member({ name: 'Rosa', relation: 'cousin', relation_label: 'Cousin', generation: 0 });
+    expect(upgradeGenericMemberFromCardKinship(cousin, row)).toBe(cousin);
+    expect(
+      upgradeGenericMemberFromCardKinship(generic, { name: 'Rosa', metadata: { kinship_label: 'Family' } }),
+    ).toBe(generic);
+  });
+});

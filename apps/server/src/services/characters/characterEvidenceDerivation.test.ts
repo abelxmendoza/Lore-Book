@@ -134,3 +134,84 @@ describe('round6 journalMentionRefs', () => {
     expect(journalMentionRefs('Rosalind moved.',[rosa])).toEqual([]);
   });
 });
+
+describe('round8 journal text linking + detail evidence', () => {
+  it('unique first name links when the card carries a full name', () => {
+    const elenaFull = { id: 'char-elena-full', name: 'Elena Alvarez', metadata: {} };
+    expect(journalMentionRefs('Elena moved in during June 2025.', [self, elenaFull])).toEqual([
+      'char-elena-full',
+    ]);
+    const otherElena = { id: 'char-elena-other', name: 'Elena Brooks', metadata: {} };
+    expect(journalMentionRefs('Elena moved in.', [elenaFull, otherElena])).toEqual([]);
+  });
+
+  it('"moved in with my mother" links the unique mother; two mothers link nobody', () => {
+    expect(
+      journalMentionRefs('In June 2025 I moved in with my mother.', [self, mother, friend]),
+    ).toEqual(['char-elena']);
+    const stepmother = {
+      id: 'char-stepmother',
+      name: 'Priya',
+      metadata: { relationship_to_user: 'mother', kinship_label: 'Stepmother' },
+    };
+    expect(
+      journalMentionRefs('I moved in with my mother.', [self, mother, stepmother]),
+    ).toEqual([]);
+  });
+
+  it('detail evidence: mother/family + move-in journal + facts, zero character_memories', async () => {
+    const { deriveCharacterDetailEvidence } = await import('./characterEvidenceDerivation');
+    const detail = deriveCharacterDetailEvidence({
+      character: {
+        ...mother,
+        summary: 'Elena is my mother.',
+        metadata: { kinship_label: 'Mother', relationship_to_user: 'mother' },
+      },
+      characters: [self, mother, friend],
+      journalEntries: [
+        {
+          id: 'entry-move-in-2025-06',
+          summary: 'Moved in with my mother',
+          content: 'In June 2025 I moved in with my mother Elena.',
+          metadata: {},
+          date: '2025-06-15',
+          created_at: '2025-06-15T00:00:00.000Z',
+        },
+      ],
+      facts: [
+        { fact: 'Elena is my mother', category: 'family', status: 'active' },
+        { fact: 'Elena lives in Austin', category: 'location', status: 'active' },
+        { fact: 'Retracted claim', category: 'family', status: 'contradicted' },
+      ],
+      memoryLinks: [],
+      relationshipPairs: [],
+    });
+    expect(detail.relationshipDepth).toBe('close');
+    expect(detail.directMemoryCount).toBe(1);
+    expect(detail.memoryCount).toBe(3);
+    expect(detail.knowledgeCount).toBe(2);
+    expect(detail.moments).toHaveLength(1);
+    expect(detail.moments[0]?.entryId).toBe('entry-move-in-2025-06');
+    expect(detail.connectionIds).toContain('char-self');
+  });
+
+  it('detail evidence: journal character_ids link without any text mention', async () => {
+    const { deriveCharacterDetailEvidence } = await import('./characterEvidenceDerivation');
+    const detail = deriveCharacterDetailEvidence({
+      character: mother,
+      characters: [self, mother],
+      journalEntries: [
+        {
+          id: 'entry-linked',
+          summary: 'A quiet weekend',
+          content: 'Cooked together.',
+          metadata: { character_ids: ['char-elena', 'Me'] },
+          date: '2025-06-20',
+        },
+      ],
+    });
+    expect(detail.relationshipDepth).toBe('close');
+    expect(detail.directMemoryCount).toBe(1);
+    expect(detail.moments[0]?.entryId).toBe('entry-linked');
+  });
+});

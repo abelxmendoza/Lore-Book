@@ -9,6 +9,7 @@ import {
   resolveRelatedPersonType,
 } from '../relationships/relatedPersonType';
 import { displayAvatarUrl } from '../characterAvatarService';
+import { deriveCharacterDetailEvidence } from './characterEvidenceDerivation';
 import { filterValidAliases } from './aliasConstraintService';
 import { supabaseAdmin } from '../supabaseClient';
 import { logger } from '../../logger';
@@ -78,6 +79,8 @@ export type CharacterIdentity = {
     status?: string;
   } | null;
   memory_count: number;
+  direct_memory_count?: number;
+  knowledge_count?: number;
   relationship_count: number;
   relationships: CharacterIdentityRelationship[];
   shared_memories: CharacterSharedMemoryRef[];
@@ -387,6 +390,153 @@ export async function loadCharacterIdentity(
     );
   }
 
+  // Round 8: detail parity with the Characters list derivation. The raw
+  // stored depth / character_memories-only count flipped a Mother/Family
+  // card to mentioned_only + 0 memories on open, despite journal moments
+  // (character_ids or text evidence) and "What I Know" facts on record.
+  // Overrides spread last in the return below; failure keeps raw values.
+  let derivedIdentityOverrides: Partial<CharacterIdentity> = {};
+  try {
+    const [
+      { data: rosterEvidenceRows },
+      { data: journalEvidenceRows, error: journalEvidenceError },
+      { data: resolvedEvidenceRows },
+      { data: factEvidenceRows },
+    ] = await Promise.all([
+      supabaseAdmin
+        .from('characters')
+        .select(
+          'id, name, alias, archetype, role, relationship_depth, tags, summary, context_of_mention, metadata, associated_with_character_ids, mentioned_by_character_ids',
+        )
+        .eq('user_id', userId),
+      supabaseAdmin
+        .from('journal_entries')
+        .select('id, summary, content, metadata, created_at, date')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(1000),
+      supabaseAdmin
+        .from('resolved_events')
+        .select('id, title, summary, people, metadata, start_time, created_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(1000),
+      supabaseAdmin
+        .from('entity_facts')
+        .select('fact, category, status')
+        .eq('entity_type', 'character')
+        .eq('entity_id', character.id),
+    ]);
+    if (journalEvidenceError) {
+      logger.error(
+        { err: journalEvidenceError, characterId: character.id },
+        'journal evidence query failed — character detail evidence degraded',
+      );
+    }
+    const detailEvidence = deriveCharacterDetailEvidence({
+      character: {
+        id: character.id,
+        name: character.name,
+        alias: sanitizedAliases,
+        archetype: character.archetype ?? null,
+        role: character.role ?? null,
+        relationship_depth: character.relationship_depth ?? null,
+        tags: character.tags ?? [],
+        summary: character.summary ?? null,
+        context_of_mention: character.context_of_mention ?? null,
+        metadata,
+        associated_with_character_ids: character.associated_with_character_ids ?? [],
+        mentioned_by_character_ids: character.mentioned_by_character_ids ?? [],
+      },
+      characters: rosterEvidenceRows ?? [],
+      journalEntries: journalEvidenceRows ?? [],
+      resolvedEvents: resolvedEvidenceRows ?? [],
+      facts: factEvidenceRows ?? [],
+      memoryLinks: (memories ?? []).map((mem) => ({
+        character_id: character.id,
+        journal_entry_id: mem.journal_entry_id,
+      })),
+      relationshipPairs: relationships ?? [],
+    });
+    const linkedSharedMemories: CharacterSharedMemoryRef[] = memories?.length
+      ? await (async () => {
+          const { mapCharacterMemoriesToTemporalRefs } = await import(
+            '../temporal/journalMemoryTemporalLoader'
+          );
+          return mapCharacterMemoriesToTemporalRefs(userId, memories);
+        })()
+      : [];
+    const linkedEntryIds = new Set(linkedSharedMemories.map((mem) => mem.entry_id));
+    const derivedSharedMemories: CharacterSharedMemoryRef[] = detailEvidence.moments
+      .filter((moment) => !moment.entryId || !linkedEntryIds.has(moment.entryId))
+      .slice(0, 20)
+      .map((moment) => ({
+        id: moment.key,
+        entry_id: moment.entryId ?? moment.key,
+        date: moment.date ? moment.date.slice(0, 10) : '',
+        summary: moment.summary || moment.title || undefined,
+        occurredAt: moment.date ?? undefined,
+        mentionedAt: moment.date ?? undefined,
+        recordedAt: moment.date ?? undefined,
+        canonicalEventId: moment.key.startsWith('event:')
+          ? moment.key.slice('event:'.length)
+          : undefined,
+      }));
+    const rosterNameById = new Map(
+      (rosterEvidenceRows ?? []).map((row) => [row.id, row.name] as [string, string]),
+    );
+    const rosterMetaById = new Map(
+      (rosterEvidenceRows ?? []).map(
+        (row) => [row.id, (row.metadata ?? {}) as Record<string, unknown>] as const,
+      ),
+    );
+    const knownRelatedIds = new Set(allRelationships.map((rel) => rel.character_id));
+    const derivedRelationships: CharacterIdentityRelationship[] = detailEvidence.connectionIds
+      .filter((otherId) => !knownRelatedIds.has(otherId))
+      .map((otherId) => {
+        const otherMeta = rosterMetaById.get(otherId) ?? {};
+        return {
+          id: `derived-${character.id}-${otherId}`,
+          character_id: otherId,
+          character_name: String(rosterNameById.get(otherId) || characterNameMap.get(otherId) || 'Unknown'),
+          relationship_type: resolveRelatedPersonType({
+            storedType: 'related_to',
+            viewerIsSource: true,
+            viewerIsSelf: isSelfCharacter,
+            otherIsSelf: isSelfCharacterMetadata(otherMeta, rosterNameById.get(otherId)),
+            viewerRelationshipToYou:
+              typeof metadata.relationship_to_user === 'string'
+                ? metadata.relationship_to_user
+                : null,
+            otherRelationshipToYou:
+              typeof otherMeta.relationship_to_user === 'string'
+                ? otherMeta.relationship_to_user
+                : null,
+            otherName: rosterNameById.get(otherId) ? String(rosterNameById.get(otherId)) : undefined,
+          }),
+          closeness_score: null,
+          summary: null,
+          status: 'active',
+        };
+      });
+    const mergedRelationships = [...allRelationships, ...derivedRelationships];
+    derivedIdentityOverrides = {
+      relationship_depth: detailEvidence.relationshipDepth,
+      memory_count: Math.max(memoryCount || 0, detailEvidence.memoryCount),
+      direct_memory_count: Math.max(memoryCount || 0, detailEvidence.directMemoryCount),
+      knowledge_count: detailEvidence.knowledgeCount,
+      shared_memories: [...linkedSharedMemories, ...derivedSharedMemories].slice(0, 50),
+      relationships: mergedRelationships as CharacterIdentityRelationship[],
+      relationship_count: Math.max(
+        relationshipCount || 0,
+        allRelationships.length,
+        mergedRelationships.length,
+      ),
+    };
+  } catch (err) {
+    logger.debug({ err, characterId: character.id }, 'character detail evidence derivation skipped');
+  }
+
   return {
     id: character.id,
     name: character.name,
@@ -436,5 +586,6 @@ export async function loadCharacterIdentity(
     identity_strength_score: character.identity_strength_score,
     identity_strength: character.identity_strength,
     primary_organization,
+    ...derivedIdentityOverrides,
   };
 }

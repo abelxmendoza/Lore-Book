@@ -388,3 +388,33 @@ describe('round7 live shapes', () => {
     expect(planJournalDedupe(rows,NOW).groups).toHaveLength(0);
   });
 });
+
+describe('round8 residual precision labels', () => {
+  it('metadata date claim beats a column drifted to exact (with calendar date)', () => {
+    const r = planPrecisionRepair({
+      storedStart: '2025-03-03T17:45:00.000Z',
+      columnPrecision: 'exact',
+      metadata: { event_date: '2025-03-03', time_precision: 'date' },
+    });
+    expect(r).toMatchObject({ columnPrecision: 'day', calendarDate: '2025-03-03', startIso: '2025-03-03T00:00:00.000Z' });
+  });
+  it('metadata day claim beats exact even without a calendar-date field', () => {
+    const r = planPrecisionRepair({
+      storedStart: '2025-06-01T07:00:00.000Z',
+      columnPrecision: 'exact',
+      metadata: { temporal_precision: 'day' },
+    });
+    expect(r).toMatchObject({ columnPrecision: 'day', calendarDate: '2025-06-01' });
+  });
+  it('bare-date and naive-midnight exact snap to day; real exact times untouched', () => {
+    expect(
+      planPrecisionRepair({ storedStart: '2025-03-03', columnPrecision: 'exact', metadata: {} }),
+    ).toMatchObject({ columnPrecision: 'day', calendarDate: '2025-03-03' });
+    expect(
+      planPrecisionRepair({ storedStart: '2025-03-03T00:00:00', columnPrecision: 'time_of_day', metadata: {} }),
+    ).toMatchObject({ columnPrecision: 'day', calendarDate: '2025-03-03' });
+    expect(
+      planPrecisionRepair({ storedStart: '2025-03-03T17:45:00.000Z', columnPrecision: 'exact', metadata: {} }),
+    ).toBeNull();
+  });
+});
