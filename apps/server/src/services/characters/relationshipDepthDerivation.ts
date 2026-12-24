@@ -38,6 +38,14 @@ export type RelationshipDepthEvidence = {
   metadata?: Record<string, unknown> | null;
   relationshipTypes?: Array<string | null | undefined>;
   tags?: Array<string | null | undefined>;
+  /** Top-level characters.summary (not metadata.summary) — may carry "my mother …". */
+  summary?: string | null;
+  /** Top-level characters.context_of_mention — may carry "my mother …". */
+  contextOfMention?: string | null;
+  /** "What I Know" entity-fact texts for this character. */
+  factTexts?: Array<string | null | undefined>;
+  /** "What I Know" entity-fact categories (e.g. family, mother). */
+  factCategories?: Array<string | null | undefined>;
 };
 
 const KINSHIP_VALUES = new Set([
@@ -183,6 +191,44 @@ export function deriveRelationshipDepth(
   considerValue(meta.relationship, !familyExcluded);
   considerValue(meta.relationship_kind, !familyExcluded);
   if (!familyExcluded && typeof meta.summary === 'string' && KIN_PHRASE.test(meta.summary)) consider('close');
+  // Round 8: Mother/Family evidence also lives outside the fields above —
+  // the top-level summary/context columns, compound role labels
+  // ("Mother / Family"), nested metadata wrappers ({value:'mother'}), and
+  // "What I Know" facts. Depth must read all of it or a mother with facts
+  // and a move-in memory still tags mentioned_only on the detail surface.
+  const considerCompound = (raw: unknown, kinshipCounts: boolean) => {
+    if (typeof raw !== 'string') return;
+    for (const token of raw.split(/[^a-zA-ZÀ-ÿ]+/)) considerValue(token, kinshipCounts);
+  };
+  const considerNested = (raw: unknown, kinshipCounts: boolean) => {
+    if (!raw || typeof raw !== 'object') return;
+    const nested = raw as Record<string, unknown>;
+    for (const key of ['value', 'label', 'role', 'type', 'name']) {
+      considerValue(nested[key], kinshipCounts);
+      considerCompound(nested[key], kinshipCounts);
+    }
+  };
+  considerCompound(evidence.role, !familyExcluded);
+  considerCompound(meta.kinship_label, !familyExcluded);
+  considerCompound(meta.relationship_to_user, !familyExcluded);
+  for (const key of ['relationship_to_user', 'kinship_label', 'kinship', 'family_role', 'relationship']) {
+    considerNested(meta[key], !familyExcluded);
+  }
+  if (!familyExcluded && typeof evidence.summary === 'string' && KIN_PHRASE.test(evidence.summary))
+    consider('close');
+  if (
+    !familyExcluded &&
+    typeof evidence.contextOfMention === 'string' &&
+    KIN_PHRASE.test(evidence.contextOfMention)
+  )
+    consider('close');
+  for (const fact of evidence.factTexts ?? []) {
+    if (!familyExcluded && typeof fact === 'string' && KIN_PHRASE.test(fact)) consider('close');
+  }
+  for (const category of evidence.factCategories ?? []) {
+    considerValue(category, !familyExcluded);
+    considerCompound(category, !familyExcluded);
+  }
 
   const archetypes = String(evidence.archetype ?? '')
     .split(',')

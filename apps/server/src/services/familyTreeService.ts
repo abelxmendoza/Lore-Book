@@ -458,6 +458,80 @@ function primaryKinshipText(row: CharacterKinshipRow): string {
     .toLowerCase();
 }
 
+/** Round 8: extraction also stamps kinship as metadata.type / relationship /
+ *  relationship_kind ("mother") — fields relationshipDepthDerivation learned
+ *  to read in round 7 but the tree never did, so a mother stamped that way
+ *  stayed a generic Relative at generation 0, flagged for review. Exact
+ *  kin-word stamps only; a card summary naming "my mother <Name>" (or
+ *  "<Name>, my mother") counts too. */
+const TYPED_KIN_STAMP =
+  /^(mother|mom|mama|father|dad|papa|parent|step_mother|step_father|step_parent|grandmother|grandma|grandfather|grandpa|grandparent|aunt|auntie|tia|uncle|tio|cousin|primo|prima|sibling|brother|sister|spouse|wife|husband|daughter|son|child|niece|nephew|godmother|godfather|godparent)$/;
+
+export function typedKinshipStamp(row: CharacterKinshipRow): string | null {
+  const metadata = row.metadata ?? {};
+  for (const value of [metadata.type, metadata.relationship, metadata.relationship_kind]) {
+    if (typeof value !== 'string') continue;
+    const stamp = value.toLowerCase().trim().replace(/[\s-]+/g, '_');
+    if (TYPED_KIN_STAMP.test(stamp)) return stamp;
+  }
+  const summary = typeof metadata.summary === 'string' ? metadata.summary.toLowerCase() : '';
+  const firstName = (row.name ?? '').trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+  if (summary && firstName.length > 2) {
+    const kin = '(mother|mom|father|dad|grandmother|grandma|grandfather|grandpa|aunt|uncle|cousin|sister|brother)';
+    const namePattern = firstName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match =
+      new RegExp(`\\bmy ${kin}\\b[^.]{0,24}\\b${namePattern}\\b`).exec(summary) ??
+      new RegExp(`\\b${namePattern}\\b[^.]{0,24}\\bmy ${kin}\\b`).exec(summary);
+    if (match) return match[1];
+  }
+  return null;
+}
+
+function classificationFromTypedStamp(
+  stamp: string,
+): { relation: FamilyRelationType; label: string; generation: number; side: 'maternal' | 'paternal' | 'both' | 'other' } | null {
+  switch (stamp) {
+    case 'mother': case 'mom': case 'mama':
+      return { relation: 'parent', label: 'Mother', generation: -1, side: 'maternal' };
+    case 'father': case 'dad': case 'papa':
+      return { relation: 'parent', label: 'Father', generation: -1, side: 'paternal' };
+    case 'parent':
+      return { relation: 'parent', label: 'Parent', generation: -1, side: 'other' };
+    case 'step_mother':
+      return { relation: 'step_parent', label: 'Step-mother', generation: -1, side: 'maternal' };
+    case 'step_father':
+      return { relation: 'step_parent', label: 'Step-father', generation: -1, side: 'paternal' };
+    case 'step_parent':
+      return { relation: 'step_parent', label: 'Step-parent', generation: -1, side: 'other' };
+    case 'grandmother': case 'grandma':
+      return { relation: 'grandparent', label: 'Grandmother', generation: -2, side: 'other' };
+    case 'grandfather': case 'grandpa':
+      return { relation: 'grandparent', label: 'Grandfather', generation: -2, side: 'other' };
+    case 'grandparent':
+      return { relation: 'grandparent', label: 'Grandparent', generation: -2, side: 'other' };
+    case 'aunt': case 'auntie': case 'tia':
+      return { relation: 'aunt', label: 'Aunt', generation: -1, side: 'other' };
+    case 'uncle': case 'tio':
+      return { relation: 'uncle', label: 'Uncle', generation: -1, side: 'other' };
+    case 'cousin': case 'primo': case 'prima':
+      return { relation: 'cousin', label: 'Cousin', generation: 0, side: 'other' };
+    case 'sibling': case 'brother': case 'sister':
+      return { relation: 'sibling', label: 'Sibling', generation: 0, side: 'other' };
+    case 'spouse': case 'wife': case 'husband':
+      return { relation: 'spouse', label: 'Spouse', generation: 0, side: 'other' };
+    case 'daughter': case 'son': case 'child':
+      return { relation: 'child', label: 'Child', generation: 1, side: 'other' };
+    case 'niece':
+      return { relation: 'niece', label: 'Niece', generation: 1, side: 'other' };
+    case 'nephew':
+      return { relation: 'nephew', label: 'Nephew', generation: 1, side: 'other' };
+    case 'godmother': case 'godfather': case 'godparent':
+      return { relation: 'godparent', label: 'Godparent', generation: -1, side: 'other' };
+    default:
+      return null;
+  }
+}
+
 function hasFamilySignal(row: CharacterKinshipRow): boolean {
   const metadata = row.metadata ?? {};
   if (isFamilyExcluded(metadata)) return false;
@@ -514,6 +588,7 @@ function hasFamilySignal(row: CharacterKinshipRow): boolean {
   // card (see the crush/generic-family guards above); specific kinship
   // evidence does, and classifyKinship now reads the same fields this
   // signal check trusts so admitted kin are never dropped as unclassifiable.
+  if (typedKinshipStamp(row)) return true;
   return explicitKin;
 }
 
@@ -543,6 +618,20 @@ function kinshipTermFor(row: CharacterKinshipRow): string | undefined {
 }
 
 function classifyKinship(row: CharacterKinshipRow): { relation: FamilyRelationType; label: string; generation: number; side: 'maternal' | 'paternal' | 'both' | 'other' } | null {
+  // A typed kinship stamp (metadata.type='mother', …) is authoritative over
+  // loose text matches and over a mis-stamped archetype; only an explicit
+  // family exclusion or a user not-family pin overrides it.
+  const typedStamp = typedKinshipStamp(row);
+  if (typedStamp && !isFamilyExcluded(row.metadata)) {
+    const pinnedCategory = String(row.metadata?.book_category ?? '').toLowerCase().trim();
+    const pinnedSource = String(row.metadata?.book_category_source ?? '').toLowerCase();
+    const userPinnedNotFamily =
+      (pinnedSource === 'user' || pinnedSource === 'user_confirmed') && pinnedCategory && pinnedCategory !== 'family';
+    if (!userPinnedNotFamily) {
+      const fromStamp = classificationFromTypedStamp(typedStamp);
+      if (fromStamp) return fromStamp;
+    }
+  }
   if (!hasFamilySignal(row)) return null;
   const text = searchableKinshipText(row);
   const primary = primaryKinshipText(row);
@@ -2199,6 +2288,12 @@ class FamilyTreeService {
           }
         }
 
+        // Generic edge node whose card stamps a specific kinship (mother
+        // type): label + parent generation from the card, on the owner's
+        // own tree only (card kinship is relative to the user).
+        if (accountSelfId && tree.self_id === accountSelfId) {
+          member = upgradeGenericMemberFromCardKinship(member, row);
+        }
         const review = assessNodeReview(member, row, { accountSelfId });
         member = { ...member, needs_review: review?.needsReview ?? false, review_reason: review?.reason };
         return member;
@@ -2552,6 +2647,38 @@ export function applyRelationOverride(
   };
 }
 
+/** Round 8: a node admitted through a generic family edge stays relation
+ *  'related' at generation 0 even when its card stamps a specific kinship
+ *  (Rosa, metadata.type='mother') — the candidate merge skips ids already on
+ *  the edge tree, so classification never reaches her. Upgrade generic nodes
+ *  from card evidence; specific relations are never touched. Callers must
+ *  only apply this on the account owner's own tree, since card kinship is
+ *  stated relative to the user. */
+export function upgradeGenericMemberFromCardKinship(
+  member: FamilyMemberDTO,
+  row?: NodeMetaRow,
+): FamilyMemberDTO {
+  if (member.relation !== 'related' || member.is_self || member.is_placeholder || !row) return member;
+  const kinship = classifyKinship({
+    id: member.id,
+    name: row.name ?? member.name,
+    alias: row.alias,
+    role: row.role,
+    archetype: row.archetype,
+    metadata: row.metadata,
+  });
+  if (!kinship || kinship.relation === 'related') return member;
+  const label = kinship.label === 'Mother' ? 'Mom' : kinship.label === 'Father' ? 'Dad' : kinship.label;
+  return {
+    ...member,
+    relation: kinship.relation,
+    relation_label: label,
+    generation: kinship.generation,
+    side: member.side && member.side !== 'other' ? member.side : kinship.side,
+    kinship_title: member.kinship_title ?? (label === 'Mom' || label === 'Dad' ? label : undefined),
+  };
+}
+
 /** Decide whether a family node should be surfaced for user review. Reuses the
  *  same signals the kinship classifier uses to ADMIT nodes, applied in reverse:
  *  a node that slipped in but looks like a handle/stage name, a public figure,
@@ -2591,6 +2718,23 @@ export function assessNodeReview(
   const hasKinshipWord = KINSHIP_TERMS.some((t) => new RegExp(`\\b${t}\\b`, 'i').test(lower));
   if (hasKinshipWord && !inferLeadingKinship(name)) {
     return { needsReview: true, reason: 'Kinship word is not at the start of the name — likely a nickname, not a relative.' };
+  }
+
+  // A typed kinship stamp on the card (metadata.type='mother', …) is a clear
+  // family relationship even before the node label catches up — never flag.
+  if (
+    member.relation === 'related' &&
+    row &&
+    typedKinshipStamp({
+      id: member.id ?? '',
+      name: member.name,
+      alias: row.alias,
+      role: row.role,
+      archetype: row.archetype,
+      metadata: row.metadata,
+    })
+  ) {
+    return null;
   }
 
   // Admitted as a generic relative with no detectable kinship signal at all.

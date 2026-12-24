@@ -555,6 +555,98 @@ export function mergeTimelineItemsForCompilation(
   return merged;
 }
 
+const CHAT_ECHO_STOP_WORDS = new Set([
+  'about', 'after', 'and', 'been', 'before', 'for', 'from', 'had', 'has',
+  'have', 'into', 'just', 'that', 'the', 'their', 'them', 'then', 'there',
+  'they', 'this', 'was', 'were', 'what', 'when', 'with',
+]);
+
+function chatEchoTokens(event: CompiledSubjectTimelineEvent): Set<string> {
+  const stem = (token: string) =>
+    token.length <= 4 ? token : token.replace(/(?:ing|ed|es|s|e)$/, '');
+  return new Set(
+    normalizeNameKey(event.content || event.title)
+      .replace(/[^a-z0-9]+/g, ' ')
+      .split(' ')
+      .filter((token) => token.length >= 3 && !CHAT_ECHO_STOP_WORDS.has(token))
+      .map(stem),
+  );
+}
+
+function isChatEchoLike(event: CompiledSubjectTimelineEvent): boolean {
+  const chatSource = /(?:chat|message|conversation|current_thread)/i.test(
+    `${event.source_type} ${event.source_kind}`,
+  );
+  const weakDate =
+    event.time_confidence < 0.3 ||
+    event.time_precision === 'approximate' ||
+    event.time_precision === 'unknown' ||
+    event.time_precision === 'sequence_only';
+  if (!chatSource && !weakDate) return false;
+  // A chat retelling is dated by when it was told (start == recorded), is
+  // undated/provisional, or carries only a weak date. A grounded memory
+  // told in chat keeps its earlier occurrence date (start != recorded),
+  // so it is the canonical side, never the echo.
+  return (
+    !event.start_time ||
+    weakDate ||
+    !event.recorded_at ||
+    event.start_time.slice(0, 10) === event.recorded_at.slice(0, 10)
+  );
+}
+
+/**
+ * Chat-echo duplicate: the same fact compiled once as a dated/canonical
+ * memory (e.g. started at Harbor Clinic, Mar 3 2025) and again as a later
+ * chat retelling dated by the message day (Dec 22 2026). The paraphrase
+ * escapes the identical-text merge below, and the same-day paraphrase
+ * merge cannot fire across dates. Near-duplicate token containment
+ * (shared / smaller token set, as in thread-evidence reconciliation)
+ * identifies the pair; the dated/canonical event is returned as keeper.
+ * Strongly dated non-chat repeats (two manual journal checkups) are not
+ * echoes and stay separate, as do echoes naming a different year or a
+ * repeat/promotion occurrence.
+ */
+function chatEchoCanonical(
+  a: CompiledSubjectTimelineEvent,
+  b: CompiledSubjectTimelineEvent,
+): CompiledSubjectTimelineEvent | null {
+  const pair = (
+    [
+      [a, b],
+      [b, a],
+    ] as const
+  ).find(
+    ([echo, canonical]) =>
+      isChatEchoLike(echo) &&
+      Boolean(canonical.start_time) &&
+      (!echo.start_time || echo.start_time > canonical.start_time),
+  );
+  if (!pair) return null;
+  const [echo, canonical] = pair;
+  const echoText = normalizeNameKey(echo.content || echo.title);
+  if (/\b(?:again|another|second|third|follow[- ]?up|returned|returning|repeat|repeated|promoted|promotion)\b/.test(echoText)) {
+    return null;
+  }
+  const years = (event: CompiledSubjectTimelineEvent) =>
+    new Set(normalizeNameKey(event.content || event.title).match(/\b(?:19|20)\d{2}\b/g) ?? []);
+  const echoYears = years(echo);
+  const canonicalYears = years(canonical);
+  if (
+    echoYears.size > 0 &&
+    canonicalYears.size > 0 &&
+    ![...echoYears].some((year) => canonicalYears.has(year))
+  ) {
+    return null;
+  }
+  const echoTokens = chatEchoTokens(echo);
+  const canonicalTokens = chatEchoTokens(canonical);
+  const smaller = Math.min(echoTokens.size, canonicalTokens.size);
+  if (smaller < 4) return null;
+  const shared = [...echoTokens].filter((token) => canonicalTokens.has(token)).length;
+  return shared >= 4 && shared / smaller >= 0.72 ? canonical : null;
+}
+
 export function compileSubjectTimeline(input: {
   query: string;
   intent: SubjectTimelineIntent;
@@ -606,6 +698,9 @@ export function compileSubjectTimeline(input: {
     const text = normalizeNameKey(event.content || event.title).replace(/[^a-z0-9]+/g, ' ').trim();
     const tokens = new Set(text.split(' ').filter((w) => w.length >= 5));
     const host = mergedList.find((h) => {
+      // Later chat echo of a dated memory, paraphrased and dated by the
+      // message day — cross-date near-duplicate, canonical keeper below.
+      if (chatEchoCanonical(event, h)) return true;
       const hText = normalizeNameKey(h.content || h.title).replace(/[^a-z0-9]+/g, ' ').trim();
       if (text && text === hText) {
         if (!event.start_time || !h.start_time) return true;
@@ -629,6 +724,15 @@ export function compileSubjectTimeline(input: {
         event.start_time.slice(0, 10) === h.start_time.slice(0, 10);
     });
     if (host) {
+      const canonical = chatEchoCanonical(event, host);
+      if (canonical) {
+        const echo = canonical === event ? host : event;
+        canonical.source_ids = [...new Set([...canonical.source_ids, ...echo.source_ids])];
+        canonical.evidenceCount = Math.max(canonical.evidenceCount, canonical.source_ids.length);
+        canonical.relevance = Math.max(canonical.relevance, echo.relevance);
+        if (canonical === event) mergedList[mergedList.indexOf(host)] = event;
+        continue;
+      }
       const weak = (e: typeof event) => !e.start_time || e.time_confidence < 0.3 ||
         e.time_precision === 'approximate' || e.time_precision === 'unknown';
       const keep = weak(host) && !weak(event) ? event : host;

@@ -169,6 +169,15 @@ function claimedPrecision(
       : typeof m.temporal_precision === 'string'
         ? m.temporal_precision
         : null;
+  // Round 8 residual labels: a metadata day/date claim also beats a column
+  // that drifted to exact/time_of_day (same writer-intent rule as month/year).
+  if (
+    fromMeta &&
+    (fromMeta === 'day' || fromMeta === 'date') &&
+    (columnPrecision === 'exact' || columnPrecision === 'time_of_day')
+  ) {
+    return 'day';
+  }
   // Metadata is the writer's stated intent; the column is what drifted.
   // Prefer a coarse metadata claim over a finer column (month vs day), and
   // any metadata claim over a missing/approximate column.
@@ -207,6 +216,28 @@ export function planPrecisionRepair(input: {
   if (!storedStart) return null;
   const m = input.metadata ?? {};
   let precision = claimedPrecision(input.columnPrecision, m);
+  // Round 8 residual labels: exact/time_of_day stored as a bare calendar
+  // date or a naive (timezone-less) midnight is a date, not a clock time —
+  // same schema-default shape as the UTC-midnight case below.
+  if ((precision === 'exact' || precision === 'time_of_day') && /^\d{4}-\d{2}-\d{2}$/.test(storedStart)) {
+    return {
+      startIso: `${storedStart}T00:00:00.000Z`,
+      endIso: input.storedEnd ?? null,
+      columnPrecision: 'day',
+      metadataPrecision: 'date',
+      calendarDate: storedStart,
+    };
+  }
+  if ((precision === 'exact' || precision === 'time_of_day') && /T00:00:00(\.\d+)?$/.test(storedStart)) {
+    const naiveDay = storedStart.slice(0, 10);
+    return {
+      startIso: `${naiveDay}T00:00:00.000Z`,
+      endIso: input.storedEnd ?? null,
+      columnPrecision: 'day',
+      metadataPrecision: 'date',
+      calendarDate: naiveDay,
+    };
+  }
   if (precision === 'exact' || precision === 'time_of_day') {
     // Schema-default exact at UTC midnight is a calendar date, not a clock
     // time (Mar 3 stored, Mar 2 labeled). Snap to day precision.
@@ -251,6 +282,18 @@ export function planPrecisionRepair(input: {
   if (precision === 'day' || precision === 'date') {
     // Only snap when metadata names the calendar day; without it the stored
     // timestamp may be a real time-of-day we must not flatten.
+    if (!metaDate && (input.columnPrecision === 'exact' || input.columnPrecision === 'time_of_day')) {
+      // Writer claimed day/date in metadata but the column drifted to exact
+      // and no calendar-date field survived: the stored day is the honest
+      // label, so repair the label instead of leaving exact on a date fact.
+      return {
+        startIso: `${storedDay}T00:00:00.000Z`,
+        endIso: input.storedEnd ?? null,
+        columnPrecision: 'day',
+        metadataPrecision: 'date',
+        calendarDate: storedDay,
+      };
+    }
     if (!metaDate) return null;
     const startIso = `${metaDate}T00:00:00.000Z`;
     const columnOk = input.columnPrecision === 'day' || input.columnPrecision === 'date';
