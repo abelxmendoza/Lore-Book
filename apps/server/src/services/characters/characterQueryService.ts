@@ -121,6 +121,32 @@ function parseSections(raw?: string | string[] | null): CharacterQuerySection[] 
   return out.length > 0 ? out : [...CHARACTER_QUERY_CORE_SECTIONS];
 }
 
+/**
+ * Round 11: Compile/memories moments must be traceable and counted once.
+ * Drop cards with no text at all (phantom), and dedupe journal/event
+ * twins by source-alias overlap (entry_id, canonical_moment_id,
+ * source_ids, canonicalEventId) instead of by surface-specific key.
+ */
+export function dedupeTraceableMemories(cards: HydratedMemoryCard[]): HydratedMemoryCard[] {
+  const seen = new Set<string>();
+  const out: HydratedMemoryCard[] = [];
+  for (const card of cards) {
+    const text = `${card.title ?? ''} ${card.summary ?? ''} ${card.content ?? ''}`.trim();
+    if (!text) continue;
+    const aliases = [
+      card.entry_id,
+      card.canonical_moment_id,
+      card.source_id,
+      card.canonicalEventId,
+      ...(card.source_ids ?? []),
+    ].filter((id): id is string => typeof id === 'string' && id.length > 0);
+    if (aliases.some((alias) => seen.has(alias))) continue;
+    for (const alias of aliases) seen.add(alias);
+    out.push(card);
+  }
+  return out;
+}
+
 async function hydrateMemories(
   userId: string,
   refs: CharacterSharedMemoryRef[],
@@ -132,7 +158,7 @@ async function hydrateMemories(
     ...new Set(refs.map((r) => r.entry_id).filter((id) => isJournalEntryId(id))),
   ];
   if (entryIds.length === 0) {
-    return refs.map((r) => ({ ...r }));
+    return dedupeTraceableMemories(refs.map((r) => ({ ...r })));
   }
 
   const [{ resolveJournalEntryClocks }, { data: entries, error: entriesError }] = await Promise.all([
@@ -155,7 +181,7 @@ async function hydrateMemories(
   }
   const clocks = await resolveJournalEntryClocks(userId, entryIds);
   const byId = new Map((entries ?? []).map((e) => [e.id, e]));
-  return refs.map((ref) => {
+  return dedupeTraceableMemories(refs.map((ref) => {
     const entry = byId.get(ref.entry_id);
     const resolved = clocks.get(ref.entry_id);
     if (!entry) {
@@ -182,8 +208,18 @@ async function hydrateMemories(
       recordedAt: resolved?.recordedAt ?? (typeof entry.created_at === 'string' ? entry.created_at : null),
       occurrenceStatus: resolved?.occurrenceStatus ?? 'unresolved',
       canonicalEventId: resolved?.canonicalEventId ?? null,
+      canonical_moment_id: ref.canonical_moment_id ?? ref.entry_id,
+      source_kind: ref.source_kind ?? 'journal_entry',
+      source_id: ref.source_id ?? ref.entry_id,
+      source_ids: [
+        ...new Set([
+          ...(ref.source_ids ?? []),
+          ref.entry_id,
+          ...(resolved?.canonicalEventId ? [resolved.canonicalEventId] : []),
+        ]),
+      ],
     };
-  });
+  }));
 }
 
 async function loadJournalEvidenceRows(

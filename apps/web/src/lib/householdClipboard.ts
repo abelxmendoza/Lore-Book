@@ -1,4 +1,5 @@
 import { buildListClipboardText } from './listClipboard';
+import { dedupeRoleLabel } from './familyMemberDisplay';
 
 export type HouseholdClipboardMember = {
   name: string;
@@ -16,7 +17,7 @@ export type HouseholdClipboardItem = {
 };
 
 function formatMember(member: HouseholdClipboardMember): string {
-  const kin = member.kinshipLabel?.trim();
+  const kin = dedupeRoleLabel(member.name, member.kinshipLabel);
   return kin ? `${member.name} (${kin})` : member.name;
 }
 

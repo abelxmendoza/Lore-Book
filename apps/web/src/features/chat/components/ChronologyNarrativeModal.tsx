@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X, BookOpen, Loader2, Calendar, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../../components/ui/dialog';
+import { dayCountLabel } from '../../../lib/pluralize';
 import { Button } from '../../../components/ui/button';
 import { fetchJson } from '../../../lib/api';
 
@@ -155,7 +156,7 @@ export const ChronologyNarrativeModal = ({ onClose }: ChronologyNarrativeModalPr
                   <div className="space-y-1">
                     {result.gaps.slice(0, 3).map((gap, i) => (
                       <p key={i} className="text-xs text-white/40">
-                        {new Date(gap.start).toLocaleDateString()} → {new Date(gap.end).toLocaleDateString()} ({gap.days} days)
+                        {new Date(gap.start).toLocaleDateString()} → {new Date(gap.end).toLocaleDateString()} ({dayCountLabel(gap.days)})
                       </p>
                     ))}
                   </div>

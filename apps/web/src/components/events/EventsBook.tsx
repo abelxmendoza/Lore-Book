@@ -693,6 +693,9 @@ export const EventsBook: React.FC = () => {
   }, [deepLinkQuery]);
   const [recurringScenes, setRecurringScenes] = useState<RecurringScene[]>([]);
   const [scenesLoading, setScenesLoading] = useState(false);
+  // Until the first scenes fetch settles the pattern count is unknown —
+  // the header must show loading, not a transient 0.
+  const [scenesLoaded, setScenesLoaded] = useState(false);
   const [activeCategory, setActiveCategory] = useState<EventCategory>('all');
   const [activeSubCategory, setActiveSubCategory] = useState<string>('all');
   const [impactFilter, setImpactFilter] = useState<ImpactFilter>('all');
@@ -739,12 +742,16 @@ export const EventsBook: React.FC = () => {
     }
   };
 
-  // Load recurring scenes when that view is activated
+  // Load recurring scenes on mount (the header shows their count) and
+  // whenever the Patterns view is activated before that first load settles.
   useEffect(() => {
-    if (viewMode === 'recurring' && recurringScenes.length === 0) {
+    if (!scenesLoaded && !scenesLoading) {
       void loadRecurringScenes();
     }
-  }, [viewMode]);
+    // loadRecurringScenes is re-created each render; the loaded/loading
+    // flags are the real guards against duplicate fetches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, scenesLoaded]);
 
   const loadRecurringScenes = async () => {
     setScenesLoading(true);
@@ -758,11 +765,14 @@ export const EventsBook: React.FC = () => {
       const result = await fetchJson<{ success: boolean; scenes: RecurringScene[] }>(
         '/api/conversation/event-candidates'
       );
-      if (result.success) setRecurringScenes(result.scenes);
+      if (result.success) {
+        setRecurringScenes(Array.isArray(result.scenes) ? result.scenes : []);
+      }
     } catch {
       setRecurringScenes([]);
     } finally {
       setScenesLoading(false);
+      setScenesLoaded(true);
     }
   };
 
@@ -936,13 +946,31 @@ export const EventsBook: React.FC = () => {
         </div>
 
         <div className="mt-6 grid gap-3 border-t border-white/[0.07] pt-5 sm:grid-cols-2">
-          <div className="rounded-xl bg-white/[0.025] p-3.5">
-            <p className="text-xl font-semibold text-white">{events.length}</p>
-            <p className="mt-0.5 text-xs text-white/40">{events.length === 1 ? 'moment' : 'moments'} captured</p>
+          <div className="rounded-xl bg-white/[0.025] p-3.5" aria-busy={loading && events.length === 0 || undefined}>
+            {loading && events.length === 0 ? (
+              <>
+                <p className="text-xl font-semibold text-white/40" data-testid="events-book-moments-count-loading">…</p>
+                <p className="mt-0.5 text-xs text-white/40" role="status">loading moments…</p>
+              </>
+            ) : (
+              <>
+                <p className="text-xl font-semibold text-white">{events.length}</p>
+                <p className="mt-0.5 text-xs text-white/40">{events.length === 1 ? 'moment' : 'moments'} captured</p>
+              </>
+            )}
           </div>
-          <div className="rounded-xl bg-white/[0.025] p-3.5">
-            <p className="text-xl font-semibold text-white">{recurringScenes.length}</p>
-            <p className="mt-0.5 text-xs text-white/40">recurring {recurringScenes.length === 1 ? 'pattern' : 'patterns'}</p>
+          <div className="rounded-xl bg-white/[0.025] p-3.5" aria-busy={!scenesLoaded || undefined}>
+            {!scenesLoaded ? (
+              <>
+                <p className="text-xl font-semibold text-white/40" data-testid="events-book-patterns-count-loading">…</p>
+                <p className="mt-0.5 text-xs text-white/40" role="status">loading patterns…</p>
+              </>
+            ) : (
+              <>
+                <p className="text-xl font-semibold text-white">{recurringScenes.length}</p>
+                <p className="mt-0.5 text-xs text-white/40">recurring {recurringScenes.length === 1 ? 'pattern' : 'patterns'}</p>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -1324,9 +1352,11 @@ export const EventsBook: React.FC = () => {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center justify-between gap-3 text-xs text-white/40 sm:justify-start">
             <span>
-              {filteredEvents.length === 0
-                ? 'No moments'
-                : `${startIndex + 1}–${Math.min(startIndex + ITEMS_PER_PAGE, filteredEvents.length)} of ${filteredEvents.length}`}
+              {loading && filteredEvents.length === 0
+                ? 'Loading moments…'
+                : filteredEvents.length === 0
+                  ? 'No moments'
+                  : `${startIndex + 1}–${Math.min(startIndex + ITEMS_PER_PAGE, filteredEvents.length)} of ${filteredEvents.length}`}
               {filteredEvents.length !== events.length && (
                 <span className="ml-1 text-cyan-200/60">({events.length} total)</span>
               )}
@@ -1549,7 +1579,7 @@ export const EventsBook: React.FC = () => {
           </div>
 
           {/* Skeleton */}
-          {scenesLoading && (
+          {(scenesLoading || !scenesLoaded) && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="h-44 rounded-xl bg-black/40 border border-border/30 animate-pulse" />
@@ -1558,7 +1588,7 @@ export const EventsBook: React.FC = () => {
           )}
 
           {/* Empty */}
-          {!scenesLoading && recurringScenes.length === 0 && (
+          {!scenesLoading && scenesLoaded && recurringScenes.length === 0 && (
             <div className="text-center py-16 text-white/40">
               <Repeat2 className="h-10 w-10 mx-auto mb-3 text-white/15" />
               <p className="text-base font-medium text-white/50">No patterns detected yet</p>

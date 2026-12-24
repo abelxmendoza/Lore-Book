@@ -69,6 +69,17 @@ export type CharacterTimelineEvent = {
   mentionedAt?: string | null;
   recordedAt?: string | null;
   provenanceLabel?: TemporalProvenanceLabel;
+  /**
+   * Round 11 traceability: every Compile-feeding moment carries its
+   * source record and alias set, so the same moment arriving as a
+   * journal entry and a resolved event dedupes instead of counting a
+   * phantom second moment.
+   */
+  sourceKind: StitchedTimelineItem['sourceKind'];
+  sourceId: string;
+  sourceIds: string[];
+  canonicalMomentId: string;
+  entryId: string | null;
 };
 
 export type EntityTemporalSummary = {
@@ -317,6 +328,11 @@ function toCharacterEvent(
       speechAct: item.speechAct,
       tags: item.tags,
     }),
+    sourceKind: item.sourceKind,
+    sourceId: item.sourceId,
+    sourceIds: [...new Set([...(item.sourceIds ?? []), item.sourceId].filter(Boolean))],
+    canonicalMomentId: item.sourceId,
+    entryId: item.sourceKind === 'journal_entry' ? item.sourceId : null,
   };
 }
 
@@ -330,12 +346,19 @@ export function projectCharacterTimelineFromSources(input: {
   const timezone = input.timezone || 'UTC';
   const unresolvedSource = input.unresolvedItems ?? [];
   const seen = new Set<string>();
+  const seenAliases = new Set<string>();
   const dated: CharacterTimelineEvent[] = [];
   const unresolved: CharacterTimelineEvent[] = [];
 
   const take = (row: StitchedTimelineItem) => {
     if (seen.has(row.id)) return;
+    // Round 11: no text = no traceable moment (phantom); and a journal
+    // twin + resolved-event twin share a source alias — count once.
+    if (!row.title?.trim() && !row.body?.trim()) return;
+    const aliases = [...new Set([...(row.sourceIds ?? []), row.sourceId].filter(Boolean))];
+    if (aliases.some((alias) => seenAliases.has(alias))) return;
     seen.add(row.id);
+    for (const alias of aliases) seenAliases.add(alias);
     const mapped = toCharacterEvent(row, input.entityId, timezone);
     if (mapped.isUnresolved || mapped.isUnscheduled || !mapped.occurredStart) unresolved.push(mapped);
     else dated.push(mapped);

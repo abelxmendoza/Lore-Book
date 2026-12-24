@@ -517,3 +517,42 @@ describe('buildCanonicalCharacterTimeline tenant isolation', () => {
     );
   });
 });
+
+describe('round11 Compile traceability', () => {
+  it('journal/event twins count once with source trace; textless drops', () => {
+    const result = projectCharacterTimelineFromSources({
+      entityId: JAMIE,
+      timezone: LA,
+      now: NOW,
+      stitchedItems: [
+        stitched({
+          id: 'journal:entry-move-in',
+          sourceId: 'entry-move-in',
+          sourceIds: ['entry-move-in', 'event-move-in'],
+          sourceKind: 'journal_entry',
+          title: 'Moved in with my mother',
+          body: 'In June 2025 I moved in with my mother.',
+          occurredAt: '2025-06-15T12:00:00.000Z',
+        }),
+        stitched({
+          id: 'event:event-move-in',
+          sourceId: 'event-move-in',
+          sourceIds: ['event-move-in', 'entry-move-in'],
+          title: 'Moved in with my mother',
+          occurredAt: '2025-06-15T12:00:00.000Z',
+        }),
+        stitched({ id: 'event:phantom', title: '', body: '' }),
+      ],
+    });
+    const shown = [...result.sharedExperiences, ...result.lore, ...result.unresolved];
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({
+      canonicalMomentId: 'entry-move-in',
+      entryId: 'entry-move-in',
+      sourceKind: 'journal_entry',
+      sourceIds: ['entry-move-in', 'event-move-in'],
+      eventTitle: 'Moved in with my mother',
+    });
+    expect(shown[0]?.eventDate).toContain('2025-06-15');
+  });
+});

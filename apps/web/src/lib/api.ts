@@ -14,6 +14,15 @@ let backendDownWarned = false;
 // once and retry. Deduped so a page-load burst of parallel 401s (10+ requests
 // all carrying the same expired token) triggers exactly one refresh call.
 let refreshInFlight: Promise<string | null> | null = null;
+
+// cache:false GETs (review-queue counts) bypass the 5-minute cache on
+// purpose, but concurrent mounts (home card + discovery nav + overview)
+// were each firing their own identical fresh request and the slowest
+// duplicate gated the counts. Join a fresh GET only while it is brand new
+// (mount burst); a later refetch — e.g. after approving a proposal —
+// always starts its own request, so freshness semantics are unchanged.
+const FRESH_GET_JOIN_WINDOW_MS = 1500;
+const freshGetInFlight = new Map<string, { promise: Promise<unknown>; startedAt: number }>();
 async function refreshAccessTokenOnce(): Promise<string | null> {
   refreshInFlight ??= supabase.auth
     .refreshSession()
@@ -92,6 +101,17 @@ export const fetchJson = async <T>(
     // Deduplicate: return the existing in-flight promise instead of making a duplicate request
     const inflight = apiCache.getInflight<T>(cacheKey);
     if (inflight) return inflight;
+  }
+
+  const freshKey =
+    !shouldUseMock && isGetRequest && options?.cache === false
+      ? `${generateCacheKey(urlStr, init)}:timeout=${options?.timeoutMs ?? ''}`
+      : null;
+  if (freshKey) {
+    const existing = freshGetInFlight.get(freshKey);
+    if (existing && Date.now() - existing.startedAt < FRESH_GET_JOIN_WINDOW_MS) {
+      return existing.promise as Promise<T>;
+    }
   }
 
   const fetchPromise = (async (): Promise<T> => {
@@ -363,5 +383,14 @@ export const fetchJson = async <T>(
   })();
 
   if (cacheKey) apiCache.trackInflight(cacheKey, fetchPromise);
+  if (freshKey) {
+    freshGetInFlight.set(freshKey, { promise: fetchPromise, startedAt: Date.now() });
+    const clear = () => {
+      if (freshGetInFlight.get(freshKey)?.promise === fetchPromise) {
+        freshGetInFlight.delete(freshKey);
+      }
+    };
+    fetchPromise.then(clear, clear);
+  }
   return fetchPromise;
 };

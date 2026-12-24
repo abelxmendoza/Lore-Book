@@ -3,7 +3,7 @@ import { Users, UserCheck, UserX, Loader2 } from 'lucide-react';
 
 import { Modal } from '../ui/modal';
 import { fetchJson } from '../../lib/api';
-import { formatFamilyMemberDisplayName } from '../../lib/familyMemberDisplay';
+import { dedupeRoleLabel, formatFamilyMemberDisplayName } from '../../lib/familyMemberDisplay';
 
 interface FamilyMember {
   id: string;
@@ -152,7 +152,11 @@ export function MyFamilyModal({ isOpen, onClose }: Props) {
                       <div className="text-white text-sm font-medium truncate">
                         {formatFamilyMemberDisplayName(m)}
                       </div>
-                      <div className="text-[11px] text-white/45">{m.relation_label || m.relation}</div>
+                      {dedupeRoleLabel(formatFamilyMemberDisplayName(m), m.relation_label || m.relation) && (
+                        <div className="text-[11px] text-white/45">
+                          {dedupeRoleLabel(formatFamilyMemberDisplayName(m), m.relation_label || m.relation)}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

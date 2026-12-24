@@ -17,7 +17,11 @@ import { characterMergeService } from '../services/characterMergeService';
 import { characterRegistry } from '../services/characterRegistry';
 import { countCanonicalEventsForCharacters } from '../services/characters/canonicalCharacterEventCount';
 import { queryCharactersForUser } from '../services/characters/characterBookQueryService';
-import { deriveRosterCharacterEvidence } from '../services/characters/characterEvidenceDerivation';
+import {
+  deriveRosterCharacterEvidence,
+  evidenceMomentTrace,
+  isCountableRelationshipPair,
+} from '../services/characters/characterEvidenceDerivation';
 import { entityAttributeDetector } from '../services/conversationCentered/entityAttributeDetector';
 import { peoplePlacesService } from '../services/peoplePlacesService';
 import { supabaseAdmin } from '../services/supabaseClient';
@@ -1179,41 +1183,20 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
         .select('*')
         .or(`source_character_id.in.(${characterIds.join(',')}),target_character_id.in.(${characterIds.join(',')})`);
 
-      // Group relationships by character
+      // Group countable relationship rows by character (round 11: the
+      // one isCountableRelationshipPair rule — possible_family/retired
+      // rows are not connections on any surface).
       const relationshipsByCharacter = new Map<string, typeof allRelationships>();
-      const relationshipSets = new Map<string, Set<string>>();
-      const addConnection = (fromId: string | null | undefined, toId: string | null | undefined) => {
-        if (!fromId || !toId || fromId === toId) return;
-        if (!relationshipSets.has(fromId)) relationshipSets.set(fromId, new Set());
-        relationshipSets.get(fromId)!.add(toId);
-      };
-      
       allRelationships?.forEach(rel => {
-        if ((rel.status ?? 'active') !== 'active') return;
-        // Add to source character
+        if (!isCountableRelationshipPair(rel)) return;
         if (!relationshipsByCharacter.has(rel.source_character_id)) {
           relationshipsByCharacter.set(rel.source_character_id, []);
         }
         relationshipsByCharacter.get(rel.source_character_id)!.push(rel);
-        addConnection(rel.source_character_id, rel.target_character_id);
-
-        // Add to target character
         if (!relationshipsByCharacter.has(rel.target_character_id)) {
           relationshipsByCharacter.set(rel.target_character_id, []);
         }
         relationshipsByCharacter.get(rel.target_character_id)!.push(rel);
-        addConnection(rel.target_character_id, rel.source_character_id);
-      });
-
-      charactersData.forEach(char => {
-        (char.associated_with_character_ids ?? []).forEach((id: string) => addConnection(char.id, id));
-        (char.mentioned_by_character_ids ?? []).forEach((id: string) => addConnection(char.id, id));
-      });
-      charactersData.forEach(char => {
-        charactersData.forEach(other => {
-          if ((other.associated_with_character_ids ?? []).includes(char.id)) addConnection(char.id, other.id);
-          if ((other.mentioned_by_character_ids ?? []).includes(char.id)) addConnection(char.id, other.id);
-        });
       });
 
       // Round 10 single source: same roster derivation as the card
@@ -1231,11 +1214,9 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
         canonicalEventCounts,
         rawMemoryCounts: memoryCounts,
       });
-      // Derived connections (co-participants, relationship-to-user) join the
-      // explicit relationship rows so counts and cards agree.
-      derivedEvidence.forEach((evidence, characterId) => {
-        evidence.connectionIds.forEach((otherId) => addConnection(characterId, otherId));
-      });
+      // Round 11: relationship_count is exactly the derived connection
+      // set (card/Info parity) — no second relationshipSets tally that
+      // counted dangling/dismissed/possible_family ids.
 
       // Get all unique character IDs from relationships
       const relatedCharacterIds = new Set<string>();
@@ -1295,7 +1276,12 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
         const metadata = (char.metadata || {}) as Record<string, unknown>;
         const social_media = metadata.social_media as Record<string, string> | undefined;
 
-        const relationships = relationshipsByCharacter.get(char.id) || [];
+        const connectionIdSet = new Set(derivedEvidence.get(char.id)?.connectionIds ?? []);
+        const relationships = (relationshipsByCharacter.get(char.id) || []).filter((rel) =>
+          connectionIdSet.has(
+            rel.source_character_id === char.id ? rel.target_character_id : rel.source_character_id,
+          ),
+        );
         const memories = memoriesByCharacter.get(char.id) || [];
         // Connections derived from shared moments / relationship-to-user
         // evidence, for people with no explicit relationship row yet. The
@@ -1344,7 +1330,11 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
           tags: char.tags || [],
           avatar_url: displayAvatarUrl(char),
           social_media: social_media || undefined,
-          metadata: metadata,
+          // Stamped mention_count is a stale cache; derived wins (round 11).
+          metadata: {
+            ...metadata,
+            mention_count: derivedEvidence.get(char.id)?.mentionCount || 0,
+          },
           created_at: char.created_at,
           updated_at: char.updated_at,
           first_name: char.first_name ?? null,
@@ -1363,13 +1353,14 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
           mention_count: derivedEvidence.get(char.id)?.mentionCount || 0,
           direct_memory_count: derivedEvidence.get(char.id)?.directMemoryCount || 0,
           knowledge_count: derivedEvidence.get(char.id)?.knowledgeCount || 0,
-          relationship_count: relationshipSets.get(char.id)?.size || 0,
+          moment_count: derivedEvidence.get(char.id)?.momentCount || 0,
+          evidence_breakdown: derivedEvidence.get(char.id)?.evidenceBreakdown,
+          memory_count_basis: derivedEvidence.get(char.id)?.memoryCountBasis,
+          connection_count: connectionIdSet.size,
+          connection_ids: [...connectionIdSet],
+          relationship_count: connectionIdSet.size,
           relationships: dedupeRelationshipsByPerson(
             relationships
-              .filter((rel) => {
-                const status = String(rel.status ?? 'active').toLowerCase();
-                return status !== 'superseded' && status !== 'deleted' && status !== 'inactive';
-              })
               .slice(0, 50)
               .map((rel) => {
                 const relatedCharId =
@@ -1416,6 +1407,7 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
                 canonicalEventId: moment.key.startsWith('event:')
                   ? moment.key.slice('event:'.length)
                   : undefined,
+                ...evidenceMomentTrace(moment),
               }));
             return [...linked, ...derived].slice(0, 20);
           })(),

@@ -73,6 +73,18 @@ function emptyProfile(overrides: Partial<ProjectDetailProfile> = {}): ProjectDet
 }
 
 describe('lorebookTiers', () => {
+  it('pluralizes the detail label ("1 day", never "1 days")', () => {
+    const offer = evaluateTimelineTierOffer({
+      eventCount: 1,
+      uniqueDays: 1,
+      wordCount: 1,
+      subjectLabel: 'Elena',
+    });
+    expect(offer.meter.detailLabel).toContain('1 moment · 1 day · 1 word');
+    expect(offer.meter.detailLabel).not.toContain('1 days');
+    expect(offer.meter.detailLabel).not.toContain('1 moments');
+  });
+
   it('unlocks vignette with 2 moments and enough words', () => {
     const offer = evaluateTimelineTierOffer({
       eventCount: 2,

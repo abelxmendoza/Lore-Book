@@ -60,6 +60,7 @@ describe('loadCharactersBook round10 card evidence', () => {
       role: 'Mother',
       relationship_depth: 'mentioned_only',
       memory_count: 4,
+      relationship_count: 7,
       importance_score: 40,
       status: 'active',
       metadata: { relationship_to_user: 'mother', mention_count: 4 },
@@ -79,6 +80,11 @@ describe('loadCharactersBook round10 card evidence', () => {
             directMemoryCount: 2,
             knowledgeCount: 3,
             connectionIds: ['char-self'],
+            connectionCount: 1,
+            momentCount: 2,
+            perceptionCount: 0,
+            evidenceBreakdown: { moments: 2, facts: 3, perceptions: 0, directMemories: 2, stampedFloor: 4, canonicalEventFloor: 0, rawMemoryFloor: 0, derivedEvidence: 5, total: 5 },
+            memoryCountBasis: 'distinct_evidence',
             moments: [
               {
                 key: 'journal:entry-move-in',
@@ -101,7 +107,18 @@ describe('loadCharactersBook round10 card evidence', () => {
     expect(rosa.memory_count).toBe(5);
     expect(rosa.mention_count).toBe(5);
     expect(rosa.knowledge_count).toBe(3);
+    // Round 11: stored relationship_count floor (7) and stamped
+    // metadata.mention_count (4) never override the derived set/count.
     expect(rosa.relationship_count).toBe(1);
+    expect(rosa.connection_count).toBe(1);
+    expect(rosa.moment_count).toBe(2);
+    expect(rosa.memory_count_basis).toBe('distinct_evidence');
+    expect((rosa.metadata as Record<string, unknown>).mention_count).toBe(5);
     expect((rosa.shared_memories as unknown[]).length).toBe(1);
+    expect((rosa.shared_memories as Array<Record<string, unknown>>)[0]).toMatchObject({
+      canonical_moment_id: 'entry-move-in',
+      source_kind: 'journal_entry',
+      source_ids: ['entry-move-in'],
+    });
   });
 });

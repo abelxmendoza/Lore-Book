@@ -18,10 +18,26 @@ const router = Router();
 router.get('/pending', requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const items = await memoryReviewQueueService.getPendingMRQ(req.user!.id);
-    res.json({ items });
+    res.json({ items, count: items.length });
   } catch (error) {
     logger.error({ err: error }, 'Failed to get pending MRQ');
     res.status(500).json({ error: 'Failed to get pending MRQ' });
+  }
+});
+
+/**
+ * GET /api/mrq/pending/count
+ * Round 11: review-count surfaces only need the number. Same canonical
+ * validity/fingerprint dedupe as /pending (count === items.length),
+ * narrow columns, no enriched payload.
+ */
+router.get('/pending/count', requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const count = await memoryReviewQueueService.countPendingMRQ(req.user!.id);
+    res.json({ count });
+  } catch (error) {
+    logger.error({ err: error }, 'Failed to count pending MRQ');
+    res.status(500).json({ error: 'Failed to count pending MRQ' });
   }
 });
 

@@ -534,6 +534,12 @@ export type CharacterInfoPanelProps = {
   onFocusFieldHandled?: () => void;
   /** Hide "Relationship to you" on the self / main character modal. */
   isSelfCharacter?: boolean;
+  /**
+   * Detail payload (with real memory/connection counts) has not landed yet.
+   * Zero counts render as loading instead of a transient 0; a seed count
+   * above zero is real data and still renders.
+   */
+  countsLoading?: boolean;
 };
 
 function StatCell({ label, value, sub }: { label: string; value: React.ReactNode; sub?: string }) {
@@ -624,6 +630,7 @@ export function CharacterInfoPanel({
   focusField = null,
   onFocusFieldHandled,
   isSelfCharacter = false,
+  countsLoading = false,
 }: CharacterInfoPanelProps) {
   const [updateCharacter] = useUpdateCharacterMutation();
   const [relationshipToYouBusy, setRelationshipToYouBusy] = useState(false);
@@ -1575,8 +1582,16 @@ export function CharacterInfoPanel({
             label="Standing"
             value={tierLabels[standing] ?? String(standing).replace(/_/g, ' ')}
           />
-          <StatCell label="Memories" value={memoryCount} sub={memoryCount === 1 ? 'mention' : 'mentions'} />
-          <StatCell label="Connections" value={connectionCount} />
+          <StatCell
+            label="Memories"
+            value={countsLoading && memoryCount === 0 ? '…' : memoryCount}
+            sub={countsLoading && memoryCount === 0 ? 'loading…' : memoryCount === 1 ? 'mention' : 'mentions'}
+          />
+          <StatCell
+            label="Connections"
+            value={countsLoading && connectionCount === 0 ? '…' : connectionCount}
+            sub={countsLoading && connectionCount === 0 ? 'loading…' : undefined}
+          />
           {relationshipStatus ? (
             <StatCell label="Status" value={relationshipStatus} />
           ) : (

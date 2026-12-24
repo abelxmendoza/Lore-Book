@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { AlertTriangle, Target, TrendingUp, User, Heart, Palette, RefreshCw, Loader2 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { dayCountLabel } from '../../lib/pluralize';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
@@ -450,7 +451,7 @@ export const ContinuityDashboard = () => {
                           <p className="text-white">{goal.description}</p>
                           {goal.metadata?.days_since_last_mention && (
                             <p className="text-xs text-white/50 mt-2">
-                              Last mentioned {String(goal.metadata.days_since_last_mention)} days ago
+                              Last mentioned {dayCountLabel(Number(goal.metadata.days_since_last_mention))} ago
                             </p>
                           )}
                         </div>

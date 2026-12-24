@@ -52,6 +52,17 @@ export type EvidenceMoment = {
    * moment can arrive as both a journal link and a resolved event.
    */
   dedupeKey?: string | null;
+  /**
+   * Round 11 traceability: every moment carries where it came from.
+   * `sourceIds` is the alias union across merged twins (journal entry id
+   * + resolved event id + …) so Compile/signals dedupe can collapse the
+   * same moment arriving under different keys instead of counting a
+   * phantom. A moment with no source id is a bare memory link, not a
+   * traceable moment.
+   */
+  sourceKind?: 'journal_entry' | 'resolved_event' | 'character_memory' | null;
+  sourceId?: string | null;
+  sourceIds?: string[];
 };
 
 export type DerivedCharacterEvidence = {
@@ -60,9 +71,76 @@ export type DerivedCharacterEvidence = {
   /** Distinct journal-linked memories (character_memories + journal links). */
   directMemoryCount: number;
   knowledgeCount: number;
+  perceptionCount: number;
+  /** THE connection set — card, list, and Info all render this length. */
   connectionIds: string[];
+  connectionCount: number;
+  /** Distinct traceable moments (source-backed), deduped across twins. */
+  momentCount: number;
   moments: EvidenceMoment[];
 };
+
+/**
+ * Round 11: the one rule for whether a character_relationships row is a
+ * connection. The card derivation counted only `status='active'` rows
+ * while Info listed every non-superseded row and floored its count by
+ * the raw row count (possible_family and duplicate rows included) — one
+ * person read 1 connection on the card and 2 in Info. A row is a
+ * connection when it is not retired (superseded/deleted/inactive/
+ * rejected) and is not a possible_family guess; duplicate rows to the
+ * same person are one connection (the set dedupes).
+ */
+export function isCountableRelationshipPair(pair: {
+  status?: string | null;
+  relationship_type?: string | null;
+}): boolean {
+  const status = String(pair.status ?? 'active').toLowerCase();
+  if (
+    status === 'superseded' ||
+    status === 'deleted' ||
+    status === 'inactive' ||
+    status === 'rejected'
+  ) {
+    return false;
+  }
+  return String(pair.relationship_type ?? '').toLowerCase() !== 'possible_family';
+}
+
+/**
+ * Wire trace for one evidence moment (shared_memories on card/list/Info).
+ * `canonical_moment_id` is stable across twins: the journal entry id when
+ * known, else the resolved event id. `source_ids` carries every alias so
+ * a consumer merging surfaces (Compile signals) can dedupe by overlap.
+ */
+export function evidenceMomentTrace(moment: EvidenceMoment): {
+  canonical_moment_id: string;
+  source_kind: EvidenceMoment['sourceKind'];
+  source_id: string | null;
+  source_ids: string[];
+} {
+  const sourceIds = [
+    ...new Set(
+      [...(moment.sourceIds ?? []), moment.sourceId, moment.entryId].filter(
+        (id): id is string => typeof id === 'string' && id.length > 0,
+      ),
+    ),
+  ];
+  return {
+    canonical_moment_id: moment.entryId || moment.sourceId || moment.key,
+    source_kind: moment.sourceKind ?? (moment.entryId ? 'journal_entry' : null),
+    source_id: moment.sourceId ?? moment.entryId ?? null,
+    source_ids: sourceIds,
+  };
+}
+
+function dismissedAssociatedIds(character: EvidenceCharacter): Set<string> {
+  const raw = (character.metadata ?? {}).dismissed_associated_character_ids;
+  return new Set(
+    (Array.isArray(raw) ? raw : []).filter(
+      (id): id is string => typeof id === 'string' && id.length > 0,
+    ),
+  );
+}
 
 const RESERVED_SELF_REFS = new Set(['me', 'myself', 'self', 'you', 'i', 'my', 'mine']);
 
@@ -255,6 +333,7 @@ export function deriveCharacterEvidence(input: {
     source_character_id?: string | null;
     target_character_id?: string | null;
     status?: string | null;
+    relationship_type?: string | null;
   }>;
 }): Map<string, DerivedCharacterEvidence> {
   const { characters } = input;
@@ -264,9 +343,14 @@ export function deriveCharacterEvidence(input: {
   const evidenceKeys = new Map<string, Set<string>>();
   const directKeys = new Map<string, Set<string>>();
   const knowledgeCounts = new Map<string, number>();
+  const perceptionCounts = new Map<string, number>();
   const connections = new Map<string, Set<string>>();
   const momentsByCharacter = new Map<string, EvidenceMoment[]>();
   const momentKeysByCharacter = new Map<string, Set<string>>();
+  /** Canonical moment object per dedupe key, enriched by every twin. */
+  const canonicalMoments = new Map<string, EvidenceMoment>();
+  /** Every alias key (dedupeKey, journal:<entry>, event:<id>) -> canonical. */
+  const canonicalKeyByAlias = new Map<string, string>();
 
   for (const character of characters) {
     evidenceKeys.set(character.id, new Set());
@@ -283,14 +367,66 @@ export function deriveCharacterEvidence(input: {
   };
 
   const addMoment = (moment: EvidenceMoment, participantIds: string[], direct: boolean) => {
-    const canonicalKey = moment.dedupeKey || moment.key;
+    // Alias-aware identity: a journal moment's dedupeKey (title+date),
+    // its journal:<entry> key, a bare memory link, and its resolved
+    // event twin must all land on one canonical moment. Keying only on
+    // dedupeKey||key split the link/event twins from the journal twin
+    // (round 11 phantom second moment).
+    const aliasKeys = [
+      moment.dedupeKey,
+      moment.key,
+      moment.entryId ? `journal:${moment.entryId}` : null,
+      moment.sourceId && moment.sourceKind === 'resolved_event'
+        ? `event:${moment.sourceId}`
+        : null,
+      ...(moment.sourceIds ?? []).flatMap((id) => [`journal:${id}`, `event:${id}`]),
+    ].filter((key): key is string => typeof key === 'string' && key.length > 0);
+    const canonicalKey =
+      aliasKeys.map((key) => canonicalKeyByAlias.get(key)).find(Boolean) ??
+      moment.dedupeKey ??
+      moment.key;
+    for (const key of aliasKeys) canonicalKeyByAlias.set(key, canonicalKey);
+    // Round 11: merge twins into one traceable moment instead of
+    // first-wins. Memory links arrive first with no title/date/text, so
+    // the journal twin that carried them was dropped and Compile counted
+    // a phantom moment nobody could trace. The keeper accumulates the
+    // richest text/date and every source alias.
+    let canonical = canonicalMoments.get(canonicalKey);
+    if (!canonical) {
+      canonical = { ...moment, sourceIds: [...(moment.sourceIds ?? [])] };
+      canonicalMoments.set(canonicalKey, canonical);
+    } else {
+      canonical.title = canonical.title || moment.title || null;
+      canonical.summary = canonical.summary || moment.summary || null;
+      canonical.date = canonical.date || moment.date || null;
+      canonical.entryId = canonical.entryId || moment.entryId || null;
+      if (!canonical.sourceId && moment.sourceId) {
+        canonical.sourceId = moment.sourceId;
+        canonical.sourceKind = moment.sourceKind ?? canonical.sourceKind;
+      }
+      canonical.peopleRefs = [...canonical.peopleRefs, ...moment.peopleRefs];
+    }
+    const aliases = new Set(canonical.sourceIds ?? []);
+    for (const alias of [
+      ...(moment.sourceIds ?? []),
+      moment.sourceId,
+      moment.entryId,
+      canonical.entryId,
+    ]) {
+      if (alias) aliases.add(alias);
+    }
+    canonical.sourceIds = [...aliases];
+    if (!canonical.sourceId && canonical.entryId) {
+      canonical.sourceId = canonical.entryId;
+      canonical.sourceKind = canonical.sourceKind ?? 'journal_entry';
+    }
     for (const id of participantIds) {
       if (!knownIds.has(id)) continue;
       evidenceKeys.get(id)!.add(canonicalKey);
       if (direct) directKeys.get(id)!.add(canonicalKey);
       if (!momentKeysByCharacter.get(id)!.has(canonicalKey)) {
         momentKeysByCharacter.get(id)!.add(canonicalKey);
-        momentsByCharacter.get(id)!.push(moment);
+        momentsByCharacter.get(id)!.push(canonical);
       }
     }
     for (const a of participantIds) {
@@ -304,7 +440,14 @@ export function deriveCharacterEvidence(input: {
       ? `journal:${link.journal_entry_id}`
       : `memory:${link.character_id}:${directKeys.get(link.character_id)!.size}`;
     addMoment(
-      { key, peopleRefs: [link.character_id], entryId: link.journal_entry_id ?? null },
+      {
+        key,
+        peopleRefs: [link.character_id],
+        entryId: link.journal_entry_id ?? null,
+        sourceKind: link.journal_entry_id ? 'journal_entry' : 'character_memory',
+        sourceId: link.journal_entry_id ?? null,
+        sourceIds: link.journal_entry_id ? [link.journal_entry_id] : [],
+      },
       [link.character_id],
       true,
     );
@@ -326,19 +469,29 @@ export function deriveCharacterEvidence(input: {
   for (const [index, id] of (input.perceptionCharacterIds ?? []).entries()) {
     if (!id || !knownIds.has(id)) continue;
     evidenceKeys.get(id)!.add(`perception:${index}`);
+    perceptionCounts.set(id, (perceptionCounts.get(id) ?? 0) + 1);
   }
 
   for (const pair of input.relationshipPairs ?? []) {
-    const status = String(pair.status ?? 'active').toLowerCase();
-    if (status !== 'active') continue;
+    if (!isCountableRelationshipPair(pair)) continue;
     if (pair.source_character_id && pair.target_character_id) {
       connect(pair.source_character_id, pair.target_character_id);
     }
   }
 
+  // Story associations are connections, unless the user dismissed that
+  // association — Info respected the dismissal while the card/list
+  // derivation re-added it (round 11). Either endpoint's dismissal wins.
+  const dismissedById = new Map(characters.map((c) => [c.id, dismissedAssociatedIds(c)]));
   for (const character of characters) {
-    for (const id of character.associated_with_character_ids ?? []) connect(character.id, id);
-    for (const id of character.mentioned_by_character_ids ?? []) connect(character.id, id);
+    for (const id of [
+      ...(character.associated_with_character_ids ?? []),
+      ...(character.mentioned_by_character_ids ?? []),
+    ]) {
+      if (dismissedById.get(character.id)?.has(id)) continue;
+      if (dismissedById.get(id)?.has(character.id)) continue;
+      connect(character.id, id);
+    }
   }
 
   // Real relationship evidence connects a person to the user even when no
@@ -363,12 +516,20 @@ export function deriveCharacterEvidence(input: {
 
   const result = new Map<string, DerivedCharacterEvidence>();
   for (const character of characters) {
+    const moments = momentsByCharacter.get(character.id)!;
+    const connectionIds = [...connections.get(character.id)!];
     result.set(character.id, {
       memoryCount: evidenceKeys.get(character.id)!.size,
       directMemoryCount: directKeys.get(character.id)!.size,
       knowledgeCount: knowledgeCounts.get(character.id) ?? 0,
-      connectionIds: [...connections.get(character.id)!],
-      moments: momentsByCharacter.get(character.id)!,
+      perceptionCount: perceptionCounts.get(character.id) ?? 0,
+      connectionIds,
+      connectionCount: connectionIds.length,
+      // A bare character_memory link with no journal entry is a direct
+      // memory, not a traceable moment — it must not inflate the
+      // Moments/Compile count.
+      momentCount: moments.filter((moment) => moment.sourceId || moment.entryId).length,
+      moments,
     });
   }
   return result;
@@ -408,8 +569,30 @@ export type CharacterFactEvidence = {
   status?: string | null;
 };
 
+export type EvidenceBreakdown = {
+  moments: number;
+  facts: number;
+  perceptions: number;
+  directMemories: number;
+  stampedFloor: number;
+  canonicalEventFloor: number;
+  rawMemoryFloor: number;
+  /** Distinct derived evidence before floors. */
+  derivedEvidence: number;
+  total: number;
+};
+
+export type MemoryCountBasis =
+  | 'distinct_evidence'
+  | 'stamped_floor'
+  | 'canonical_event_floor'
+  | 'raw_memory_floor';
+
 export type DerivedCharacterDetailEvidence = DerivedCharacterEvidence & {
   relationshipDepth: ReturnType<typeof deriveRelationshipDepth>;
+  mentionCount?: number;
+  evidenceBreakdown?: EvidenceBreakdown;
+  memoryCountBasis?: MemoryCountBasis;
 };
 
 function momentDedupeKey(title: unknown, date: unknown): string | undefined {
@@ -446,9 +629,15 @@ export function evidenceMomentsFromRows(input: {
       dedupeKey: momentDedupeKey(entry.summary ?? entry.content, entry.date ?? entry.created_at),
       peopleRefs: refs,
       title: entry.summary ?? null,
-      summary: typeof entry.content === 'string' ? entry.content.slice(0, 240) : null,
+      summary:
+        typeof entry.content === 'string' && entry.content.trim()
+          ? entry.content.slice(0, 240)
+          : (entry.summary ?? null),
       date: entry.date ?? entry.created_at ?? null,
       entryId: entry.id,
+      sourceKind: 'journal_entry',
+      sourceId: entry.id,
+      sourceIds: [entry.id],
     });
   }
   for (const event of input.resolvedEvents ?? []) {
@@ -463,9 +652,14 @@ export function evidenceMomentsFromRows(input: {
         : momentDedupeKey(event.title, event.start_time ?? event.created_at),
       peopleRefs: Array.isArray(event.people) ? event.people : [],
       title: event.title ?? null,
-      summary: event.summary ?? null,
+      summary: event.summary ?? event.title ?? null,
       date: event.start_time ?? event.created_at ?? null,
       entryId: sourceEntryId ?? null,
+      sourceKind: 'resolved_event',
+      sourceId: event.id,
+      // Both aliases: Compile dedupe must recognize this event and its
+      // journal twin as one moment, whichever key a surface used.
+      sourceIds: sourceEntryId ? [event.id, sourceEntryId] : [event.id],
     });
   }
   return moments;
@@ -497,6 +691,16 @@ export type RosterRelationshipPair = {
  */
 export type RosterCharacterEvidence = DerivedCharacterDetailEvidence & {
   mentionCount: number;
+  /**
+   * Round 11 basis label: memoryCount is an evidence count (distinct
+   * moments + facts + perceptions, floored by stamped/canonical/raw
+   * counts), which is not the Moments-page count. The self card read
+   * "6 memories" against 4 canonical Moments with no way to tell why.
+   * Surfaces label from this breakdown ("6 evidence · 4 moments")
+   * instead of presenting the two bases as the same number.
+   */
+  evidenceBreakdown: EvidenceBreakdown;
+  memoryCountBasis: MemoryCountBasis;
 };
 
 function stampedEvidenceCount(character: EvidenceCharacter): number {
@@ -561,7 +765,10 @@ export function deriveRosterCharacterEvidence(input: {
       memoryCount: 0,
       directMemoryCount: 0,
       knowledgeCount: 0,
+      perceptionCount: 0,
       connectionIds: [],
+      connectionCount: 0,
+      momentCount: 0,
       moments: [],
     };
     const characterFacts = factsByCharacter.get(character.id) ?? [];
@@ -569,17 +776,39 @@ export function deriveRosterCharacterEvidence(input: {
       countFrom(input.rawMemoryCounts, character.id),
       rawLinkCounts.get(character.id) ?? 0,
     );
+    const canonicalEventFloor = countFrom(input.canonicalEventCounts, character.id);
+    const stampedFloor = stampedEvidenceCount(character);
     const memoryCount = Math.max(
       evidence.memoryCount,
-      countFrom(input.canonicalEventCounts, character.id),
+      canonicalEventFloor,
       rawMemoryCount,
-      stampedEvidenceCount(character),
+      stampedFloor,
     );
+    const memoryCountBasis: RosterCharacterEvidence['memoryCountBasis'] =
+      memoryCount === evidence.memoryCount
+        ? 'distinct_evidence'
+        : memoryCount === stampedFloor
+          ? 'stamped_floor'
+          : memoryCount === canonicalEventFloor
+            ? 'canonical_event_floor'
+            : 'raw_memory_floor';
     result.set(character.id, {
       ...evidence,
       memoryCount,
       mentionCount: memoryCount,
       directMemoryCount: Math.max(evidence.directMemoryCount, rawMemoryCount),
+      evidenceBreakdown: {
+        moments: evidence.momentCount,
+        facts: evidence.knowledgeCount,
+        perceptions: evidence.perceptionCount,
+        directMemories: Math.max(evidence.directMemoryCount, rawMemoryCount),
+        stampedFloor,
+        canonicalEventFloor,
+        rawMemoryFloor: rawMemoryCount,
+        derivedEvidence: evidence.memoryCount,
+        total: memoryCount,
+      },
+      memoryCountBasis,
       relationshipDepth: deriveRelationshipDepth({
         storedDepth: character.relationship_depth ?? null,
         archetype: character.archetype ?? null,
@@ -588,7 +817,7 @@ export function deriveRosterCharacterEvidence(input: {
         relationshipTypes: (input.relationshipPairs ?? [])
           .filter(
             (pair) =>
-              String(pair.status ?? 'active').toLowerCase() === 'active' &&
+              isCountableRelationshipPair(pair) &&
               (pair.source_character_id === character.id ||
                 pair.target_character_id === character.id),
           )
@@ -643,9 +872,24 @@ export function deriveCharacterDetailEvidence(input: {
       mentionCount: 0,
       directMemoryCount: 0,
       knowledgeCount: 0,
+      perceptionCount: 0,
       connectionIds: [],
+      connectionCount: 0,
+      momentCount: 0,
       moments: [],
       relationshipDepth: null,
+      evidenceBreakdown: {
+        moments: 0,
+        facts: 0,
+        perceptions: 0,
+        directMemories: 0,
+        stampedFloor: 0,
+        canonicalEventFloor: 0,
+        rawMemoryFloor: 0,
+        derivedEvidence: 0,
+        total: 0,
+      },
+      memoryCountBasis: 'distinct_evidence' as const,
     }
   );
 }
@@ -673,11 +917,12 @@ export function identityEvidenceFallbackFromCharacter(input: {
     typeof value === 'number' && Number.isFinite(value) && value > 0
       ? Math.floor(value)
       : 0;
+  const dismissed = dismissedAssociatedIds(input.character);
   const associatedIds = new Set(
     [
       ...(input.character.associated_with_character_ids ?? []),
       ...(input.character.mentioned_by_character_ids ?? []),
-    ].filter((id) => id && id !== input.character.id),
+    ].filter((id) => id && id !== input.character.id && !dismissed.has(id)),
   );
   return {
     relationshipDepth: deriveRelationshipDepth({

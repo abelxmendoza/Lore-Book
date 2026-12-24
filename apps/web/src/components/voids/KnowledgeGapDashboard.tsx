@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Calendar, Clock, AlertCircle, Sparkles, ArrowRight, Filter, HelpCircle, X, MessageCircle, ArrowLeft } from 'lucide-react';
+import { dayCountLabel } from '../../lib/pluralize';
 import { format, parseISO } from 'date-fns';
 import { Button } from '../ui/button';
 import { fetchJson } from '../../lib/api';
@@ -203,7 +204,7 @@ export const KnowledgeGapDashboard: React.FC = () => {
               <CardTitle className="text-xs text-white/60">Avg Gap Duration</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-2xl font-bold text-white">{stats.averageGapDuration} days</p>
+              <p className="text-2xl font-bold text-white">{dayCountLabel(stats.averageGapDuration)}</p>
             </CardContent>
           </Card>
           <Card className="border border-white/20 bg-white/5">
@@ -321,7 +322,7 @@ export const KnowledgeGapDashboard: React.FC = () => {
                   </div>
                   <div className="flex items-center gap-2 text-white/80 text-sm">
                     <Clock className="w-4 h-4" />
-                    <span>{voidPeriod.durationDays} days</span>
+                    <span>{dayCountLabel(voidPeriod.durationDays)}</span>
                   </div>
                   <div className="pt-2 border-t border-white/10">
                     <p className="text-xs text-white/60 mb-2 font-semibold flex items-center gap-1">

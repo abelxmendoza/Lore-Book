@@ -207,6 +207,28 @@ describe('CharacterDetailModal', () => {
     expect(screen.getAllByText('John Doe').length).toBeGreaterThan(0);
   });
 
+  it('shows loading instead of zero Info counts while details load', () => {
+    characterQueryMock.state = {
+      query: null,
+      loading: true,
+      error: null,
+      reload: vi.fn(),
+      loadSections: vi.fn(),
+    };
+    render(
+      <CharacterDetailModal
+        character={{ ...mockCharacter, id: 'char-loading-counts', name: 'Elena' }}
+        onClose={mockOnClose}
+        onUpdate={mockOnUpdate}
+      />
+    );
+
+    // Memories/Connections counts are unknown until the detail payload
+    // lands — they render as loading, never as a transient 0.
+    expect(screen.getAllByText('loading…').length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText('mentions')).not.toBeInTheDocument();
+  });
+
   it('should display character name', () => {
     render(
       <CharacterDetailModal
@@ -239,7 +261,8 @@ describe('CharacterDetailModal', () => {
     expect(within(forms).getByRole('button', { name: /expand lorebook forms/i })).toHaveAttribute('aria-expanded', 'false');
 
     await user.click(within(forms).getByRole('button', { name: /expand lorebook forms/i }));
-    await user.click(within(forms).getByRole('button', { name: /open forms/i }));
+    // Compile counts load async; the control shows loading until they settle.
+    await user.click(await within(forms).findByRole('button', { name: /open forms/i }));
     expect(await screen.findByRole('dialog', { name: /compile a lorebook/i })).toBeInTheDocument();
   });
 

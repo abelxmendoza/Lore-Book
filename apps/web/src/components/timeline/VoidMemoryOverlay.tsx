@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { fetchJson } from '../../lib/api';
+import { dayCountLabel } from '../../lib/pluralize';
 
 interface VoidPeriod {
   id: string;
@@ -113,7 +114,7 @@ export const VoidMemoryOverlay: React.FC<VoidMemoryOverlayProps> = ({
               borderColor: style.border,
             }}
             onClick={() => onVoidClick?.(voidPeriod)}
-            title={`Missing ${voidPeriod.durationDays} days: ${voidPeriod.start} to ${voidPeriod.end}`}
+            title={`Missing ${dayCountLabel(voidPeriod.durationDays)}: ${voidPeriod.start} to ${voidPeriod.end}`}
           >
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="text-center p-1">

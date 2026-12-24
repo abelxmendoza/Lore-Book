@@ -30,6 +30,13 @@ export interface DiscoverySummary {
 interface UseDiscoverySummaryResult {
   summary: DiscoverySummary | null;
   loading: boolean;
+  /**
+   * True until the MRQ pending-proposals read settles. Review-count
+   * surfaces gate on this instead of `loading`, so the proposals count is
+   * not held hostage by the slower unrelated summary endpoints
+   * (biography, discovery aggregate, insights…).
+   */
+  pendingProposalsLoading: boolean;
 }
 
 const DEFAULT_SUMMARY: DiscoverySummary = {
@@ -44,19 +51,46 @@ const DEFAULT_SUMMARY: DiscoverySummary = {
 export function useDiscoverySummary(): UseDiscoverySummaryResult {
   const [summary, setSummary] = useState<DiscoverySummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [pendingProposalsLoading, setPendingProposalsLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
 
     const fetch = async () => {
       setLoading(true);
+      setPendingProposalsLoading(true);
       try {
+        // Publish the proposals count the moment the MRQ read settles
+        // instead of after the slowest summary endpoint — review counts
+        // felt slow because they waited on biography/discovery aggregates.
+        const mrqPromise = fetchJson<{ count: number }>('/api/mrq/pending/count', undefined, { cache: false });
+        void mrqPromise.then(
+          (value) => {
+            if (cancelled) return;
+            setSummary((prev) => ({
+              ...(prev ?? DEFAULT_SUMMARY),
+              pendingProposals: value.count ?? 0,
+              pendingProposalsError: false,
+            }));
+            setPendingProposalsLoading(false);
+          },
+          () => {
+            if (cancelled) return;
+            setSummary((prev) => ({
+              ...(prev ?? DEFAULT_SUMMARY),
+              pendingProposals: 0,
+              pendingProposalsError: true,
+            }));
+            setPendingProposalsLoading(false);
+          },
+        );
+
         // All fetches run in parallel — fail individually, never block each other
         const [mrqResult, contradictionsResult, fadingResult, insightsResult, bioResult, discoveryResult] =
           await Promise.allSettled([
             // Review counts bypass the 5-minute GET cache so home, the
             // discovery badges, and Memory Review agree after new filings.
-            fetchJson<{ items: unknown[] }>('/api/mrq/pending', undefined, { cache: false }),
+            mrqPromise,
             fetchJson<{ contradictions: unknown[] }>('/api/corrections/contradictions'),
             fetchJson<{ entries: unknown[] }>('/api/entries/fading?limit=20'),
             fetchJson<{ insights: Array<{ text?: string; body?: string }> }>('/api/insights?dismissed=false&limit=1'),
@@ -67,7 +101,7 @@ export function useDiscoverySummary(): UseDiscoverySummaryResult {
         if (cancelled) return;
 
         const pendingProposals =
-          mrqResult.status === 'fulfilled' ? (mrqResult.value.items?.length ?? 0) : 0;
+          mrqResult.status === 'fulfilled' ? (mrqResult.value.count ?? 0) : 0;
         const openContradictions =
           contradictionsResult.status === 'fulfilled'
             ? (contradictionsResult.value.contradictions?.length ?? 0)
@@ -100,7 +134,10 @@ export function useDiscoverySummary(): UseDiscoverySummaryResult {
         // Never crash the page — fall back to zero counts
         if (!cancelled) setSummary(DEFAULT_SUMMARY);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+          setPendingProposalsLoading(false);
+        }
       }
     };
 
@@ -108,5 +145,5 @@ export function useDiscoverySummary(): UseDiscoverySummaryResult {
     return () => { cancelled = true; };
   }, []);
 
-  return { summary, loading };
+  return { summary, loading, pendingProposalsLoading };
 }

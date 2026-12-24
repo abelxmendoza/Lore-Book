@@ -127,3 +127,40 @@ export function formatFamilyMemberSubtitle(member: FamilyDisplayMember): string 
   if (call && normalizeKey(label) === normalizeKey(call)) return null;
   return label;
 }
+
+/**
+ * Role/kinship label to render next to a display name, or null when the
+ * name already encodes it — "Mom (Rosa) · mom" and "Aunt Grace · aunt"
+ * read as duplicates. Canonical parent call-names count as the same word
+ * ("Mom (Rosa)" vs "mother"). A label that adds information ("Rosa · mom")
+ * is kept.
+ */
+export function dedupeRoleLabel(
+  displayName: string | null | undefined,
+  roleLabel: string | null | undefined,
+): string | null {
+  const label = (roleLabel ?? '').trim();
+  if (!label) return null;
+  const display = (displayName ?? '').trim();
+  if (!display) return label;
+
+  const displayKey = normalizeKey(display);
+  const labelKey = normalizeKey(label);
+  if (labelKey === displayKey) return null;
+
+  // Parent call-name equivalence: "Mom (Rosa)" already says "mother".
+  const labelCall = callNameFromToken(label);
+  if (labelCall && normalizeKey(labelCall) === displayKey.split(/[·(]/)[0]?.trim()) {
+    return null;
+  }
+
+  // Every word of the label already appears in the display name
+  // ("Mom (Rosa)" ⊇ "mom", "Step Dad Ben" ⊇ "step dad").
+  const displayTokens = new Set(displayKey.split(/[^a-z0-9]+/).filter(Boolean));
+  const labelTokens = labelKey.split(/[^a-z0-9]+/).filter(Boolean);
+  if (labelTokens.length > 0 && labelTokens.every((token) => displayTokens.has(token))) {
+    return null;
+  }
+
+  return label;
+}

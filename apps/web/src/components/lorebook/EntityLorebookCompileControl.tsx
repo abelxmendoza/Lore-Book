@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { useMockData } from '../../contexts/MockDataContext';
 import {
   evaluateTimelineTierOffer,
@@ -108,6 +109,10 @@ export function EntityLorebookCompileControl({
   const { useMockData: shouldUseMockData } = useMockData();
   const [prefill, setPrefill] = useState<LorebookCreatorPrefill | null>(null);
   const [fetchedSignals, setFetchedSignals] = useState<EntityLorebookCompileSignals | null>(null);
+  // Fetch key whose signals request has settled (success or failure). Until
+  // then the counts are unknown — rendering the zero-signal offer flashed
+  // "0 moments · 0 days" and locked forms before the real counts landed.
+  const [settledFetchKey, setSettledFetchKey] = useState<string | null>(null);
 
   const focusCharacterId = focus?.characterId;
   const focusLocationId = focus?.locationId;
@@ -138,6 +143,7 @@ export function EntityLorebookCompileControl({
     // rejection on every relationship modal open.
     if (tierOfferProp || !autoFetchSignals || !shouldAutoFetch(nextFocus) || shouldUseMockData) {
       setFetchedSignals(null);
+      setSettledFetchKey(fetchKey);
       return;
     }
 
@@ -150,6 +156,9 @@ export function EntityLorebookCompileControl({
       })
       .catch(() => {
         if (!cancelled) setFetchedSignals(null);
+      })
+      .finally(() => {
+        if (!cancelled) setSettledFetchKey(fetchKey);
       });
 
     return () => {
@@ -207,6 +216,16 @@ export function EntityLorebookCompileControl({
 
   const offerForMeter = meter.tierOffer ?? tierOffer;
 
+  // Unknown counts render as loading, never as zero. A caller-provided seed
+  // (signalsProp) is real data, so it renders while the fetch runs.
+  const signalsLoading =
+    !tierOfferProp &&
+    !signalsProp &&
+    autoFetchSignals &&
+    shouldAutoFetch(focus) &&
+    !shouldUseMockData &&
+    settledFetchKey !== fetchKey;
+
   const handleSelectForm = (form: LorebookForm) => {
     setPrefill(buildPrefill(subjectLabel, form, offerForMeter, focus));
   };
@@ -216,16 +235,30 @@ export function EntityLorebookCompileControl({
       <div
         className={`inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/5 pl-2 pr-2 py-1 ${className}`}
         data-testid={testId}
+        aria-busy={signalsLoading || undefined}
       >
-        <LorebookTierMenu
-          tierOffer={offerForMeter}
-          forceEnable={forceEnable}
-          onSelectForm={handleSelectForm}
-          subjectLabel={subjectLabel}
-          buttonLabel={buttonLabel}
-          testId={`${testId}-menu`}
-        />
-        {showMeter && <LorebookContentMeter meter={meter} />}
+        {signalsLoading ? (
+          <span
+            className="inline-flex items-center gap-1.5 px-1 py-0.5 text-[11px] text-amber-100/60"
+            data-testid={`${testId}-loading`}
+            role="status"
+          >
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+            Loading {subjectLabel} moments…
+          </span>
+        ) : (
+          <>
+            <LorebookTierMenu
+              tierOffer={offerForMeter}
+              forceEnable={forceEnable}
+              onSelectForm={handleSelectForm}
+              subjectLabel={subjectLabel}
+              buttonLabel={buttonLabel}
+              testId={`${testId}-menu`}
+            />
+            {showMeter && <LorebookContentMeter meter={meter} />}
+          </>
+        )}
       </div>
 
       {prefill && (

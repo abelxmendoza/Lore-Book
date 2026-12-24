@@ -39,19 +39,22 @@ vi.mock('../../hooks/useShouldUseMockData', () => ({
   shouldUseMockData: () => false,
 }));
 
+const eventsBookData = vi.hoisted(() => ({ current: null as null | Record<string, unknown> }));
+
 vi.mock('../../store/hooks/useEntityBooks', () => ({
-  useEventsBookData: () => ({
-    events: [sampleEvent],
-    eventsSuccess: true,
-    loading: false,
-    authLoading: false,
-    skipServer: false,
-    refetch: vi.fn(),
-    assembleFromChats: vi.fn(),
-    isAssembling: false,
-    invalidate: vi.fn(),
-    dispatch: vi.fn(),
-  }),
+  useEventsBookData: () =>
+    eventsBookData.current ?? {
+      events: [sampleEvent],
+      eventsSuccess: true,
+      loading: false,
+      authLoading: false,
+      skipServer: false,
+      refetch: vi.fn(),
+      assembleFromChats: vi.fn(),
+      isAssembling: false,
+      invalidate: vi.fn(),
+      dispatch: vi.fn(),
+    },
 }));
 
 vi.mock('../../lib/api', () => ({
@@ -83,6 +86,7 @@ vi.mock('../memory-explorer/MemoryExplorer', () => ({
 
 describe('EventsBook', () => {
   beforeEach(() => {
+    eventsBookData.current = null;
     vi.clearAllMocks();
     localStorage.removeItem('lorebook.eventsBook.cardViewMode');
     localStorage.removeItem('lorebook.eventsBook.patternsViewMode');
@@ -93,6 +97,31 @@ describe('EventsBook', () => {
     render(<EventsBook />);
     await screen.findByText(/Scenes from your conversations/i);
     expect(screen.queryByText(/This view is built from your conversations/i)).not.toBeInTheDocument();
+  });
+
+  it('shows loading instead of zero counts while moments load', async () => {
+    eventsBookData.current = {
+      events: [],
+      eventsSuccess: false,
+      loading: true,
+      authLoading: false,
+      skipServer: false,
+      refetch: vi.fn(),
+      assembleFromChats: vi.fn(),
+      isAssembling: false,
+      invalidate: vi.fn(),
+      dispatch: vi.fn(),
+    };
+    // Patterns fetch never settles during this assertion.
+    vi.mocked(fetchJson).mockReturnValue(new Promise(() => undefined));
+
+    render(<EventsBook />);
+
+    expect(screen.getByTestId('events-book-moments-count-loading')).toBeInTheDocument();
+    expect(screen.getByTestId('events-book-patterns-count-loading')).toBeInTheDocument();
+    expect(screen.getAllByText(/loading moments…/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^0$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No moments/)).not.toBeInTheDocument();
   });
 
   it('shows a Filters toggle button in the header', async () => {

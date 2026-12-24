@@ -17,6 +17,7 @@
 
 import type { LifeArc } from '../../hooks/useLifeArcs';
 import type { ChronologyEntry } from '../../types/timelineV2';
+import { dayCountLabel } from '../../lib/pluralize';
 
 export type SubLaneMap = Map<string, number>; // arcId → sub-lane index (0-based)
 
@@ -209,5 +210,5 @@ export function knowledgeGapLabel(days: number): string {
     const months = Math.round(days / 30.4);
     return `${months} month${months === 1 ? '' : 's'} with no dated items on this track`;
   }
-  return `${days} days with no dated items on this track`;
+  return `${dayCountLabel(days)} with no dated items on this track`;
 }

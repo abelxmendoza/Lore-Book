@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { BarChart3, MessageSquare, Brain, Users, Calendar, Clock, Hash } from 'lucide-react';
 import { fetchJson } from '../../lib/api';
+import { dayCountLabel } from '../../lib/pluralize';
 import { useShouldUseMockData } from '../../hooks/useShouldUseMockData';
 
 const _firstEntryDate = (() => {
@@ -214,7 +215,7 @@ export const LifeStatsPanel = () => {
         <p className="text-sm text-white/50 mt-1">
           A numbers view of your journaling life.
           {s.firstEntryDate && (
-            <> Tracking since <span className="text-white/70">{new Date(s.firstEntryDate + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</span> ({s.daysSinceFirst} days).</>
+            <> Tracking since <span className="text-white/70">{new Date(s.firstEntryDate + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</span> ({dayCountLabel(s.daysSinceFirst)}).</>
           )}
         </p>
       </div>

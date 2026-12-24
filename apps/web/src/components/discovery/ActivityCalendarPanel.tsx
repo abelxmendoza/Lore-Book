@@ -287,7 +287,7 @@ export const ActivityCalendarPanel = () => {
             <span className="text-xs text-white/50">Current Streak</span>
           </div>
           <div className="text-2xl font-bold text-white">{d.currentStreak}</div>
-          <div className="text-xs text-white/40">days</div>
+          <div className="text-xs text-white/40">{d.currentStreak === 1 ? 'day' : 'days'}</div>
         </div>
         <div className="bg-white/5 border border-white/10 rounded-xl p-4">
           <div className="flex items-center gap-2 mb-1">
@@ -295,7 +295,7 @@ export const ActivityCalendarPanel = () => {
             <span className="text-xs text-white/50">Longest Streak</span>
           </div>
           <div className="text-2xl font-bold text-white">{d.longestStreak}</div>
-          <div className="text-xs text-white/40">days</div>
+          <div className="text-xs text-white/40">{d.longestStreak === 1 ? 'day' : 'days'}</div>
         </div>
         <div className="bg-white/5 border border-white/10 rounded-xl p-4">
           <div className="text-xs text-white/50 mb-1">Total Entries</div>
@@ -305,7 +305,7 @@ export const ActivityCalendarPanel = () => {
         <div className="bg-white/5 border border-white/10 rounded-xl p-4">
           <div className="text-xs text-white/50 mb-1">Active Days</div>
           <div className="text-2xl font-bold text-white">{d.activeDays}</div>
-          <div className="text-xs text-white/40">days journaled</div>
+          <div className="text-xs text-white/40">{d.activeDays === 1 ? 'day journaled' : 'days journaled'}</div>
         </div>
       </div>
 

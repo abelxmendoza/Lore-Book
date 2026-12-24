@@ -15,6 +15,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { buildHouseholdClipboardText } from '../../lib/householdClipboard';
+import { dedupeRoleLabel } from '../../lib/familyMemberDisplay';
 import { copyTextToClipboard } from '../../lib/listClipboard';
 
 export type HouseholdMemberDTO = {
@@ -169,7 +170,9 @@ function MemberList({
             >
               <User className="h-3.5 w-3.5 text-white/30" />
               <span>{m.name}</span>
-              {m.kinshipLabel && <span className="text-xs text-white/35">· {m.kinshipLabel}</span>}
+              {dedupeRoleLabel(m.name, m.kinshipLabel) && (
+                <span className="text-xs text-white/35">· {dedupeRoleLabel(m.name, m.kinshipLabel)}</span>
+              )}
             </button>
             {onRemoveMember && (
               <button
@@ -632,7 +635,9 @@ function HouseholdDialog({
                     }`}
                   >
                     {c.name}
-                    {c.relationLabel && <span className="text-white/40"> · {c.relationLabel}</span>}
+                    {dedupeRoleLabel(c.name, c.relationLabel) && (
+                      <span className="text-white/40"> · {dedupeRoleLabel(c.name, c.relationLabel)}</span>
+                    )}
                   </button>
                 </li>
               ))}

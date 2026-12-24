@@ -10,6 +10,10 @@ export type CharacterQueryTimelineEvent = {
   userWasPresent: boolean;
   sourceKind: StitchedTimelineItem['sourceKind'];
   sourceId: string;
+  /** Round 11 traceability: alias union + stable canonical id. */
+  sourceIds: string[];
+  canonicalMomentId: string;
+  entryId: string | null;
   userPresence: NonNullable<StitchedTimelineItem['userPresence']>;
 };
 
@@ -35,6 +39,9 @@ function toEvent(item: StitchedTimelineItem): CharacterQueryTimelineEvent {
     userWasPresent: userPresence === 'attended',
     sourceKind: item.sourceKind,
     sourceId: item.sourceId,
+    sourceIds: [...new Set([...(item.sourceIds ?? []), item.sourceId].filter(Boolean))],
+    canonicalMomentId: item.sourceId,
+    entryId: item.sourceKind === 'journal_entry' ? item.sourceId : null,
     userPresence,
   };
 }
@@ -49,7 +56,14 @@ export function stitchedItemsToCharacterTimelines(
 ): CharacterQueryTimelines {
   const sharedExperiences: CharacterQueryTimelineEvent[] = [];
   const lore: CharacterQueryTimelineEvent[] = [];
+  const seenAliases = new Set<string>();
   for (const item of items) {
+    // Round 11: textless items are phantoms; journal/event twins share
+    // a source alias and count once (Compile signals parity).
+    if (!item.title?.trim() && !item.body?.trim()) continue;
+    const aliases = [...new Set([...(item.sourceIds ?? []), item.sourceId].filter(Boolean))];
+    if (aliases.some((alias) => seenAliases.has(alias))) continue;
+    for (const alias of aliases) seenAliases.add(alias);
     const event = toEvent(item);
     if (event.userPresence === 'attended') sharedExperiences.push(event);
     else lore.push(event);

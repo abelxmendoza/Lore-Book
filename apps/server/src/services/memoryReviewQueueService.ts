@@ -921,6 +921,80 @@ Only extract if there's a clear date reference. Return has_date: false if uncert
   }
 
   /**
+   * Round 11: one canonicalization for pending items AND their count.
+   * Review-count surfaces fetched the full pending payload (select *,
+   * up to 500 rows, enriched) just to read items.length. The count path
+   * selects only integrity columns and returns a number — but it must
+   * equal getPendingMRQ().length, so both run this exact validity +
+   * fingerprint dedupe (a head-count would count invalid/duplicate
+   * rows the queue never shows).
+   */
+  private canonicalPendingFingerprint(
+    userId: string,
+    row: MemoryProposal,
+    entityName: string | undefined,
+  ): { fingerprint: string; decision: ReturnType<typeof evaluateProposalIntegrity> } | null {
+    const metadata = (row.metadata ?? {}) as Record<string, any>;
+    const decision = evaluateProposalIntegrity({
+      userId,
+      entityId: row.entity_id,
+      entityName,
+      proposal: {
+        entity_id: row.entity_id,
+        claim_text: row.claim_text,
+        perspective_id: row.perspective_id ?? undefined,
+        confidence: row.confidence,
+        temporal_context: row.temporal_context,
+        source_excerpt: row.source_excerpt,
+        reasoning: row.reasoning,
+        affected_claim_ids: row.affected_claim_ids,
+      },
+      sourceText: row.source_excerpt ?? row.claim_text,
+      metadata,
+    });
+    if (!decision.valid) return null;
+    return {
+      fingerprint: String(metadata.proposal_fingerprint ?? decision.fingerprint),
+      decision,
+    };
+  }
+
+  /** Columns the integrity/fingerprint canonicalization actually reads. */
+  private static readonly PENDING_COUNT_COLUMNS =
+    'id, entity_id, claim_text, perspective_id, confidence, temporal_context, source_excerpt, reasoning, affected_claim_ids, metadata';
+
+  async countPendingMRQ(userId: string): Promise<number> {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('memory_proposals')
+        .select(MemoryReviewQueueService.PENDING_COUNT_COLUMNS)
+        .eq('user_id', userId)
+        .eq('status', 'PENDING')
+        .order('created_at', { ascending: true })
+        .limit(500);
+      if (error) {
+        logger.warn({ err: error, userId }, 'count_pending_mrq failed, returning 0');
+        return 0;
+      }
+      const rows = (data ?? []) as unknown as MemoryProposal[];
+      const entityIds = [...new Set(rows.map(row => row.entity_id).filter(Boolean))];
+      const { data: entities } = entityIds.length > 0
+        ? await supabaseAdmin.from('omega_entities').select('id, primary_name').eq('user_id', userId).in('id', entityIds)
+        : { data: [] as Array<{ id: string; primary_name: string }> };
+      const names = new Map((entities ?? []).map(entity => [entity.id as string, entity.primary_name as string]));
+      const fingerprints = new Set<string>();
+      for (const row of rows) {
+        const canonical = this.canonicalPendingFingerprint(userId, row, names.get(row.entity_id));
+        if (canonical) fingerprints.add(canonical.fingerprint);
+      }
+      return fingerprints.size;
+    } catch (error) {
+      logger.warn({ err: error, userId }, 'count_pending_mrq threw, returning 0');
+      return 0;
+    }
+  }
+
+  /**
    * Get pending MRQ items.
    * Returns [] if the MRQ RPC/table is missing or fails (e.g. migration not run) so the UI can show "No pending proposals" instead of an error.
    */
@@ -948,25 +1022,13 @@ Only extract if there's a clear date reference. Return has_date: false if uncert
       const canonical = new Map<string, PendingMRQItem>();
       for (const row of rows) {
         const metadata = (row.metadata ?? {}) as Record<string, any>;
-        const decision = evaluateProposalIntegrity({
+        const canonicalRow = this.canonicalPendingFingerprint(
           userId,
-          entityId: row.entity_id,
-          entityName: names.get(row.entity_id),
-          proposal: {
-            entity_id: row.entity_id,
-            claim_text: row.claim_text,
-            perspective_id: row.perspective_id ?? undefined,
-            confidence: row.confidence,
-            temporal_context: row.temporal_context,
-            source_excerpt: row.source_excerpt,
-            reasoning: row.reasoning,
-            affected_claim_ids: row.affected_claim_ids,
-          },
-          sourceText: row.source_excerpt ?? row.claim_text,
-          metadata,
-        });
-        if (!decision.valid) continue;
-        const fingerprint = String(metadata.proposal_fingerprint ?? decision.fingerprint);
+          row,
+          names.get(row.entity_id),
+        );
+        if (!canonicalRow) continue;
+        const { decision, fingerprint } = canonicalRow;
         const current = canonical.get(fingerprint);
         const enriched = {
           ...row,
