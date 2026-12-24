@@ -342,3 +342,28 @@ describe('planTimelineEventDedupe (round5)', () => {
     expect((patches.get('t1')!.metadata as any).archived).toBe(true);
   });
 });
+
+describe('round6 repair twins', () => {
+  it('metadata day snaps approximate recording-dated copy (Harbor)', () => {
+    const r=planPrecisionRepair({storedStart:'2026-12-22T00:00:00.000Z',columnPrecision:'approximate',metadata:{event_date:'2025-03-03'}});
+    expect(r?.startIso).toBe('2025-03-03T00:00:00.000Z');
+  });
+  it('journal dedupe archives recording-dated identical twin, keeper grounded', () => {
+    const body='I started working as a nurse at Harbor Clinic on March 3, 2025.';
+    const rows=[
+      journal({id:'grounded',content:body,date:'2025-03-03T00:00:00.000Z',end_time:null,time_precision:'day',metadata:{event_date:'2025-03-03',time_precision:'day'}}),
+      journal({id:'refile',content:body,date:'2026-12-22T00:00:00.000Z',end_time:null,time_precision:'approximate',time_confidence:0.1,created_at:'2026-12-22T10:00:00.000Z',metadata:{}}),
+    ];
+    const {groups,patches}=planJournalDedupe(rows,NOW);
+    expect(groups).toEqual([{keeperId:'grounded',loserIds:['refile']}]);
+    expect((patches.get('refile')!.metadata as any).archived).toBe(true);
+  });
+  it('summary scans journal even when resolved/timeline tables empty', async () => {
+    const {store}=fakeStore([journal({id:'only'})],[]);
+    const s=await repairTimelineDuplicates('u1',{dryRun:true,store});
+    expect(s.journalScanned).toBe(1);
+    expect(s.resolvedScanned).toBe(0);
+    expect(s.timelineEventsScanned).toBe(0);
+    expect(s.timelineDuplicateGroups).toBe(0);
+  });
+});

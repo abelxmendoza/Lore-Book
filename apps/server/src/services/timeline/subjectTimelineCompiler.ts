@@ -607,7 +607,18 @@ export function compileSubjectTimeline(input: {
     const tokens = new Set(text.split(' ').filter((w) => w.length >= 5));
     const host = mergedList.find((h) => {
       const hText = normalizeNameKey(h.content || h.title).replace(/[^a-z0-9]+/g, ' ').trim();
-      if (text && text === hText && (!event.start_time || !h.start_time)) return true;
+      if (text && text === hText) {
+        if (!event.start_time || !h.start_time) return true;
+        // Month-precision copy + day copy inside that month (Rosa Jun 2025).
+        if ((event.time_precision === 'month' || h.time_precision === 'month') &&
+            event.start_time.slice(0, 7) === h.start_time.slice(0, 7)) return true;
+        // Recording-dated refile copy (start = recorded day, weak date
+        // evidence) of a grounded fact (Harbor Mar 2025 / Dec 2026).
+        const recordingDated = (e: typeof event) =>
+          !!e.recorded_at && e.start_time.slice(0, 10) === e.recorded_at.slice(0, 10) &&
+          (e.time_confidence < 0.3 || e.time_precision === 'approximate' || e.time_precision === 'unknown');
+        if (text.length >= 24 && (recordingDated(event) || recordingDated(h))) return true;
+      }
       if (!event.start_time || !h.start_time) return false;
       if (event.start_time.slice(0, 10) !== h.start_time.slice(0, 10) &&
           event.start_time.slice(0, 7) !== h.start_time.slice(0, 7)) return false;
@@ -618,7 +629,9 @@ export function compileSubjectTimeline(input: {
         event.start_time.slice(0, 10) === h.start_time.slice(0, 10);
     });
     if (host) {
-      const keep = !host.start_time && event.start_time ? event : host;
+      const weak = (e: typeof event) => !e.start_time || e.time_confidence < 0.3 ||
+        e.time_precision === 'approximate' || e.time_precision === 'unknown';
+      const keep = weak(host) && !weak(event) ? event : host;
       const drop = keep === event ? host : event;
       keep.source_ids = [...new Set([...keep.source_ids, ...drop.source_ids])];
       keep.evidenceCount = Math.max(keep.evidenceCount, keep.source_ids.length);

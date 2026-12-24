@@ -37,6 +37,7 @@ export type RelationshipDepthEvidence = {
   role?: string | null;
   metadata?: Record<string, unknown> | null;
   relationshipTypes?: Array<string | null | undefined>;
+  tags?: Array<string | null | undefined>;
 };
 
 const KINSHIP_VALUES = new Set([
@@ -93,9 +94,12 @@ const ARCHETYPE_DEPTH: Record<string, RelationshipDepth> = {
 
 function normalizeValue(raw: unknown): string {
   if (typeof raw !== 'string') return '';
-  const key = raw.trim().toLowerCase().replace(/[\s-]+/g, '_').replace(/_of$/, '');
+  const key = raw.trim().toLowerCase().replace(/[\s-]+/g, '_')
+    .replace(/_of$/, '').replace(/_member$/, '').replace(/^my_/, '');
   return KINSHIP_ALIASES[key] ?? key;
 }
+
+const KIN_PHRASE = /\b(my|our)\s+(mother|mom|mama|father|dad|papa|parent|sister|brother|sibling|cousin|aunt|uncle|grandmother|grandma|grandfather|grandpa|abuela|abuelo|tía|tia|tío|tio|daughter|son|wife|husband|spouse)\b/i;
 
 function depthRank(depth: RelationshipDepth): number {
   switch (depth) {
@@ -163,6 +167,16 @@ export function deriveRelationshipDepth(
   considerValue(meta.relationship_to_user, !familyExcluded);
   considerValue(meta.relationship_label, !familyExcluded);
   considerValue(meta.category, !familyExcluded);
+  // Round 6: Family surface admits via book_category / relationship
+  // categories / tags / context kin phrase — depth must read the same
+  // evidence or Rosa shows Mother/family yet Mentioned Only.
+  considerValue(meta.book_category, !familyExcluded);
+  for (const c of Array.isArray(meta.relationship_categories) ? meta.relationship_categories : [])
+    considerValue(c, !familyExcluded);
+  for (const t of evidence.tags ?? []) considerValue(t, !familyExcluded);
+  for (const t of Array.isArray(meta.tags) ? meta.tags : []) considerValue(t, !familyExcluded);
+  if (!familyExcluded && typeof meta.context === 'string' && KIN_PHRASE.test(meta.context))
+    consider('close');
   for (const t of evidence.relationshipTypes ?? []) considerValue(t, !familyExcluded);
   considerValue(meta.relationship_type, !familyExcluded);
 

@@ -170,7 +170,14 @@ export function projectTemporalItem(
   const occurredStart = isUnresolved ? null : bounds.start;
   const occurredEnd = isUnresolved ? null : bounds.end;
   const eventTz = resolveProjectionTimezone(bounds.timezone ?? timezone);
-  const userLocalStartDay = occurredStart ? localDayKey(occurredStart, eventTz) : null;
+  // Calendar-date precisions are stored at UTC midnight; converting to the
+  // viewer's timezone shifts the day west of UTC (Mar 3 -> Mar 2 Pacific).
+  const calendarDay = (iso: string | null) =>
+    iso && /^(\d{4}-\d{2}-\d{2})(T00:00:00(\.000)?Z)?$/.test(iso) &&
+    ['date','day','month','year','season','approximate'].includes(precision)
+      ? iso.slice(0, 10) : null;
+  const userLocalStartDay = occurredStart
+    ? calendarDay(occurredStart) ?? localDayKey(occurredStart, eventTz) : null;
 
   if (item.sortTime && occurredStart) {
     const sortDay = localDayKey(item.sortTime, timezone);
@@ -190,7 +197,7 @@ export function projectTemporalItem(
   });
 
   const userLocalEndDay = occurredEnd
-    ? localDayKey(occurredEnd, eventTz)
+    ? calendarDay(occurredEnd) ?? localDayKey(occurredEnd, eventTz)
     : temporalState === 'ongoing'
       ? localDayKey(now, eventTz)
       : userLocalStartDay;

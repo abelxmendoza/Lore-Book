@@ -20,9 +20,10 @@ import { queryCharactersForUser } from '../services/characters/characterBookQuer
 import { deriveRelationshipDepth } from '../services/characters/relationshipDepthDerivation';
 import {
   deriveCharacterEvidence,
+  journalMentionRefs,
   type EvidenceMoment,
 } from '../services/characters/characterEvidenceDerivation';
-import { isReviewPending } from '../services/reviewableRecord';
+import { isReviewPending, isSoftArchived } from '../services/reviewableRecord';
 import { entityAttributeDetector } from '../services/conversationCentered/entityAttributeDetector';
 import { peoplePlacesService } from '../services/peoplePlacesService';
 import { supabaseAdmin } from '../services/supabaseClient';
@@ -1182,11 +1183,17 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
       const derivedMoments: EvidenceMoment[] = [];
       for (const entry of journalMomentsData ?? []) {
         const meta = (entry.metadata ?? {}) as Record<string, unknown>;
-        if (isReviewPending(meta)) continue;
+        if (isReviewPending(meta) || isSoftArchived(meta)) continue;
         const refs = [
           ...(Array.isArray(meta.character_ids) ? meta.character_ids : []),
           ...(Array.isArray(meta.character_names) ? meta.character_names : []),
           ...(Array.isArray(meta.people) ? meta.people : []),
+          // Round 6: a moment naming Rosa in its text is her memory even
+          // when no pipeline stamped character_ids (0 memories bug).
+          ...journalMentionRefs(
+            `${entry.title ?? ''} ${typeof entry.content === 'string' ? entry.content : ''}`,
+            charactersData,
+          ),
         ].filter((ref): ref is string => typeof ref === 'string' && ref.trim().length > 0);
         if (refs.length === 0) continue;
         derivedMoments.push({
@@ -1402,6 +1409,7 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
             role: char.role ?? null,
             metadata,
             relationshipTypes: relationships.map((r) => r.relationship_type),
+            tags: char.tags ?? [],
           }),
           associated_with_character_ids: char.associated_with_character_ids ?? [],
           mentioned_by_character_ids: char.mentioned_by_character_ids ?? [],

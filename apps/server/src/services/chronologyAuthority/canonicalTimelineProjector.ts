@@ -342,34 +342,48 @@ export function projectCanonicalTimeline(items: ProjectableTimelineItem[]): {
   // twice under different row ids. Same normalized text + same grounded
   // period (day, or month/year for period precision) is one moment; keep
   // the highest-confidence copy and union the source ids.
+  // Round 6: identical twins survived when copies disagreed on precision
+  // (month copy keyed 2025-06, day/approximate copy keyed 2025-06-15) or
+  // one copy was recording-dated. Merge on identical normalized text when
+  // periods overlap (coarse contains fine) or either copy carries no
+  // grounded occurrence (recording_fallback / approximate / unknown).
+  // Two grounded distinct days still stay separate (recurring events).
+  const normText = (i: ProjectedTimelineItem) =>
+    (i.body || i.title).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const periodRange = (i: ProjectedTimelineItem): { start: string; end: string; coarse: boolean } => {
+    const day = dayKey(i.temporal.occurred.start ?? i.sortTime);
+    if (i.timePrecision === 'month' || i.timePrecision === 'season')
+      return { start: `${day.slice(0, 7)}-01`, end: `${day.slice(0, 7)}-31`, coarse: true };
+    if (i.timePrecision === 'year')
+      return { start: `${day.slice(0, 4)}-01-01`, end: `${day.slice(0, 4)}-12-31`, coarse: true };
+    return { start: day, end: day, coarse: false };
+  };
+  const ungrounded = (i: ProjectedTimelineItem) =>
+    i.temporalSource === 'recording_fallback' ||
+    i.timePrecision === 'approximate' || i.timePrecision === 'unknown' ||
+    (i.timeConfidence ?? 1) < 0.3;
+  const sameIdenticalFact = (a: ProjectedTimelineItem, b: ProjectedTimelineItem) => {
+    const text = normText(a);
+    if (!text || text !== normText(b)) return false;
+    const pa = periodRange(a); const pb = periodRange(b);
+    if (pa.start <= pb.end && pb.start <= pa.end && (pa.coarse || pb.coarse || pa.start === pb.start)) return true;
+    return text.length >= 24 && (ungrounded(a) || ungrounded(b));
+  };
   const dedupeIdentical = (list: ProjectedTimelineItem[]): ProjectedTimelineItem[] => {
-    const byKey = new Map<string, ProjectedTimelineItem>();
+    const kept: ProjectedTimelineItem[] = [];
     for (const item of list) {
-      const text = (item.body || item.title).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-      if (!text) {
-        byKey.set(`id:${item.id}`, item);
-        continue;
-      }
-      const day = dayKey(item.temporal.occurred.start ?? item.sortTime);
-      const period =
-        item.timePrecision === 'month'
-          ? day.slice(0, 7)
-          : item.timePrecision === 'year'
-            ? day.slice(0, 4)
-            : day;
-      const key = `${text}|${period}`;
-      const existing = byKey.get(key);
-      if (!existing) {
-        byKey.set(key, item);
-        continue;
-      }
-      const keep =
-        (item.timeConfidence ?? 0) > (existing.timeConfidence ?? 0) ? item : existing;
+      const idx = kept.findIndex((k) => sameIdenticalFact(k, item));
+      if (idx < 0) { kept.push(item); continue; }
+      const existing = kept[idx]!;
+      const score = (i: ProjectedTimelineItem) =>
+        (ungrounded(i) ? 0 : 10) + (periodRange(i).coarse ? 2 : 0) + (i.timeConfidence ?? 0);
+      const keep = score(item) > score(existing) ? item : existing;
       const drop = keep === item ? existing : item;
       keep.sourceIds = [...new Set([...keep.sourceIds, ...drop.sourceIds, drop.sourceId])];
-      byKey.set(key, keep);
+      kept[idx] = keep;
     }
-    return [...byKey.values()];
+    return kept;
   };
 
   // Collapse journal moments under resolved events same day + title similarity
@@ -472,7 +486,16 @@ export function projectCanonicalTimeline(items: ProjectableTimelineItem[]): {
   }
 
   const canonical = sortByTime([...events, ...keptJournals, ...keptOthers]);
-  return { canonical, unresolved, excluded, evidenceHidden };
+  // A recording-dated/unresolved copy of a canonical fact is evidence, not
+  // a second moment (Harbor Mar 2025 + Dec 2026 refile twin).
+  const visibleUnresolved = unresolved.filter((u) => {
+    const host = canonical.find((c) => sameIdenticalFact(c, u));
+    if (!host) return true;
+    host.sourceIds = [...new Set([...host.sourceIds, ...u.sourceIds, u.sourceId])];
+    evidenceHidden += 1;
+    return false;
+  });
+  return { canonical, unresolved: visibleUnresolved, excluded, evidenceHidden };
 }
 
 function sortByTime(items: ProjectedTimelineItem[]): ProjectedTimelineItem[] {

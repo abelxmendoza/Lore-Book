@@ -96,3 +96,12 @@ describe('deriveRelationshipDepth', () => {
     expect(deriveRelationshipDepth({storedDepth:'mentioned_only',archetype:'family',relationshipTypes:['mother']})).toBe('close');
   });
 });
+
+describe('round6 Rosa evidence fields', () => {
+  it('book_category family + context mother beats mentioned_only', () => {
+    expect(deriveRelationshipDepth({storedDepth:'mentioned_only',metadata:{book_category:'family',context:'My mother Rosa moved to Austin.'}})).toBe('close');
+    expect(deriveRelationshipDepth({storedDepth:'mentioned_only',metadata:{book_category:'family'}})).toBe('moderate');
+    expect(deriveRelationshipDepth({storedDepth:'mentioned_only',relationshipTypes:['family_member']})).toBe('moderate');
+    expect(deriveRelationshipDepth({storedDepth:'mentioned_only',tags:['mother']})).toBe('close');
+  });
+});

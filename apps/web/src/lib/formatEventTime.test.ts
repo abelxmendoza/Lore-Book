@@ -11,6 +11,7 @@ describe('formatEventTime — precision-honest display', () => {
   it('formats every precision level without fabricated detail', () => {
     const base = { start_time: ISO, temporal_status: 'anchored' };
     expect(formatEventTime({ start_time:'2025-03-03T00:00:00.000Z', temporal_precision:'date' })).toBe('Mar 3, 2025');
+    expect(formatEventTime({ start_time:'2025-03-03T00:00:00.000Z', temporal_precision:'day' })).toBe('Mar 3, 2025');
     expect(formatEventTime({ ...base, temporal_precision: 'month' })).toBe(format(d, 'MMMM yyyy'));
     expect(formatEventTime({ ...base, temporal_precision: 'year' })).toBe(format(d, 'yyyy'));
     expect(formatEventTime({ ...base, temporal_precision: 'season' })).toMatch(/^(Spring|Summer|Fall|Winter) \d{4}$/);
