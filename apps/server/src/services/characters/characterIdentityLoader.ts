@@ -9,10 +9,11 @@ import {
   resolveRelatedPersonType,
 } from '../relationships/relatedPersonType';
 import { displayAvatarUrl } from '../characterAvatarService';
+import { identityEvidenceFallbackFromCharacter } from './characterEvidenceDerivation';
 import {
-  deriveCharacterDetailEvidence,
-  identityEvidenceFallbackFromCharacter,
-} from './characterEvidenceDerivation';
+  EVIDENCE_CHARACTER_COLUMNS,
+  loadRosterCharacterEvidence,
+} from './characterEvidenceLoader';
 import { filterValidAliases } from './aliasConstraintService';
 import { supabaseAdmin } from '../supabaseClient';
 import { logger } from '../../logger';
@@ -82,6 +83,8 @@ export type CharacterIdentity = {
     status?: string;
   } | null;
   memory_count: number;
+  /** Same derived evidence count as memory_count (round 10 single source). */
+  mention_count?: number;
   direct_memory_count?: number;
   knowledge_count?: number;
   relationship_count: number;
@@ -393,83 +396,47 @@ export async function loadCharacterIdentity(
     );
   }
 
-  // Round 8: detail parity with the Characters list derivation. The raw
-  // stored depth / character_memories-only count flipped a Mother/Family
-  // card to mentioned_only + 0 memories on open, despite journal moments
-  // (character_ids or text evidence) and "What I Know" facts on record.
-  // Overrides spread last in the return below; failure keeps raw values.
+  // Round 8/10: detail parity with the card/list derivation — one shared
+  // roster evidence loader, so Info depth/count can never diverge from the
+  // card. Overrides spread last in the return below; failure keeps row
+  // evidence (never raw mentioned_only / 0 for a mother).
   let derivedIdentityOverrides: Partial<CharacterIdentity> = {};
   try {
-    const [
-      { data: rosterEvidenceRows, error: rosterEvidenceError },
-      { data: journalEvidenceRows, error: journalEvidenceError },
-      { data: resolvedEvidenceRows, error: resolvedEvidenceError },
-      { data: factEvidenceRows, error: factEvidenceError },
-    ] = await Promise.all([
-      supabaseAdmin
-        .from('characters')
-        .select(
-          'id, name, alias, archetype, role, relationship_depth, tags, summary, context_of_mention, metadata, associated_with_character_ids, mentioned_by_character_ids',
-        )
-        .eq('user_id', userId),
-      supabaseAdmin
-        .from('journal_entries')
-        .select('id, summary, content, metadata, created_at, date')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(1000),
-      supabaseAdmin
-        .from('resolved_events')
-        .select('id, title, summary, people, metadata, start_time, created_at')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(1000),
-      supabaseAdmin
-        .from('entity_facts')
-        .select('fact, category, status')
-        .eq('entity_type', 'character')
-        .eq('entity_id', character.id),
-    ]);
-    // A failed evidence query returns data:null, not a throw — deriving
-    // from the empty set silently zeroed the Info tab. Surface every one.
-    for (const [source, evidenceError] of [
-      ['roster', rosterEvidenceError],
-      ['journal', journalEvidenceError],
-      ['resolved_events', resolvedEvidenceError],
-      ['entity_facts', factEvidenceError],
-    ] as const) {
-      if (evidenceError) {
-        logger.error(
-          { err: evidenceError, characterId: character.id, source },
-          'character detail evidence query failed — evidence degraded',
-        );
-      }
+    const { data: rosterEvidenceRows, error: rosterEvidenceError } = await supabaseAdmin
+      .from('characters')
+      .select(EVIDENCE_CHARACTER_COLUMNS)
+      .eq('user_id', userId);
+    if (rosterEvidenceError) {
+      logger.error(
+        { err: rosterEvidenceError, characterId: character.id },
+        'character detail roster query failed — evidence degraded',
+      );
     }
-    const detailEvidence = deriveCharacterDetailEvidence({
-      character: {
-        id: character.id,
-        name: character.name,
-        alias: sanitizedAliases,
-        archetype: character.archetype ?? null,
-        role: character.role ?? null,
-        relationship_depth: character.relationship_depth ?? null,
-        tags: character.tags ?? [],
-        summary: character.summary ?? null,
-        context_of_mention: character.context_of_mention ?? null,
-        metadata,
-        associated_with_character_ids: character.associated_with_character_ids ?? [],
-        mentioned_by_character_ids: character.mentioned_by_character_ids ?? [],
-      },
-      characters: rosterEvidenceRows ?? [],
-      journalEntries: journalEvidenceRows ?? [],
-      resolvedEvents: resolvedEvidenceRows ?? [],
-      facts: factEvidenceRows ?? [],
-      memoryLinks: (memories ?? []).map((mem) => ({
-        character_id: character.id,
-        journal_entry_id: mem.journal_entry_id,
-      })),
-      relationshipPairs: relationships ?? [],
-    });
+    const selfEvidenceRow = {
+      id: character.id,
+      name: character.name,
+      alias: sanitizedAliases,
+      archetype: character.archetype ?? null,
+      role: character.role ?? null,
+      relationship_depth: character.relationship_depth ?? null,
+      tags: character.tags ?? [],
+      summary: character.summary ?? null,
+      context_of_mention: character.context_of_mention ?? null,
+      metadata,
+      associated_with_character_ids: character.associated_with_character_ids ?? [],
+      mentioned_by_character_ids: character.mentioned_by_character_ids ?? [],
+    };
+    const rosterForEvidence = (rosterEvidenceRows ?? []).some(
+      (row) => row.id === character.id,
+    )
+      ? (rosterEvidenceRows ?? []).map((row) =>
+          row.id === character.id ? selfEvidenceRow : row,
+        )
+      : [...(rosterEvidenceRows ?? []), selfEvidenceRow];
+    const detailEvidence = (
+      await loadRosterCharacterEvidence(userId, rosterForEvidence)
+    ).get(character.id);
+    if (!detailEvidence) throw new Error('character evidence derivation returned no row');
     const linkedSharedMemories: CharacterSharedMemoryRef[] = memories?.length
       ? await (async () => {
           const { mapCharacterMemoriesToTemporalRefs } = await import(
@@ -532,21 +499,10 @@ export async function loadCharacterIdentity(
         };
       });
     const mergedRelationships = [...allRelationships, ...derivedRelationships];
-    let canonicalEventCount = 0;
-    try {
-      const { countCanonicalEventsForCharacter } = await import(
-        './canonicalCharacterEventCount'
-      );
-      canonicalEventCount = await countCanonicalEventsForCharacter(userId, character.id);
-    } catch (err) {
-      logger.error(
-        { err, characterId: character.id },
-        'canonical event count failed — detail memory count degraded',
-      );
-    }
     derivedIdentityOverrides = {
       relationship_depth: detailEvidence.relationshipDepth,
-      memory_count: Math.max(memoryCount || 0, detailEvidence.memoryCount, canonicalEventCount),
+      memory_count: Math.max(memoryCount || 0, detailEvidence.memoryCount),
+      mention_count: Math.max(memoryCount || 0, detailEvidence.mentionCount),
       direct_memory_count: Math.max(memoryCount || 0, detailEvidence.directMemoryCount),
       knowledge_count: detailEvidence.knowledgeCount,
       shared_memories: [...linkedSharedMemories, ...derivedSharedMemories].slice(0, 50),
@@ -555,6 +511,7 @@ export async function loadCharacterIdentity(
         relationshipCount || 0,
         allRelationships.length,
         mergedRelationships.length,
+        detailEvidence.connectionIds.length,
       ),
     };
   } catch (err) {
@@ -583,6 +540,7 @@ export async function loadCharacterIdentity(
     derivedIdentityOverrides = {
       relationship_depth: fallback.relationshipDepth,
       memory_count: fallback.memoryCount,
+      mention_count: fallback.memoryCount,
       relationship_count: fallback.relationshipCount,
     };
   }

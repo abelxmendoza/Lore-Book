@@ -93,8 +93,12 @@ function dedupeMoments(moments: EntityMoment[]): EntityMoment[] {
   const seen = new Set<string>();
   const out: EntityMoment[] = [];
   for (const moment of moments) {
+    // The same moment arrives under several keys (journal:<uuid>,
+    // event:<id>, bare uuid) depending on the surface — normalize before
+    // deduping or Compile double-counts what Timelines shows once.
+    const bareId = moment.id?.replace(/^(journal|event|entry):/, '');
     const key =
-      moment.id ||
+      bareId ||
       `${dayKey(moment.date) ?? ''}|${normalize(moment.title ?? '')}|${normalize(moment.summary ?? '').slice(0, 80)}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -147,24 +151,101 @@ async function loadConversationEvents(): Promise<ConversationEvent[]> {
   return events;
 }
 
-async function signalsFromCharacter(characterId: string): Promise<EntityLorebookCompileSignals> {
-  const result = await fetchJson<{
-    success?: boolean;
-    timelines?: {
-      sharedExperiences?: CharacterTimelineEvent[];
-      lore?: CharacterTimelineEvent[];
-    };
-  }>(`/api/conversation/characters/${characterId}/timelines`);
+type CharacterQueryMemory = {
+  id?: string;
+  entry_id?: string;
+  date?: string | null;
+  occurredAt?: string | null;
+  title?: string | null;
+  summary?: string | null;
+  content?: string | null;
+};
 
-  const shared = result.timelines?.sharedExperiences ?? [];
-  const lore = result.timelines?.lore ?? [];
-  const moments: EntityMoment[] = [...shared, ...lore].map((event) => ({
-    id: event.eventId || event.id,
-    date: event.eventDate,
-    title: event.eventTitle,
-    summary: event.eventSummary,
-  }));
-  return summarizeEntityMoments(dedupeMoments(moments));
+/**
+ * Round 10: Compile moments come from the same evidence as the Timelines
+ * tab. Conversation timelines alone returned 0 for Rosa (her moments are
+ * journal evidence — "moved in with my mother" — never named in chat)
+ * while Timelines showed 2 memories. Merge conversation timelines with
+ * the character query's memories + stitched timelines (the identity
+ * evidence derivation) and dedupe across sources.
+ */
+export function characterCompileMoments(input: {
+  conversationTimelines?: {
+    sharedExperiences?: CharacterTimelineEvent[];
+    lore?: CharacterTimelineEvent[];
+  } | null;
+  querySections?: {
+    memories?: CharacterQueryMemory[];
+    timelines?: {
+      sharedExperiences?: Array<Record<string, unknown>>;
+      lore?: Array<Record<string, unknown>>;
+    };
+    identity?: { shared_memories?: CharacterQueryMemory[] };
+  } | null;
+}): EntityMoment[] {
+  const moments: EntityMoment[] = [];
+  for (const event of [
+    ...(input.conversationTimelines?.sharedExperiences ?? []),
+    ...(input.conversationTimelines?.lore ?? []),
+  ]) {
+    moments.push({
+      id: event.eventId || event.id,
+      date: event.eventDate,
+      title: event.eventTitle,
+      summary: event.eventSummary,
+    });
+  }
+  const sections = input.querySections;
+  for (const memory of sections?.memories ?? sections?.identity?.shared_memories ?? []) {
+    moments.push({
+      id: memory.entry_id || memory.id,
+      date: memory.occurredAt || memory.date,
+      title: memory.title ?? undefined,
+      summary: memory.summary ?? undefined,
+      content: memory.content ?? undefined,
+    });
+  }
+  for (const event of [
+    ...(sections?.timelines?.sharedExperiences ?? []),
+    ...(sections?.timelines?.lore ?? []),
+  ]) {
+    const text = (value: unknown): string | undefined =>
+      typeof value === 'string' && value.trim() ? value : undefined;
+    moments.push({
+      id: text(event.eventId) || text(event.id) || text(event.entry_id),
+      date: text(event.eventDate) || text(event.date) || text(event.occurredAt),
+      title: text(event.eventTitle) || text(event.title),
+      summary: text(event.eventSummary) || text(event.summary),
+      content: text(event.content),
+    });
+  }
+  return dedupeMoments(
+    moments.filter((moment) => moment.id || moment.title || moment.summary || moment.content),
+  );
+}
+
+async function signalsFromCharacter(characterId: string): Promise<EntityLorebookCompileSignals> {
+  const [conversationResult, queryResult] = await Promise.all([
+    fetchJson<{
+      success?: boolean;
+      timelines?: {
+        sharedExperiences?: CharacterTimelineEvent[];
+        lore?: CharacterTimelineEvent[];
+      };
+    }>(`/api/conversation/characters/${characterId}/timelines`).catch(() => null),
+    fetchJson<{
+      success?: boolean;
+      query?: { sections?: Parameters<typeof characterCompileMoments>[0]['querySections'] };
+    }>(
+      `/api/characters/${characterId}/query?sections=${encodeURIComponent('identity,memories,timelines')}`,
+    ).catch(() => null),
+  ]);
+  return summarizeEntityMoments(
+    characterCompileMoments({
+      conversationTimelines: conversationResult?.timelines ?? null,
+      querySections: queryResult?.query?.sections ?? null,
+    }),
+  );
 }
 
 async function signalsFromLocation(

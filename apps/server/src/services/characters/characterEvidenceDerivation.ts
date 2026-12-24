@@ -471,6 +471,139 @@ export function evidenceMomentsFromRows(input: {
   return moments;
 }
 
+export type RosterFactEvidence = CharacterFactEvidence & {
+  entity_id?: string | null;
+};
+
+export type RosterRelationshipPair = {
+  source_character_id?: string | null;
+  target_character_id?: string | null;
+  status?: string | null;
+  relationship_type?: string | null;
+};
+
+/**
+ * Round 10: THE single count/depth source for every character surface.
+ *
+ * Live Rosa read four different stories at once — card "Mentioned Only /
+ * 4 mentions" (raw books-BFF row), Info "close / 5 Memories" (detail
+ * derivation), "How LoreBook knows them: 2 mentions" (provenance edges) —
+ * because each surface counted a different table subset. Every surface now
+ * renders this derivation: depth from kinship/fact/relationship evidence,
+ * and one evidence count (distinct moments + facts + perceptions, floored
+ * by the raw memory-row count, the canonical-event count, and any stamped
+ * mention count already on the row) exposed as both memoryCount and
+ * mentionCount so "signals" / "Memories" / "mentions" can never diverge.
+ */
+export type RosterCharacterEvidence = DerivedCharacterDetailEvidence & {
+  mentionCount: number;
+};
+
+function stampedEvidenceCount(character: EvidenceCharacter): number {
+  const meta = character.metadata ?? {};
+  const stamped = (value: unknown): number =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0
+      ? Math.floor(value)
+      : 0;
+  return Math.max(stamped(meta.mention_count), stamped(meta.source_memory_count));
+}
+
+export function deriveRosterCharacterEvidence(input: {
+  characters: EvidenceCharacter[];
+  journalEntries?: JournalEvidenceEntry[];
+  resolvedEvents?: ResolvedEventEvidence[];
+  /** "What I Know" facts for the roster (retracted rows are ignored). */
+  facts?: RosterFactEvidence[];
+  memoryLinks?: Array<{ character_id: string; journal_entry_id?: string | null }>;
+  relationshipPairs?: RosterRelationshipPair[];
+  perceptionCharacterIds?: Array<string | null | undefined>;
+  /** Canonical resolved-event counts (unbounded read; floors the count). */
+  canonicalEventCounts?: Map<string, number> | Record<string, number>;
+  /** Exact character_memories row counts (floors the count). */
+  rawMemoryCounts?: Map<string, number> | Record<string, number>;
+}): Map<string, RosterCharacterEvidence> {
+  const { characters } = input;
+  const activeFacts = (input.facts ?? []).filter((fact) => {
+    const status = String(fact.status ?? 'active').toLowerCase();
+    return status !== 'contradicted' && status !== 'retracted' && status !== 'deleted';
+  });
+  const factsByCharacter = new Map<string, RosterFactEvidence[]>();
+  for (const fact of activeFacts) {
+    if (!fact.entity_id) continue;
+    const existing = factsByCharacter.get(fact.entity_id) ?? [];
+    existing.push(fact);
+    factsByCharacter.set(fact.entity_id, existing);
+  }
+  const derived = deriveCharacterEvidence({
+    characters,
+    memoryLinks: input.memoryLinks ?? [],
+    moments: evidenceMomentsFromRows({
+      characters,
+      journalEntries: input.journalEntries,
+      resolvedEvents: input.resolvedEvents,
+    }),
+    factCharacterIds: activeFacts.map((fact) => fact.entity_id),
+    perceptionCharacterIds: input.perceptionCharacterIds ?? [],
+    relationshipPairs: input.relationshipPairs ?? [],
+  });
+  const countFrom = (
+    counts: Map<string, number> | Record<string, number> | undefined,
+    id: string,
+  ): number => (counts instanceof Map ? counts.get(id) ?? 0 : counts?.[id] ?? 0);
+  const rawLinkCounts = new Map<string, number>();
+  for (const link of input.memoryLinks ?? []) {
+    rawLinkCounts.set(link.character_id, (rawLinkCounts.get(link.character_id) ?? 0) + 1);
+  }
+
+  const result = new Map<string, RosterCharacterEvidence>();
+  for (const character of characters) {
+    const evidence = derived.get(character.id) ?? {
+      memoryCount: 0,
+      directMemoryCount: 0,
+      knowledgeCount: 0,
+      connectionIds: [],
+      moments: [],
+    };
+    const characterFacts = factsByCharacter.get(character.id) ?? [];
+    const rawMemoryCount = Math.max(
+      countFrom(input.rawMemoryCounts, character.id),
+      rawLinkCounts.get(character.id) ?? 0,
+    );
+    const memoryCount = Math.max(
+      evidence.memoryCount,
+      countFrom(input.canonicalEventCounts, character.id),
+      rawMemoryCount,
+      stampedEvidenceCount(character),
+    );
+    result.set(character.id, {
+      ...evidence,
+      memoryCount,
+      mentionCount: memoryCount,
+      directMemoryCount: Math.max(evidence.directMemoryCount, rawMemoryCount),
+      relationshipDepth: deriveRelationshipDepth({
+        storedDepth: character.relationship_depth ?? null,
+        archetype: character.archetype ?? null,
+        role: character.role ?? null,
+        metadata: character.metadata ?? null,
+        relationshipTypes: (input.relationshipPairs ?? [])
+          .filter(
+            (pair) =>
+              String(pair.status ?? 'active').toLowerCase() === 'active' &&
+              (pair.source_character_id === character.id ||
+                pair.target_character_id === character.id),
+          )
+          .map((pair) => pair.relationship_type),
+        tags: character.tags ?? [],
+        summary: character.summary ?? null,
+        contextOfMention: character.context_of_mention ?? null,
+        factTexts: characterFacts.map((fact) => fact.fact),
+        factCategories: characterFacts.map((fact) => fact.category),
+      }),
+    });
+  }
+  return result;
+}
+
 export function deriveCharacterDetailEvidence(input: {
   character: EvidenceCharacter;
   /** Full roster for name/kinship resolution; character is merged in. */
@@ -480,58 +613,41 @@ export function deriveCharacterDetailEvidence(input: {
   /** This character's "What I Know" facts (retracted rows are ignored). */
   facts?: CharacterFactEvidence[];
   memoryLinks?: Array<{ character_id: string; journal_entry_id?: string | null }>;
-  relationshipPairs?: Array<{
-    source_character_id?: string | null;
-    target_character_id?: string | null;
-    status?: string | null;
-    relationship_type?: string | null;
-  }>;
+  relationshipPairs?: RosterRelationshipPair[];
+  perceptionCharacterIds?: Array<string | null | undefined>;
+  canonicalEventCount?: number;
+  rawMemoryCount?: number;
 }): DerivedCharacterDetailEvidence {
   const characters = input.characters.some((c) => c.id === input.character.id)
     ? input.characters.map((c) => (c.id === input.character.id ? { ...c, ...input.character } : c))
     : [...input.characters, input.character];
-  const activeFacts = (input.facts ?? []).filter((fact) => {
-    const status = String(fact.status ?? 'active').toLowerCase();
-    return status !== 'contradicted' && status !== 'retracted' && status !== 'deleted';
-  });
-  const derived = deriveCharacterEvidence({
-    characters,
-    memoryLinks: input.memoryLinks ?? [],
-    moments: evidenceMomentsFromRows({
+  return (
+    deriveRosterCharacterEvidence({
       characters,
       journalEntries: input.journalEntries,
       resolvedEvents: input.resolvedEvents,
-    }),
-    factCharacterIds: activeFacts.map(() => input.character.id),
-    relationshipPairs: input.relationshipPairs ?? [],
-  }).get(input.character.id) ?? {
-    memoryCount: 0,
-    directMemoryCount: 0,
-    knowledgeCount: 0,
-    connectionIds: [],
-    moments: [],
-  };
-  return {
-    ...derived,
-    relationshipDepth: deriveRelationshipDepth({
-      storedDepth: input.character.relationship_depth ?? null,
-      archetype: input.character.archetype ?? null,
-      role: input.character.role ?? null,
-      metadata: input.character.metadata ?? null,
-      relationshipTypes: (input.relationshipPairs ?? [])
-        .filter(
-          (pair) =>
-            pair.source_character_id === input.character.id ||
-            pair.target_character_id === input.character.id,
-        )
-        .map((pair) => pair.relationship_type),
-      tags: input.character.tags ?? [],
-      summary: input.character.summary ?? null,
-      contextOfMention: input.character.context_of_mention ?? null,
-      factTexts: activeFacts.map((fact) => fact.fact),
-      factCategories: activeFacts.map((fact) => fact.category),
-    }),
-  };
+      facts: (input.facts ?? []).map((fact) => ({ ...fact, entity_id: input.character.id })),
+      memoryLinks: input.memoryLinks ?? [],
+      relationshipPairs: input.relationshipPairs ?? [],
+      perceptionCharacterIds: input.perceptionCharacterIds ?? [],
+      canonicalEventCounts:
+        input.canonicalEventCount != null
+          ? { [input.character.id]: input.canonicalEventCount }
+          : undefined,
+      rawMemoryCounts:
+        input.rawMemoryCount != null
+          ? { [input.character.id]: input.rawMemoryCount }
+          : undefined,
+    }).get(input.character.id) ?? {
+      memoryCount: 0,
+      mentionCount: 0,
+      directMemoryCount: 0,
+      knowledgeCount: 0,
+      connectionIds: [],
+      moments: [],
+      relationshipDepth: null,
+    }
+  );
 }
 
 /**

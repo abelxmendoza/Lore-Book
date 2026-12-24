@@ -2,8 +2,10 @@
  * BFF aggregate loaders for Book surfaces — one round-trip per page load.
  * Delegates to existing services; does not duplicate business logic.
  */
+import { logger } from '../../logger';
 import { normalizeNameKey } from '../../utils/nameNormalization';
 import { evaluateWrongDomain } from '../characters/audit/wrongDomainCharacterGuard';
+import { loadRosterCharacterEvidence } from '../characters/characterEvidenceLoader';
 import { familyTreeService } from '../familyTreeService';
 import { familyGraphService } from '../kinship/familyGraphService';
 import { familySurnameSuggestionService } from '../kinship/familySurnameSuggestionService';
@@ -129,11 +131,57 @@ export async function loadCharactersBook(userId: string, opts?: { includeDuplica
     { preferredOrgIdByCharacter },
   );
 
+  // Round 10: the card is not a raw-row surface. Depth/count come from the
+  // same roster evidence derivation as the list and Info identity, or a
+  // mother reads "Mentioned Only / 4 mentions" here and "close / 5" on open.
+  // Derive over the full roster (name/kinship resolution), apply to visible.
+  let evidenceByCharacter = new Map<
+    string,
+    Awaited<ReturnType<typeof loadRosterCharacterEvidence>> extends Map<string, infer V>
+      ? V
+      : never
+  >();
+  try {
+    evidenceByCharacter = await loadRosterCharacterEvidence(
+      userId,
+      (characters ?? []) as Parameters<typeof loadRosterCharacterEvidence>[1],
+    );
+  } catch (err) {
+    logger.error({ err, userId }, 'characters book evidence derivation failed — raw rows served');
+  }
+
   const charactersWithPrimary = visibleCharacters.map((row) => {
     const primary = primaryByCharacter[row.id as string];
-    if (!primary) return row;
+    const evidence = evidenceByCharacter.get(row.id as string);
+    const withEvidence = evidence
+      ? {
+          ...row,
+          relationship_depth: evidence.relationshipDepth ?? row.relationship_depth ?? null,
+          memory_count: evidence.memoryCount,
+          mention_count: evidence.mentionCount,
+          direct_memory_count: evidence.directMemoryCount,
+          knowledge_count: evidence.knowledgeCount,
+          relationship_count: Math.max(
+            typeof row.relationship_count === 'number' ? row.relationship_count : 0,
+            evidence.connectionIds.length,
+          ),
+          shared_memories: evidence.moments.slice(0, 20).map((moment) => ({
+            id: moment.key,
+            entry_id: moment.entryId ?? moment.key,
+            date: moment.date ? moment.date.slice(0, 10) : '',
+            summary: moment.summary || moment.title || undefined,
+            occurredAt: moment.date ?? undefined,
+            mentionedAt: moment.date ?? undefined,
+            recordedAt: moment.date ?? undefined,
+            canonicalEventId: moment.key.startsWith('event:')
+              ? moment.key.slice('event:'.length)
+              : undefined,
+          })),
+        }
+      : row;
+    if (!primary) return withEvidence;
     return {
-      ...row,
+      ...withEvidence,
       primary_organization: primary,
     };
   });

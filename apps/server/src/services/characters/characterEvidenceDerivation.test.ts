@@ -215,3 +215,83 @@ describe('round8 journal text linking + detail evidence', () => {
     expect(detail.moments[0]?.entryId).toBe('entry-linked');
   });
 });
+
+describe('round10 roster evidence — one count/depth for card, list, Info', () => {
+  it('Rosa: mentioned_only seed + stamped 4, 2 moments + 3 facts derives close / 5 everywhere', async () => {
+    const { deriveRosterCharacterEvidence, deriveCharacterDetailEvidence } = await import(
+      './characterEvidenceDerivation'
+    );
+    const rosa: EvidenceCharacter = {
+      id: 'char-rosa',
+      name: 'Rosa Alvarez',
+      archetype: 'family',
+      role: 'Mother',
+      relationship_depth: 'mentioned_only',
+      metadata: { relationship_to_user: 'mother', kinship_label: 'Mother', mention_count: 4 },
+    };
+    const journalEntries = [
+      {
+        id: 'entry-move-in',
+        summary: 'Moved in with my mother',
+        content: 'In June 2025 I moved in with my mother.',
+        metadata: {},
+        date: '2025-06-15',
+      },
+      {
+        id: 'entry-austin',
+        summary: 'Rosa moved to Austin',
+        content: 'My mother Rosa moved to Austin.',
+        metadata: {},
+        date: '2025-09-01',
+      },
+    ];
+    const facts = [
+      { entity_id: 'char-rosa', fact: 'Rosa is my mother', category: 'family', status: 'active' },
+      { entity_id: 'char-rosa', fact: 'Rosa lives in Austin', category: 'location', status: 'active' },
+      { entity_id: 'char-rosa', fact: 'Rosa cooks on Sundays', category: 'habit', status: 'active' },
+      { entity_id: 'char-rosa', fact: 'Retracted', category: 'family', status: 'retracted' },
+    ];
+    const roster = deriveRosterCharacterEvidence({
+      characters: [self, rosa],
+      journalEntries,
+      facts,
+    }).get('char-rosa')!;
+    // Card, list, and Info all render this object: depth close, one count.
+    expect(roster.relationshipDepth).toBe('close');
+    expect(roster.memoryCount).toBe(5);
+    expect(roster.mentionCount).toBe(5);
+    expect(roster.moments).toHaveLength(2);
+    expect(roster.knowledgeCount).toBe(3);
+    expect(roster.connectionIds).toContain('char-self');
+
+    const detail = deriveCharacterDetailEvidence({
+      character: rosa,
+      characters: [self, rosa],
+      journalEntries,
+      facts: facts.map(({ entity_id: _entityId, ...fact }) => fact),
+    });
+    expect(detail.relationshipDepth).toBe(roster.relationshipDepth);
+    expect(detail.memoryCount).toBe(roster.memoryCount);
+  });
+
+  it('stamped/raw/canonical counts floor the derived count, never split it', async () => {
+    const { deriveRosterCharacterEvidence } = await import('./characterEvidenceDerivation');
+    const jamie: EvidenceCharacter = {
+      id: 'char-jamie-2',
+      name: 'Jamie',
+      relationship_depth: 'mentioned_only',
+      metadata: { mention_count: 4 },
+    };
+    const derived = deriveRosterCharacterEvidence({
+      characters: [self, jamie],
+      journalEntries: [
+        { id: 'e1', summary: 'Coffee with Jamie', content: 'Coffee with Jamie.', metadata: {}, date: '2025-01-01' },
+      ],
+      canonicalEventCounts: { 'char-jamie-2': 3 },
+      rawMemoryCounts: { 'char-jamie-2': 2 },
+    }).get('char-jamie-2')!;
+    expect(derived.memoryCount).toBe(4);
+    expect(derived.mentionCount).toBe(4);
+    expect(derived.relationshipDepth).toBe('mentioned_only');
+  });
+});

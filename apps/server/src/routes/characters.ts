@@ -17,13 +17,7 @@ import { characterMergeService } from '../services/characterMergeService';
 import { characterRegistry } from '../services/characterRegistry';
 import { countCanonicalEventsForCharacters } from '../services/characters/canonicalCharacterEventCount';
 import { queryCharactersForUser } from '../services/characters/characterBookQueryService';
-import { deriveRelationshipDepth } from '../services/characters/relationshipDepthDerivation';
-import {
-  deriveCharacterEvidence,
-  journalMentionRefs,
-  type EvidenceMoment,
-} from '../services/characters/characterEvidenceDerivation';
-import { isReviewPending, isSoftArchived } from '../services/reviewableRecord';
+import { deriveRosterCharacterEvidence } from '../services/characters/characterEvidenceDerivation';
 import { entityAttributeDetector } from '../services/conversationCentered/entityAttributeDetector';
 import { peoplePlacesService } from '../services/peoplePlacesService';
 import { supabaseAdmin } from '../services/supabaseClient';
@@ -1143,31 +1137,14 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
 
       const canonicalEventCounts = await countCanonicalEventsForCharacters(req.user!.id, characterIds);
 
-      const { data: factCountsData } = await supabaseAdmin
-        .from('entity_facts')
-        .select('entity_id')
-        .eq('entity_type', 'character')
-        .in('entity_id', characterIds);
-
-      // Round 8: "What I Know" fact text/category is depth evidence too
-      // (a mother known only through facts must not tag mentioned_only).
+      // "What I Know" facts are count + depth evidence in the shared
+      // roster derivation below (a mother known only through facts must
+      // not tag mentioned_only).
       const { data: factEvidenceData } = await supabaseAdmin
         .from('entity_facts')
         .select('entity_id, fact, category, status')
         .eq('entity_type', 'character')
         .in('entity_id', characterIds);
-      const factEvidenceByCharacter = new Map<
-        string,
-        Array<{ fact?: string | null; category?: string | null }>
-      >();
-      for (const factRow of factEvidenceData ?? []) {
-        const factStatus = String(factRow.status ?? 'active').toLowerCase();
-        if (factStatus === 'contradicted' || factStatus === 'retracted' || factStatus === 'deleted')
-          continue;
-        const existingFacts = factEvidenceByCharacter.get(factRow.entity_id) ?? [];
-        existingFacts.push({ fact: factRow.fact, category: factRow.category });
-        factEvidenceByCharacter.set(factRow.entity_id, existingFacts);
-      }
 
       const { data: perceptionCountsData } = await supabaseAdmin
         .from('perception_entries')
@@ -1195,55 +1172,6 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
           .limit(1000),
       ]);
       if (journalMomentsError) logger.error({ err: journalMomentsError }, 'journal moments query failed — character evidence degraded');
-      const momentDedupeKey = (title: unknown, date: unknown): string | undefined => {
-        const normalizedTitle = String(title ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-        if (!normalizedTitle) return undefined;
-        const day = typeof date === 'string' ? date.slice(0, 10) : '';
-        return `moment:${normalizedTitle}:${day}`;
-      };
-      const derivedMoments: EvidenceMoment[] = [];
-      for (const entry of journalMomentsData ?? []) {
-        const meta = (entry.metadata ?? {}) as Record<string, unknown>;
-        if (isReviewPending(meta) || isSoftArchived(meta)) continue;
-        const refs = [
-          ...(Array.isArray(meta.character_ids) ? meta.character_ids : []),
-          ...(Array.isArray(meta.character_names) ? meta.character_names : []),
-          ...(Array.isArray(meta.people) ? meta.people : []),
-          // Round 6: a moment naming Rosa in its text is her memory even
-          // when no pipeline stamped character_ids (0 memories bug).
-          ...journalMentionRefs(
-            `${entry.summary ?? ''} ${typeof entry.content === 'string' ? entry.content : ''}`,
-            charactersData,
-          ),
-        ].filter((ref): ref is string => typeof ref === 'string' && ref.trim().length > 0);
-        if (refs.length === 0) continue;
-        derivedMoments.push({
-          key: `journal:${entry.id}`,
-          dedupeKey: momentDedupeKey(entry.summary ?? entry.content, entry.date ?? entry.created_at),
-          peopleRefs: refs,
-          title: entry.summary ?? null,
-          summary: typeof entry.content === 'string' ? entry.content.slice(0, 240) : null,
-          date: entry.date ?? entry.created_at ?? null,
-          entryId: entry.id,
-        });
-      }
-      for (const event of resolvedMomentsData ?? []) {
-        const meta = (event.metadata ?? {}) as Record<string, unknown>;
-        if (isReviewPending(meta)) continue;
-        const sourceEntryId = [meta.journal_entry_id, meta.source_entry_id, meta.entry_id]
-          .find((value): value is string => typeof value === 'string' && value.length > 0);
-        derivedMoments.push({
-          key: sourceEntryId ? `journal:${sourceEntryId}` : `event:${event.id}`,
-          dedupeKey: sourceEntryId
-            ? undefined
-            : momentDedupeKey(event.title, event.start_time ?? event.created_at),
-          peopleRefs: Array.isArray(event.people) ? event.people : [],
-          title: event.title ?? null,
-          summary: event.summary ?? null,
-          date: event.start_time ?? event.created_at ?? null,
-          entryId: sourceEntryId ?? null,
-        });
-      }
 
       // Batch query relationships for all characters (ONE query instead of N)
       const { data: allRelationships } = await supabaseAdmin
@@ -1288,15 +1216,20 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
         });
       });
 
-      const derivedEvidence = deriveCharacterEvidence({
+      // Round 10 single source: same roster derivation as the card
+      // (books BFF) and Info identity — depth and count cannot diverge.
+      const derivedEvidence = deriveRosterCharacterEvidence({
         characters: charactersData,
+        journalEntries: journalMomentsData ?? [],
+        resolvedEvents: resolvedMomentsData ?? [],
+        facts: factEvidenceData ?? [],
         memoryLinks: memoryCountsData ?? [],
-        moments: derivedMoments,
-        factCharacterIds: (factCountsData ?? []).map((fact) => fact.entity_id),
         perceptionCharacterIds: (perceptionCountsData ?? []).flatMap((perception) => [
           ...new Set([perception.subject_person_id, perception.source_character_id]),
         ]),
         relationshipPairs: allRelationships ?? [],
+        canonicalEventCounts,
+        rawMemoryCounts: memoryCounts,
       });
       // Derived connections (co-participants, relationship-to-user) join the
       // explicit relationship rows so counts and cards agree.
@@ -1421,36 +1354,14 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
           importance_score: char.importance_score ?? 0,
           proximity_level: char.proximity_level ?? null,
           has_met: char.has_met ?? null,
-          // Kinship/relationship evidence beats a stale mentioned_only seed,
-          // so Characters never tags someone Family shows as kin as
-          // "only mentioned, no real relationship".
-          relationship_depth: deriveRelationshipDepth({
-            storedDepth: char.relationship_depth ?? null,
-            archetype: char.archetype ?? null,
-            role: char.role ?? null,
-            metadata,
-            relationshipTypes: relationships.map((r) => r.relationship_type),
-            tags: char.tags ?? [],
-            summary: char.summary ?? null,
-            contextOfMention: char.context_of_mention ?? null,
-            factTexts: (factEvidenceByCharacter.get(char.id) ?? []).map((fact) => fact.fact),
-            factCategories: (factEvidenceByCharacter.get(char.id) ?? []).map(
-              (fact) => fact.category,
-            ),
-          }),
+          relationship_depth: derivedEvidence.get(char.id)?.relationshipDepth ?? null,
           associated_with_character_ids: char.associated_with_character_ids ?? [],
           mentioned_by_character_ids: char.mentioned_by_character_ids ?? [],
           context_of_mention: char.context_of_mention ?? null,
           likelihood_to_meet: char.likelihood_to_meet ?? null,
-          memory_count: Math.max(
-            memoryCounts.get(char.id) || 0,
-            canonicalEventCounts.get(char.id) || 0,
-            derivedEvidence.get(char.id)?.memoryCount || 0,
-          ),
-          direct_memory_count: Math.max(
-            memoryCounts.get(char.id) || 0,
-            derivedEvidence.get(char.id)?.directMemoryCount || 0,
-          ),
+          memory_count: derivedEvidence.get(char.id)?.memoryCount || 0,
+          mention_count: derivedEvidence.get(char.id)?.mentionCount || 0,
+          direct_memory_count: derivedEvidence.get(char.id)?.directMemoryCount || 0,
           knowledge_count: derivedEvidence.get(char.id)?.knowledgeCount || 0,
           relationship_count: relationshipSets.get(char.id)?.size || 0,
           relationships: dedupeRelationshipsByPerson(
@@ -2849,26 +2760,28 @@ router.get('/:id/provenance', requireAuth, async (req: AuthenticatedRequest, res
       sourceUtterances = utteranceData ?? [];
     }
 
-    // Journal-evidence fallback (parity with characterQueryService): a
-    // person known through journal moments but never named in chat has no
-    // provenance edges, yet her card counts those moments. Derive from the
-    // identity loader's shared memories instead of reporting 0 mentions.
+    // Round 10 (parity with characterQueryService): always merge journal
+    // evidence + the identity evidence count. Partial provenance edges
+    // (chat-named mentions only) must not freeze this below the card/Info
+    // count.
     let journalFallback: {
       mentionCount: number;
       firstMentionedAt: string | null;
       lastMentionedAt: string | null;
       sourceUtterances: Array<{ id: string; content: string; created_at: string }>;
     } | null = null;
-    if (provenanceReport.mentionCount === 0 || sourceUtterances.length === 0) {
-      try {
-        const { loadCharacterIdentity } = await import(
-          '../services/characters/characterIdentityLoader'
-        );
-        const { provenanceFromJournalEvidence } = await import(
-          '../services/characters/characterJournalEvidence'
-        );
-        const identity = await loadCharacterIdentity(userId, entityId);
-        if (identity && identity.shared_memories.length > 0) {
+    let identityMemoryCount: number | null = null;
+    try {
+      const { loadCharacterIdentity } = await import(
+        '../services/characters/characterIdentityLoader'
+      );
+      const { provenanceFromJournalEvidence } = await import(
+        '../services/characters/characterJournalEvidence'
+      );
+      const identity = await loadCharacterIdentity(userId, entityId);
+      if (identity) {
+        identityMemoryCount = identity.memory_count;
+        if (identity.shared_memories.length > 0) {
           journalFallback = provenanceFromJournalEvidence({
             refs: identity.shared_memories,
           });
@@ -2876,23 +2789,33 @@ router.get('/:id/provenance', requireAuth, async (req: AuthenticatedRequest, res
             sourceUtterances = journalFallback.sourceUtterances;
           }
         }
-      } catch (fallbackError) {
-        logger.error(
-          { err: fallbackError, entityId },
-          'provenance journal-evidence fallback failed',
-        );
       }
+    } catch (fallbackError) {
+      logger.error(
+        { err: fallbackError, entityId },
+        'provenance journal-evidence fallback failed',
+      );
     }
+    const { mergeProvenanceEvidence } = await import(
+      '../services/characters/characterJournalEvidence'
+    );
+    const mergedProvenance = mergeProvenanceEvidence({
+      edgeMentionCount: provenanceReport.mentionCount,
+      edgeFirstMentionedAt: provenanceReport.firstMentionedAt,
+      edgeLastMentionedAt: provenanceReport.lastMentionedAt,
+      journalFallback,
+      identityMemoryCount,
+    });
 
     // Upstream lineage — what produced this entity?
     const lineage = await provenanceEdgeService.getUpstreamLineage(entityId, userId, 3);
 
     res.json({
       entityId,
-      mentionCount:      Math.max(provenanceReport.mentionCount, journalFallback?.mentionCount ?? 0),
-      firstMentionedAt:  provenanceReport.firstMentionedAt ?? journalFallback?.firstMentionedAt ?? null,
-      lastMentionedAt:   provenanceReport.lastMentionedAt ?? journalFallback?.lastMentionedAt ?? null,
-      evidenceSource:    provenanceReport.mentionCount > 0 ? 'provenance_edges' : journalFallback ? 'journal' : 'none',
+      mentionCount:      mergedProvenance.mentionCount,
+      firstMentionedAt:  mergedProvenance.firstMentionedAt,
+      lastMentionedAt:   mergedProvenance.lastMentionedAt,
+      evidenceSource:    mergedProvenance.evidenceSource,
       edges:             provenanceReport.edges,
       lineage,
       sourceUtterances,

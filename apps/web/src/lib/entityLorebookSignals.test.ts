@@ -99,6 +99,8 @@ describe('entityLorebookSignals', () => {
       },
     });
 
+    fetchJsonMock.mockResolvedValueOnce({ success: true, query: { sections: {} } });
+
     const signals = await fetchEntityLorebookSignals({
       subjectLabel: 'Marcus',
       focus: { characterId: '00000000-0000-4000-8000-000000000001' },
@@ -147,5 +149,55 @@ describe('entityLorebookSignals', () => {
 
     expect(signals.eventCount).toBe(2);
     expect(signals.uniqueDays).toBe(2);
+  });
+  it('round10: Compile counts journal-evidence memories when conversation timelines are empty (Rosa 0 vs Timelines 2)', async () => {
+    fetchJsonMock
+      .mockResolvedValueOnce({
+        success: true,
+        timelines: { sharedExperiences: [], lore: [] },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        query: {
+          sections: {
+            identity: { memory_count: 5 },
+            memories: [
+              {
+                id: 'journal:11111111-1111-4111-8111-111111111111',
+                entry_id: '11111111-1111-4111-8111-111111111111',
+                date: '2025-06-15',
+                summary: 'Moved in with my mother',
+                content: 'In June 2025 I moved in with my mother.',
+              },
+              {
+                id: 'event:evt-austin',
+                entry_id: 'event:evt-austin',
+                date: '2025-09-01',
+                summary: 'Rosa moved to Austin',
+              },
+            ],
+            timelines: {
+              sharedExperiences: [
+                {
+                  // Same move-in moment under its bare entry id — dedupes.
+                  entry_id: '11111111-1111-4111-8111-111111111111',
+                  date: '2025-06-15',
+                  title: 'Moved in with my mother',
+                },
+              ],
+              lore: [],
+            },
+          },
+        },
+      });
+
+    const signals = await fetchEntityLorebookSignals({
+      subjectLabel: 'Rosa Alvarez',
+      focus: { characterId: '00000000-0000-4000-8000-000000000002' },
+    });
+
+    expect(signals.eventCount).toBe(2);
+    expect(signals.uniqueDays).toBe(2);
+    expect((signals.wordCount ?? 0) > 0).toBe(true);
   });
 });

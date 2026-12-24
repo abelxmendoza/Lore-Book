@@ -150,3 +150,126 @@ describe('householdService.listHouseholds', () => {
     expect(households[0].residents.map((m) => m.name)).toEqual(['Jamie']);
   });
 });
+
+describe('round10 classifyHouseholdMemberRole — moved-in mother is a resident', () => {
+  it('repairs a stored visitor stamp for a mother in the Shared Household', async () => {
+    const { classifyHouseholdMemberRole } = await import('./householdService');
+    expect(
+      classifyHouseholdMemberRole({
+        name: 'Rosa Alvarez',
+        role: 'Mother',
+        archetype: 'family',
+        metadata: { relationship_to_user: 'mother', kinship_label: 'Mother' },
+        storedRole: 'visitor',
+        status: 'active',
+        householdName: 'Shared Household — Household',
+        householdInferenceSource: 'household_residence',
+      }),
+    ).toBe('resident');
+    // The narrator who moved in with her lives there too.
+    expect(
+      classifyHouseholdMemberRole({
+        name: 'Me',
+        metadata: { is_self: true },
+        storedRole: 'visitor',
+        householdName: 'Shared Household — Household',
+        householdInferenceSource: 'household_residence',
+      }),
+    ).toBe('resident');
+  });
+
+  it('classifies moved-in text as residence for Rosa and self at write time', async () => {
+    const { classifyHouseholdMemberRole } = await import('./householdService');
+    const text = 'In June 2025 I moved in with my mother Rosa.';
+    expect(
+      classifyHouseholdMemberRole({
+        name: 'Rosa Alvarez',
+        metadata: { relationship_to_user: 'mother' },
+        text,
+        householdName: 'Shared Household — Household',
+      }),
+    ).toBe('resident');
+    expect(
+      classifyHouseholdMemberRole({ name: 'Me', isSelf: true, text }),
+    ).toBe('resident');
+  });
+
+  it('explicit visiting, former, and non-kin guests stay visitor/former', async () => {
+    const { classifyHouseholdMemberRole } = await import('./householdService');
+    expect(
+      classifyHouseholdMemberRole({
+        name: 'Rosa Alvarez',
+        metadata: { relationship_to_user: 'mother' },
+        text: 'My mother Rosa is visiting this weekend.',
+      }),
+    ).toBe('visitor');
+    expect(
+      classifyHouseholdMemberRole({
+        name: 'Rosa Alvarez',
+        metadata: { relationship_to_user: 'mother' },
+        storedRole: 'visitor',
+        status: 'former',
+        householdName: 'Shared Household — Household',
+      }),
+    ).toBe('former_resident');
+    expect(
+      classifyHouseholdMemberRole({
+        name: 'Jamie Friend',
+        metadata: { relationship_to_user: 'friend' },
+        storedRole: 'visitor',
+        householdName: "Jamie's House Household",
+      }),
+    ).toBe('visitor');
+  });
+
+  it('listHouseholds shows Rosa under residents, not visitors', async () => {
+    fromMock
+      .mockImplementationOnce(() =>
+        chain([
+          {
+            id: 'org-shared',
+            name: 'Shared Household — Household',
+            description: null,
+            metadata: { inference_source: 'household_residence' },
+          },
+        ]),
+      )
+      .mockImplementationOnce(() =>
+        chain([
+          {
+            id: 'char-rosa',
+            name: 'Rosa Alvarez',
+            role: 'Mother',
+            archetype: 'family',
+            metadata: { relationship_to_user: 'mother', kinship_label: 'Mother' },
+            status: 'active',
+          },
+          {
+            id: 'char-self',
+            name: 'Me',
+            role: null,
+            archetype: null,
+            metadata: { is_self: true },
+            status: 'active',
+          },
+        ]),
+      );
+    getMembersForOrganizationsMock.mockResolvedValueOnce(
+      new Map([
+        [
+          'org-shared',
+          [
+            { character_id: 'char-rosa', character_name: 'Rosa Alvarez', role: 'visitor', status: 'active' },
+            { character_id: 'char-self', character_name: 'Me', role: 'visitor', status: 'active' },
+          ],
+        ],
+      ]),
+    );
+    const { householdService } = await import('./householdService');
+    const households = await householdService.listHouseholds('user-1', {
+      familyMemberIds: ['char-rosa', 'char-self'],
+    });
+    expect(households[0].residents.map((m) => m.name).sort()).toEqual(['Me', 'Rosa Alvarez']);
+    expect(households[0].visitors).toEqual([]);
+  });
+});
