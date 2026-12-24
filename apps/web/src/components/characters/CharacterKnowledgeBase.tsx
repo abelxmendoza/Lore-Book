@@ -27,6 +27,7 @@ import type { CharacterChatMention } from '../../hooks/useCharacterProfileBundle
 import type { Character } from '../../hooks/useLoreNavigatorData';
 import { fetchJson } from '../../lib/api';
 import { shortDisplayName } from '../../lib/displayName';
+import { dedupeRoleLabel } from '../../lib/familyMemberDisplay';
 import { highlightTextTerms } from '../../lib/highlightTextTerms';
 import { copyTextToClipboard } from '../../lib/listClipboard';
 import { cachedFetchJson, invalidateCache } from '../../lib/requestCache';
@@ -829,8 +830,10 @@ export function CharacterKnowledgeBase({
                       <Users className="h-3 w-3 inline mr-1" />
                     )}
                     {entity.name}
-                    {entity.relationship ? (
-                      <span className="ml-1 text-white/35">· {entity.relationship}</span>
+                    {dedupeRoleLabel(entity.name, entity.relationship) ? (
+                      <span className="ml-1 text-white/35">
+                        · {dedupeRoleLabel(entity.name, entity.relationship)}
+                      </span>
                     ) : null}
                   </Badge>
                 ))}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp, Loader2, X } from 'lucide-react';
 import type { FamilyMember } from '../../types/socialRoles';
+import { dedupeRoleLabel } from '../../lib/familyMemberDisplay';
 
 /** Base relations the user can assign — "{member} is my {relation}". Must match
  *  the server's RELATION_GENERATION allow-list in familyTreeService. */
@@ -168,7 +169,7 @@ export function RelationshipEditor({
                 <option value="">Not set</option>
                 {spouseCandidates.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name}{m.relation_label ? ` · ${m.relation_label}` : ''}
+                    {m.name}{dedupeRoleLabel(m.name, m.relation_label) ? ` · ${dedupeRoleLabel(m.name, m.relation_label)}` : ''}
                   </option>
                 ))}
               </select>
@@ -190,7 +191,7 @@ export function RelationshipEditor({
                 <option value="">Auto — let LoreBook decide</option>
                 {parentCandidates.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name}{m.relation_label ? ` · ${m.relation_label}` : ''}
+                    {m.name}{dedupeRoleLabel(m.name, m.relation_label) ? ` · ${dedupeRoleLabel(m.name, m.relation_label)}` : ''}
                   </option>
                 ))}
               </select>

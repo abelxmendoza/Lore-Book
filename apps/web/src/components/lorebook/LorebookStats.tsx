@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BookOpen, FileText, MessageSquare, Users, MapPin, Calendar, TrendingUp, Target } from 'lucide-react';
 import { fetchJson } from '../../lib/api';
+import { dayCountLabel } from '../../lib/pluralize';
 
 interface ContentStats {
   totalJournalEntries: number;
@@ -213,7 +214,7 @@ export const LorebookStats = ({ onTargetPagesChange }: LorebookStatsProps) => {
           </div>
         </div>
         <div className="mt-3 pt-3 border-t border-border/30 flex items-center justify-between text-xs text-white/60">
-          <span>{stats.timelineSpan.days} days</span>
+          <span>{dayCountLabel(stats.timelineSpan.days)}</span>
           <span>{stats.timelineSpan.months.toFixed(1)} months</span>
           <span>{stats.timelineSpan.years.toFixed(1)} years</span>
         </div>

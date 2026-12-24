@@ -6,6 +6,7 @@ import { logger } from '../../logger';
 import { normalizeNameKey } from '../../utils/nameNormalization';
 import { evaluateWrongDomain } from '../characters/audit/wrongDomainCharacterGuard';
 import { loadRosterCharacterEvidence } from '../characters/characterEvidenceLoader';
+import { evidenceMomentTrace } from '../characters/characterEvidenceDerivation';
 import { familyTreeService } from '../familyTreeService';
 import { familyGraphService } from '../kinship/familyGraphService';
 import { familySurnameSuggestionService } from '../kinship/familySurnameSuggestionService';
@@ -156,15 +157,28 @@ export async function loadCharactersBook(userId: string, opts?: { includeDuplica
     const withEvidence = evidence
       ? {
           ...row,
+          // Round 11: the stamped metadata count is a stale cache (Rosa:
+          // 4) — surfaces reading metadata.mention_count must get the
+          // same derived count (5) as mention_count, not the stamp.
+          metadata: {
+            ...((row.metadata ?? {}) as Record<string, unknown>),
+            mention_count: evidence.mentionCount,
+          },
           relationship_depth: evidence.relationshipDepth ?? row.relationship_depth ?? null,
           memory_count: evidence.memoryCount,
           mention_count: evidence.mentionCount,
           direct_memory_count: evidence.directMemoryCount,
           knowledge_count: evidence.knowledgeCount,
-          relationship_count: Math.max(
-            typeof row.relationship_count === 'number' ? row.relationship_count : 0,
-            evidence.connectionIds.length,
-          ),
+          // Distinct traceable moments vs the evidence total — label
+          // basis instead of conflating (self: 6 evidence, 4 moments).
+          moment_count: evidence.momentCount,
+          evidence_breakdown: evidence.evidenceBreakdown,
+          memory_count_basis: evidence.memoryCountBasis,
+          // Exact derived connection set; a stored relationship_count
+          // floor made the card disagree with Info (round 11: 1 vs 2).
+          relationship_count: evidence.connectionIds.length,
+          connection_count: evidence.connectionIds.length,
+          connection_ids: evidence.connectionIds,
           shared_memories: evidence.moments.slice(0, 20).map((moment) => ({
             id: moment.key,
             entry_id: moment.entryId ?? moment.key,
@@ -176,6 +190,7 @@ export async function loadCharactersBook(userId: string, opts?: { includeDuplica
             canonicalEventId: moment.key.startsWith('event:')
               ? moment.key.slice('event:'.length)
               : undefined,
+            ...evidenceMomentTrace(moment),
           })),
         }
       : row;

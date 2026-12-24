@@ -5,6 +5,7 @@
 
 import type { ProjectDetailProfile } from '../components/projects/projectModalTypes';
 import type { LoreReadinessEvaluation, LoreTopicReadiness } from './loreReadiness';
+import { pluralize } from './pluralize';
 import {
   TIMELINE_LOREBOOK_MIN_DAYS,
   TIMELINE_LOREBOOK_MIN_EVENTS,
@@ -267,7 +268,7 @@ function evaluateTierStatus(
       counterLabel: `${cur}/${gate.milestones}`,
       detailLabel: unlocked
         ? `Ready for ${def.label}${signals.subjectLabel ? ` — “${signals.subjectLabel}”` : ''}`
-        : `${signals.milestones ?? 0} milestones · ${signals.beats ?? 0} beats · ${signals.moments ?? 0} moments for ${def.label}`,
+        : `${pluralize(signals.milestones ?? 0, 'milestone')} · ${pluralize(signals.beats ?? 0, 'beat')} · ${pluralize(signals.moments ?? 0, 'moment')} for ${def.label}`,
     };
   }
 
@@ -283,7 +284,7 @@ function evaluateTierStatus(
       counterLabel: `${cur}/${gate.atoms}`,
       detailLabel: unlocked
         ? `Ready for ${def.label}${signals.subjectLabel ? ` — “${signals.subjectLabel}”` : ''}`
-        : `${signals.atomCount ?? 0} atoms · ${signals.entryCount ?? 0} entries for ${def.label}.`,
+        : `${pluralize(signals.atomCount ?? 0, 'atom')} · ${pluralize(signals.entryCount ?? 0, 'entry', 'entries')} for ${def.label}.`,
     };
   }
 
@@ -298,7 +299,7 @@ function evaluateTierStatus(
     counterLabel: `${cur}/${gate.events}`,
     detailLabel: unlocked
       ? `Ready for ${def.label}${signals.subjectLabel ? ` — “${signals.subjectLabel}”` : ''}`
-      : `${signals.eventCount ?? 0} moments · ${signals.uniqueDays ?? 0} days · ${signals.wordCount ?? 0} words. Need more for ${def.label}.`,
+      : `${pluralize(signals.eventCount ?? 0, 'moment')} · ${pluralize(signals.uniqueDays ?? 0, 'day')} · ${pluralize(signals.wordCount ?? 0, 'word')}. Need more for ${def.label}.`,
   };
 }
 

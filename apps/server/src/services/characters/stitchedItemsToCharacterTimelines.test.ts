@@ -48,3 +48,43 @@ describe('stitchedItemsToCharacterTimelines', () => {
     });
   });
 });
+
+describe('round11 Compile traceability', () => {
+  it('journal/event twins dedupe by source alias; textless phantoms drop', () => {
+    const mapped = stitchedItemsToCharacterTimelines([
+      item({
+        id: 'journal:entry-move-in',
+        sourceId: 'entry-move-in',
+        sourceIds: ['entry-move-in', 'event-move-in'],
+        sourceKind: 'journal_entry',
+        title: 'Moved in with my mother',
+        body: 'In June 2025 I moved in with my mother.',
+        userPresence: 'attended',
+      }),
+      item({
+        id: 'event:event-move-in',
+        sourceId: 'event-move-in',
+        sourceIds: ['event-move-in', 'entry-move-in'],
+        sourceKind: 'resolved_event',
+        title: 'Moved in with my mother',
+        userPresence: 'attended',
+      }),
+      item({
+        id: 'event:phantom',
+        sourceId: 'phantom',
+        sourceKind: 'resolved_event',
+        title: '',
+        body: '',
+        userPresence: 'attended',
+      }),
+    ]);
+    expect(mapped.sharedExperiences).toHaveLength(1);
+    expect(mapped.sharedExperiences[0]).toMatchObject({
+      canonicalMomentId: 'entry-move-in',
+      entryId: 'entry-move-in',
+      sourceKind: 'journal_entry',
+      sourceIds: ['entry-move-in', 'event-move-in'],
+    });
+    expect(mapped.summary.sharedCount).toBe(1);
+  });
+});

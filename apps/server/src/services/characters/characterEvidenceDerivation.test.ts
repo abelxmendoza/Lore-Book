@@ -295,3 +295,130 @@ describe('round10 roster evidence — one count/depth for card, list, Info', () 
     expect(derived.relationshipDepth).toBe('mentioned_only');
   });
 });
+
+describe('round11 single connection set + traceable moments + basis', () => {
+  const rosa: EvidenceCharacter = {
+    id: 'char-rosa',
+    name: 'Rosa Alvarez',
+    archetype: 'family',
+    role: 'Mother',
+    relationship_depth: 'mentioned_only',
+    metadata: { relationship_to_user: 'mother', kinship_label: 'Mother', mention_count: 4 },
+  };
+
+  it('connection count: duplicate/possible_family/retired rows are not extra connections', async () => {
+    const { deriveRosterCharacterEvidence, isCountableRelationshipPair } = await import(
+      './characterEvidenceDerivation'
+    );
+    // Card read 1, Info read 2: two rows to self (one possible_family
+    // guess) plus a retired row. One person = one connection.
+    const derived = deriveRosterCharacterEvidence({
+      characters: [self, rosa, friend],
+      relationshipPairs: [
+        { source_character_id: 'char-self', target_character_id: 'char-rosa', status: 'active', relationship_type: 'mother' },
+        { source_character_id: 'char-rosa', target_character_id: 'char-self', status: 'active', relationship_type: 'possible_family' },
+        { source_character_id: 'char-rosa', target_character_id: 'char-marcus', status: 'superseded', relationship_type: 'friend' },
+        { source_character_id: 'char-rosa', target_character_id: 'char-marcus', status: 'inferred', relationship_type: 'acquaintance' },
+      ],
+    }).get('char-rosa')!;
+    expect(derived.connectionIds.sort()).toEqual(['char-marcus', 'char-self']);
+    expect(derived.connectionCount).toBe(2);
+    expect(isCountableRelationshipPair({ status: 'active', relationship_type: 'possible_family' })).toBe(false);
+    expect(isCountableRelationshipPair({ status: 'rejected', relationship_type: 'mother' })).toBe(false);
+    expect(isCountableRelationshipPair({ status: null, relationship_type: 'mother' })).toBe(true);
+  });
+
+  it('dismissed story associations are not connections on any surface', async () => {
+    const { deriveRosterCharacterEvidence } = await import('./characterEvidenceDerivation');
+    const dismissedRosa: EvidenceCharacter = {
+      ...rosa,
+      associated_with_character_ids: ['char-marcus'],
+      metadata: {
+        ...rosa.metadata,
+        dismissed_associated_character_ids: ['char-marcus'],
+      },
+    };
+    const marcus: EvidenceCharacter = {
+      ...friend,
+      associated_with_character_ids: ['char-rosa'],
+    };
+    const derived = deriveRosterCharacterEvidence({
+      characters: [self, dismissedRosa, marcus],
+    });
+    expect(derived.get('char-rosa')!.connectionIds).not.toContain('char-marcus');
+    expect(derived.get('char-marcus')!.connectionIds).not.toContain('char-rosa');
+  });
+
+  it('memory-link twin merges into the journal moment with text/date/source aliases', async () => {
+    const { deriveRosterCharacterEvidence, evidenceMomentTrace } = await import(
+      './characterEvidenceDerivation'
+    );
+    const derived = deriveRosterCharacterEvidence({
+      characters: [self, rosa],
+      // Bare link first (no text/date), journal twin second, resolved
+      // event twin third — one traceable moment, not a phantom + twins.
+      memoryLinks: [{ character_id: 'char-rosa', journal_entry_id: 'entry-move-in' }],
+      journalEntries: [
+        {
+          id: 'entry-move-in',
+          summary: 'Moved in with my mother',
+          content: 'In June 2025 I moved in with my mother.',
+          metadata: {},
+          date: '2025-06-15',
+        },
+      ],
+      resolvedEvents: [
+        {
+          id: 'event-move-in',
+          title: 'Moved in with my mother',
+          summary: 'In June 2025 I moved in with my mother.',
+          people: ['Me', 'Rosa Alvarez'],
+          metadata: { journal_entry_id: 'entry-move-in' },
+          start_time: '2025-06-15',
+        },
+      ],
+    }).get('char-rosa')!;
+    expect(derived.moments).toHaveLength(1);
+    expect(derived.momentCount).toBe(1);
+    const moment = derived.moments[0]!;
+    expect(moment.summary).toContain('moved in with my mother');
+    expect(moment.date).toBe('2025-06-15');
+    const trace = evidenceMomentTrace(moment);
+    expect(trace.canonical_moment_id).toBe('entry-move-in');
+    expect(trace.source_ids.sort()).toEqual(['entry-move-in', 'event-move-in']);
+  });
+
+  it('self card: evidence total and moment count carry an explicit basis', async () => {
+    const { deriveRosterCharacterEvidence } = await import('./characterEvidenceDerivation');
+    const journalEntries = [1, 2, 3, 4].map((n) => ({
+      id: `entry-${n}`,
+      summary: `Moment ${n} with Marcus`,
+      content: `Moment ${n} with Marcus.`,
+      metadata: { character_ids: ['char-self', 'char-marcus'] },
+      date: `2025-0${n}-01`,
+    }));
+    const derived = deriveRosterCharacterEvidence({
+      characters: [self, friend],
+      journalEntries,
+      facts: [
+        { entity_id: 'char-self', fact: 'Marcus is a friend', category: 'social', status: 'active' },
+        { entity_id: 'char-self', fact: 'Lives in Austin', category: 'location', status: 'active' },
+      ],
+    }).get('char-self')!;
+    // 6 evidence (4 moments + 2 facts) vs 4 Moments — labeled, not conflated.
+    expect(derived.memoryCount).toBe(6);
+    expect(derived.momentCount).toBe(4);
+    expect(derived.evidenceBreakdown).toMatchObject({ moments: 4, facts: 2, total: 6 });
+    expect(derived.memoryCountBasis).toBe('distinct_evidence');
+  });
+
+  it('bare memory link with no journal entry is a direct memory, not a moment', async () => {
+    const { deriveRosterCharacterEvidence } = await import('./characterEvidenceDerivation');
+    const derived = deriveRosterCharacterEvidence({
+      characters: [self, rosa],
+      memoryLinks: [{ character_id: 'char-rosa', journal_entry_id: null }],
+    }).get('char-rosa')!;
+    expect(derived.directMemoryCount).toBe(1);
+    expect(derived.momentCount).toBe(0);
+  });
+});

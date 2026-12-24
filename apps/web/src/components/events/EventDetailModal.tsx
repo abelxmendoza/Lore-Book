@@ -7,6 +7,7 @@ import {
   Compass, ImagePlus, Loader2, BookOpen, Plus, Pencil,
 } from 'lucide-react';
 import { Card, CardContent } from '../ui/card';
+import { dayCountLabel } from '../../lib/pluralize';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -1839,7 +1840,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({ event, onClo
                           <div key={idx} className="border border-blue-500/25 bg-blue-500/8 rounded-xl p-4">
                             <div className="flex items-center justify-between mb-2">
                               {link.timeLagDays != null && link.timeLagDays > 0 ? (
-                                <span className="text-[10px] text-blue-300/50">{link.timeLagDays} days before this</span>
+                                <span className="text-[10px] text-blue-300/50">{dayCountLabel(link.timeLagDays)} before this</span>
                               ) : <span />}
                             </div>
                             <button
@@ -1869,7 +1870,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({ event, onClo
                           <div key={idx} className="border border-emerald-500/25 bg-emerald-500/8 rounded-xl p-4">
                             <div className="flex items-center justify-between mb-2">
                               {link.timeLagDays != null && link.timeLagDays > 0 ? (
-                                <span className="text-[10px] text-emerald-300/50">{link.timeLagDays} days after</span>
+                                <span className="text-[10px] text-emerald-300/50">{dayCountLabel(link.timeLagDays)} after</span>
                               ) : <span />}
                             </div>
                             <button

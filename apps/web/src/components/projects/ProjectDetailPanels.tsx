@@ -25,6 +25,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
+import { dayCountLabel } from '../../lib/pluralize';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
@@ -275,7 +276,7 @@ export function ProjectOverviewTab({
             )}
             <div className="flex items-center gap-2 text-sm text-white/60">
               <Sparkles className="h-4 w-4 text-amber-400/80 shrink-0" />
-              <span>{profile.stats.dayCount} days on this arc</span>
+              <span>{dayCountLabel(profile.stats.dayCount)} on this arc</span>
             </div>
             <Badge variant="outline" className={`mt-1 ${statusCfg.badge}`}>
               {profile.currentPhase}

@@ -93,11 +93,38 @@ describe('EntityLorebookCompileControl', () => {
       expect(fetchEntityLorebookSignalsMock).toHaveBeenCalled();
     });
 
-    fireEvent.click(screen.getByTestId('entity-compile-menu').querySelector('button')!);
+    fireEvent.click((await screen.findByTestId('entity-compile-menu')).querySelector('button')!);
     expect(await screen.findByText(/Compile a LoreBook/i)).toBeInTheDocument();
     expect(screen.getByTestId('entity-compile-menu-modal-select-vignette')).not.toBeDisabled();
     expect(screen.getByTestId('entity-compile-menu-modal-select-epic')).toBeDisabled();
     expect(screen.getByText(/^Unlocked$/i)).toBeInTheDocument();
+  });
+
+  it('shows loading instead of zero counts while signals load', async () => {
+    let resolveSignals: (value: { eventCount: number; uniqueDays: number; wordCount: number }) => void =
+      () => undefined;
+    fetchEntityLorebookSignalsMock.mockReturnValue(
+      new Promise((resolve) => { resolveSignals = resolve; }),
+    );
+
+    render(
+      <EntityLorebookCompileControl
+        subjectLabel="Elena"
+        focus={{ characterId: '00000000-0000-4000-8000-000000000002', themes: 'Elena' }}
+        testId="entity-compile"
+      />,
+    );
+
+    // Counts are unknown until the fetch settles: no meter, no locked forms,
+    // no "0 moments" flash.
+    expect(screen.getByTestId('entity-compile-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('lorebook-content-meter')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('entity-compile-menu')).not.toBeInTheDocument();
+
+    resolveSignals({ eventCount: 4, uniqueDays: 1, wordCount: 80 });
+    expect(await screen.findByTestId('entity-compile-menu')).toBeInTheDocument();
+    expect(screen.queryByTestId('entity-compile-loading')).not.toBeInTheDocument();
+    expect(screen.getByTestId('lorebook-content-meter')).toBeInTheDocument();
   });
 
   // Regression: demo/mock character ids (e.g. "kid-mia") don't exist in the

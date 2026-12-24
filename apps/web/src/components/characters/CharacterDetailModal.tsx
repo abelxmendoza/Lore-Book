@@ -1518,6 +1518,9 @@ export const CharacterDetailModal = ({
   const [loadingDetails, setLoadingDetails] = useState(false);
   /** Once details have rendered, background profile-bundle refreshes must not blank the modal. */
   const detailsReadyRef = useRef(false);
+  // State mirror of detailsReadyRef for render: until the detail payload
+  // lands, Info-tab counts are unknown and must not render as zero.
+  const [detailsLoaded, setDetailsLoaded] = useState(false);
   const [loadingMemories, setLoadingMemories] = useState(false);
   const [sharedMemoryCards, setSharedMemoryCards] = useState<MemoryCard[]>([]);
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
@@ -1932,6 +1935,7 @@ export const CharacterDetailModal = ({
 
   useEffect(() => {
     detailsReadyRef.current = false;
+    setDetailsLoaded(false);
     // Seed from the card/list payload immediately so the modal never blanks
     // while profile-bundle / detail fetches run.
     setEditedCharacter(character as CharacterDetail);
@@ -2038,6 +2042,7 @@ export const CharacterDetailModal = ({
     }
 
     detailsReadyRef.current = true;
+    setDetailsLoaded(true);
     setLoadingDetails(false);
   }, [profileBundle]);
 
@@ -2095,6 +2100,7 @@ export const CharacterDetailModal = ({
     const markDetailsReady = () => {
       if (!cancelled) {
         detailsReadyRef.current = true;
+        setDetailsLoaded(true);
         setLoadingDetails(false);
       }
     };
@@ -4122,6 +4128,7 @@ export const CharacterDetailModal = ({
                 focusField={initialFocusField}
                 onFocusFieldHandled={onInitialFocusFieldHandled}
                 isSelfCharacter={isMainCharacter}
+                countsLoading={!detailsLoaded && !isMockDataEnabled}
               />
             )}
 

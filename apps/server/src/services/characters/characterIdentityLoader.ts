@@ -9,7 +9,13 @@ import {
   resolveRelatedPersonType,
 } from '../relationships/relatedPersonType';
 import { displayAvatarUrl } from '../characterAvatarService';
-import { identityEvidenceFallbackFromCharacter } from './characterEvidenceDerivation';
+import {
+  evidenceMomentTrace,
+  identityEvidenceFallbackFromCharacter,
+  isCountableRelationshipPair,
+  type EvidenceBreakdown,
+  type MemoryCountBasis,
+} from './characterEvidenceDerivation';
 import {
   EVIDENCE_CHARACTER_COLUMNS,
   loadRosterCharacterEvidence,
@@ -39,6 +45,11 @@ export type CharacterSharedMemoryRef = {
   recordedAt?: string | null;
   occurrenceStatus?: 'confirmed' | 'range' | 'unresolved';
   canonicalEventId?: string | null;
+  /** Round 11 traceability: stable across journal/event twins. */
+  canonical_moment_id?: string;
+  source_kind?: 'journal_entry' | 'resolved_event' | 'character_memory' | null;
+  source_id?: string | null;
+  source_ids?: string[];
 };
 
 export type CharacterIdentity = {
@@ -87,6 +98,12 @@ export type CharacterIdentity = {
   mention_count?: number;
   direct_memory_count?: number;
   knowledge_count?: number;
+  /** Distinct traceable moments — the Moments basis, not the evidence total. */
+  moment_count?: number;
+  evidence_breakdown?: EvidenceBreakdown;
+  memory_count_basis?: MemoryCountBasis;
+  connection_count?: number;
+  connection_ids?: string[];
   relationship_count: number;
   relationships: CharacterIdentityRelationship[];
   shared_memories: CharacterSharedMemoryRef[];
@@ -312,11 +329,7 @@ export async function loadCharacterIdentity(
   const social_media = metadata.social_media as Record<string, string> | undefined;
   const directRelationships = dedupeRelationshipsByPerson(
     (relationships ?? [])
-      .filter((rel) => {
-        const status = String(rel.status ?? 'active').toLowerCase();
-        if (status === 'superseded' || status === 'deleted' || status === 'inactive') return false;
-        return rel.relationship_type !== 'possible_family';
-      })
+      .filter((rel) => isCountableRelationshipPair(rel))
       .map((rel) => {
         const relatedCharId =
           rel.source_character_id === character.id
@@ -460,7 +473,16 @@ export async function loadCharacterIdentity(
         canonicalEventId: moment.key.startsWith('event:')
           ? moment.key.slice('event:'.length)
           : undefined,
+        ...evidenceMomentTrace(moment),
       }));
+    // Linked refs are journal-backed; stamp their trace too so Compile
+    // can dedupe them against timeline twins by alias overlap.
+    for (const ref of linkedSharedMemories) {
+      ref.canonical_moment_id = ref.canonical_moment_id ?? ref.entry_id;
+      ref.source_kind = ref.source_kind ?? 'journal_entry';
+      ref.source_id = ref.source_id ?? ref.entry_id;
+      ref.source_ids = [...new Set([...(ref.source_ids ?? []), ref.entry_id])];
+    }
     const rosterNameById = new Map(
       (rosterEvidenceRows ?? []).map((row) => [row.id, row.name] as [string, string]),
     );
@@ -469,7 +491,16 @@ export async function loadCharacterIdentity(
         (row) => [row.id, (row.metadata ?? {}) as Record<string, unknown>] as const,
       ),
     );
-    const knownRelatedIds = new Set(allRelationships.map((rel) => rel.character_id));
+    // Round 11: Info renders exactly the derived connection set — the
+    // same set the card counts. Explicit/story rows outside it
+    // (possible_family, retired, dismissed, dangling ids) are not
+    // connections, and the raw relationship-row count no longer floors
+    // the total (duplicate rows to one person read as 2 vs card 1).
+    const connectionIdSet = new Set(detailEvidence.connectionIds);
+    const explicitRelationships = allRelationships.filter((rel) =>
+      connectionIdSet.has(rel.character_id),
+    );
+    const knownRelatedIds = new Set(explicitRelationships.map((rel) => rel.character_id));
     const derivedRelationships: CharacterIdentityRelationship[] = detailEvidence.connectionIds
       .filter((otherId) => !knownRelatedIds.has(otherId))
       .map((otherId) => {
@@ -498,21 +529,24 @@ export async function loadCharacterIdentity(
           status: 'active',
         };
       });
-    const mergedRelationships = [...allRelationships, ...derivedRelationships];
+    const mergedRelationships = [...explicitRelationships, ...derivedRelationships];
     derivedIdentityOverrides = {
       relationship_depth: detailEvidence.relationshipDepth,
-      memory_count: Math.max(memoryCount || 0, detailEvidence.memoryCount),
-      mention_count: Math.max(memoryCount || 0, detailEvidence.mentionCount),
-      direct_memory_count: Math.max(memoryCount || 0, detailEvidence.directMemoryCount),
+      // The derivation already floors by raw memory links; re-maxing
+      // here could only diverge Info from the card.
+      memory_count: detailEvidence.memoryCount,
+      mention_count: detailEvidence.mentionCount,
+      direct_memory_count: detailEvidence.directMemoryCount,
       knowledge_count: detailEvidence.knowledgeCount,
+      moment_count: detailEvidence.momentCount,
+      evidence_breakdown: detailEvidence.evidenceBreakdown,
+      memory_count_basis: detailEvidence.memoryCountBasis,
+      connection_count: detailEvidence.connectionIds.length,
+      connection_ids: detailEvidence.connectionIds,
+      metadata: { ...metadata, mention_count: detailEvidence.mentionCount },
       shared_memories: [...linkedSharedMemories, ...derivedSharedMemories].slice(0, 50),
       relationships: mergedRelationships as CharacterIdentityRelationship[],
-      relationship_count: Math.max(
-        relationshipCount || 0,
-        allRelationships.length,
-        mergedRelationships.length,
-        detailEvidence.connectionIds.length,
-      ),
+      relationship_count: mergedRelationships.length,
     };
   } catch (err) {
     logger.error(
@@ -535,13 +569,17 @@ export async function loadCharacterIdentity(
         mentioned_by_character_ids: character.mentioned_by_character_ids ?? [],
       },
       rawMemoryCount: memoryCount || 0,
-      rawRelationshipCount: Math.max(relationshipCount || 0, allRelationships.length),
+      // Countable, deduped-by-person relationships — never the raw row
+      // count, which counts duplicate/possible_family rows (round 11).
+      rawRelationshipCount: allRelationships.length,
     });
     derivedIdentityOverrides = {
       relationship_depth: fallback.relationshipDepth,
       memory_count: fallback.memoryCount,
       mention_count: fallback.memoryCount,
+      metadata: { ...metadata, mention_count: fallback.memoryCount },
       relationship_count: fallback.relationshipCount,
+      connection_count: fallback.relationshipCount,
     };
   }
 
@@ -583,7 +621,7 @@ export async function loadCharacterIdentity(
     context_of_mention: character.context_of_mention ?? null,
     likelihood_to_meet: character.likelihood_to_meet ?? null,
     memory_count: memoryCount || 0,
-    relationship_count: Math.max(relationshipCount || 0, allRelationships.length),
+    relationship_count: allRelationships.length,
     relationships: allRelationships,
     shared_memories: memories?.length
       ? await (async () => {

@@ -1,4 +1,5 @@
 import { subDays, subMonths, format, differenceInDays } from 'date-fns';
+import { dayCountLabel } from '../lib/pluralize';
 import type { ProjectCardData } from '../components/projects/ProjectProfileCard';
 import type {
   EnrichedProject,
@@ -183,12 +184,12 @@ function buildGenericDemoProfile(project: ProjectCardData): ProjectDetailProfile
       date: project.updated_at,
       body:
         status === 'active'
-          ? `Still active — ${dayCount} days in. LoreBook will surface this when you talk about ${project.name}.`
+          ? `Still active — ${dayCountLabel(dayCount)} in. LoreBook will surface this when you talk about ${project.name}.`
           : status === 'paused'
-            ? `Paused after ${dayCount} days. Mention it again in chat to resume tracking.`
+            ? `Paused after ${dayCountLabel(dayCount)}. Mention it again in chat to resume tracking.`
             : status === 'completed'
-              ? `Finished after ${dayCount} days. Accomplishments stay linked to this project.`
-              : `Abandoned after ${dayCount} days. The story remains — nothing is deleted.`,
+              ? `Finished after ${dayCountLabel(dayCount)}. Accomplishments stay linked to this project.`
+              : `Abandoned after ${dayCountLabel(dayCount)}. The story remains — nothing is deleted.`,
     },
   ];
 

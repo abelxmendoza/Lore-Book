@@ -20,6 +20,9 @@ vi.mock('./supabase', () => ({
 
 vi.mock('./security', () => ({
   addCsrfHeaders: (headers: Record<string, string>) => headers,
+  acquireCsrfToken: vi.fn().mockResolvedValue(null),
+  getCsrfToken: () => null,
+  invalidateCsrfToken: vi.fn(),
 }));
 
 vi.mock('./monitoring', () => ({
@@ -28,13 +31,20 @@ vi.mock('./monitoring', () => ({
 }));
 
 vi.mock('./cache', () => ({
-  apiCache: { get: () => null, set: vi.fn(), deletePattern: vi.fn() },
+  apiCache: {
+    get: () => null,
+    set: vi.fn(),
+    deletePattern: vi.fn(),
+    getInflight: () => null,
+    trackInflight: vi.fn(),
+  },
   generateCacheKey: (u: string) => u,
 }));
 
 vi.mock('../contexts/MockDataContext', () => ({
   getGlobalMockDataEnabled: () => true,
   getBackendUnavailable: vi.fn(() => false),
+  notifyBackendReachable: vi.fn(),
 }));
 
 describe('fetchJson', () => {
@@ -88,6 +98,39 @@ describe('fetchJson', () => {
     expect(result).toEqual(mockPayload);
     expect(fetchSpy).not.toHaveBeenCalled();
     vi.mocked(getBackendUnavailable).mockReturnValue(false);
+  });
+
+  it('dedupes concurrent cache:false GETs (review-count mount burst)', async () => {
+    let resolveFetch: (value: Response) => void = () => undefined;
+    const fetchSpy = vi.fn(
+      () => new Promise<Response>((resolve) => { resolveFetch = resolve; }),
+    );
+    globalThis.fetch = fetchSpy as typeof globalThis.fetch;
+
+    const { fetchJson } = await import('./api');
+    const first = fetchJson<{ items: unknown[] }>('/api/mrq/pending-dedupe-test', undefined, {
+      cache: false,
+      useMockData: false,
+    });
+    const second = fetchJson<{ items: unknown[] }>('/api/mrq/pending-dedupe-test', undefined, {
+      cache: false,
+      useMockData: false,
+    });
+
+    // Let both calls pass the session check and reach the network layer.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    resolveFetch({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      json: async () => ({ items: [1, 2] }),
+      headers: new Headers({ 'content-type': 'application/json' }),
+    } as Response);
+
+    await expect(first).resolves.toEqual({ items: [1, 2] });
+    await expect(second).resolves.toEqual({ items: [1, 2] });
   });
 
   it('throws when backend returns 500 and no mockData is provided', async () => {

@@ -383,3 +383,40 @@ describe('getCharacterQuery', () => {
   });
 
 });
+
+describe('round11 dedupeTraceableMemories', () => {
+  it('counts journal/event twins once and drops textless phantoms', async () => {
+    const { dedupeTraceableMemories } = await import('./characterQueryService');
+    const cards = dedupeTraceableMemories([
+      {
+        id: 'journal:entry-move-in',
+        entry_id: 'entry-move-in',
+        date: '2025-06-15',
+        summary: 'Moved in with my mother',
+        canonical_moment_id: 'entry-move-in',
+        source_kind: 'journal_entry',
+        source_id: 'entry-move-in',
+        source_ids: ['entry-move-in', 'event-move-in'],
+      },
+      {
+        id: 'event:event-move-in',
+        entry_id: 'event:event-move-in',
+        date: '2025-06-15',
+        summary: 'Moved in with my mother',
+        canonicalEventId: 'event-move-in',
+        source_kind: 'resolved_event',
+        source_id: 'event-move-in',
+        source_ids: ['event-move-in'],
+      },
+      { id: 'memory:phantom', entry_id: 'memory:phantom', date: '' },
+      {
+        id: 'journal:entry-austin',
+        entry_id: 'entry-austin',
+        date: '2025-09-01',
+        summary: 'Rosa moved to Austin',
+        source_ids: ['entry-austin'],
+      },
+    ]);
+    expect(cards.map((card) => card.entry_id)).toEqual(['entry-move-in', 'entry-austin']);
+  });
+});

@@ -133,17 +133,43 @@ export async function loadRosterCharacterEvidence(
     const fallback = new Map<string, RosterCharacterEvidence>();
     for (const character of roster) {
       const row = identityEvidenceFallbackFromCharacter({ character });
+      const dismissed = new Set(
+        (Array.isArray(character.metadata?.dismissed_associated_character_ids)
+          ? (character.metadata.dismissed_associated_character_ids as unknown[])
+          : []
+        ).filter((id): id is string => typeof id === 'string'),
+      );
+      const connectionIds = [
+        ...new Set(
+          [
+            ...(character.associated_with_character_ids ?? []),
+            ...(character.mentioned_by_character_ids ?? []),
+          ].filter((id) => id && id !== character.id && !dismissed.has(id)),
+        ),
+      ];
       fallback.set(character.id, {
         memoryCount: row.memoryCount,
         mentionCount: row.memoryCount,
         directMemoryCount: row.memoryCount,
         knowledgeCount: 0,
-        connectionIds: [
-          ...(character.associated_with_character_ids ?? []),
-          ...(character.mentioned_by_character_ids ?? []),
-        ].filter((id) => id && id !== character.id),
+        perceptionCount: 0,
+        connectionIds,
+        connectionCount: connectionIds.length,
+        momentCount: 0,
         moments: [],
         relationshipDepth: row.relationshipDepth,
+        evidenceBreakdown: {
+          moments: 0,
+          facts: 0,
+          perceptions: 0,
+          directMemories: row.memoryCount,
+          stampedFloor: row.memoryCount,
+          canonicalEventFloor: 0,
+          rawMemoryFloor: 0,
+          derivedEvidence: 0,
+          total: row.memoryCount,
+        },
+        memoryCountBasis: 'stamped_floor',
       });
     }
     return fallback;

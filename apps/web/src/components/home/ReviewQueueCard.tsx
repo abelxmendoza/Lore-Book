@@ -29,7 +29,11 @@ import { countUnresolvedTimelineMemories } from '../../lib/reviewQueueCounts';
  */
 export function ReviewQueueCard() {
   const navigate = useNavigate();
-  const { summary, loading } = useDiscoverySummary();
+  const { summary, loading, pendingProposalsLoading } = useDiscoverySummary();
+  // Gate proposals on the MRQ read alone, not the whole discovery summary:
+  // the summary's slowest endpoint (biography/discovery aggregate) used to
+  // hold the entire review card in its loading state.
+  const proposalsLoading = pendingProposalsLoading ?? loading;
   const [unverifiedClaims, setUnverifiedClaims] = useState<number | null>(null);
   const [claimsError, setClaimsError] = useState(false);
   const [cardReviews, setCardReviews] = useState<number | null>(null);
@@ -69,7 +73,7 @@ export function ReviewQueueCard() {
     (cardReviews ?? 0) +
     (timelineDateQueue ?? 0);
   const stillLoading =
-    loading ||
+    proposalsLoading ||
     (unverifiedClaims === null && !claimsError) ||
     (cardReviews === null && !cardReviewsError) ||
     (timelineDateQueue === null && !timelineError);

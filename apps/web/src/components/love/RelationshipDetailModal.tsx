@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { X, Heart, Calendar, TrendingUp, TrendingDown, AlertTriangle, CheckCircle, MessageSquare, BarChart3, List, Clock, Activity, RefreshCw, Sparkles, GitBranch, Trash2, Baby, History, Pencil } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
+import { dayCountLabel } from '../../lib/pluralize';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../ui/tabs';
@@ -1483,7 +1484,7 @@ export const RelationshipDetailModal = ({
                         )}
                       </p>
                       {drift.timeSinceLastMentionDays != null && drift.timeSinceLastMentionDays < 999 && (
-                        <p className="text-xs text-white/40">{drift.timeSinceLastMentionDays} days since last mention</p>
+                        <p className="text-xs text-white/40">{dayCountLabel(drift.timeSinceLastMentionDays)} since last mention</p>
                       )}
                     </div>
                     {(drift.driftType === 'breaking_up') && (

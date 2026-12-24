@@ -33,6 +33,7 @@ function mockCounts(proposals: number, unverifiedClaims: number, cardReviews = 0
       currentChapter: null,
     },
     loading: false,
+    pendingProposalsLoading: false,
   });
   vi.mocked(fetchCareerSummary).mockResolvedValue({
     stats: { unverifiedClaims },

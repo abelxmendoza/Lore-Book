@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dedupeRoleLabel,
   formatFamilyMemberDisplayName,
   formatFamilyMemberSubtitle,
   resolveLegalPersonName,
@@ -71,5 +72,31 @@ describe('formatFamilyMemberDisplayName', () => {
         kinship_title: 'Mom',
       }),
     ).toBeNull();
+  });
+});
+
+describe('dedupeRoleLabel', () => {
+  it('drops the role when the display name already encodes it', () => {
+    // "Mom (Elena) · mom" — the duplicate fresh users saw.
+    expect(dedupeRoleLabel('Mom (Elena)', 'mom')).toBeNull();
+    expect(dedupeRoleLabel('Mom (Elena)', 'Mom')).toBeNull();
+    expect(dedupeRoleLabel('Mom (Elena)', 'mother')).toBeNull();
+    expect(dedupeRoleLabel('Dad (Marcus)', 'dad')).toBeNull();
+    expect(dedupeRoleLabel('Aunt Grace', 'aunt')).toBeNull();
+    expect(dedupeRoleLabel('Step Dad Ben', 'step dad')).toBeNull();
+    expect(dedupeRoleLabel('Elena', 'Elena')).toBeNull();
+  });
+
+  it('keeps a role label that adds information', () => {
+    expect(dedupeRoleLabel('Elena', 'mom')).toBe('mom');
+    expect(dedupeRoleLabel('Elena Chen', 'Mom')).toBe('Mom');
+    expect(dedupeRoleLabel('Jamie', 'cousin')).toBe('cousin');
+  });
+
+  it('handles missing labels', () => {
+    expect(dedupeRoleLabel('Elena', '')).toBeNull();
+    expect(dedupeRoleLabel('Elena', null)).toBeNull();
+    expect(dedupeRoleLabel('Elena', undefined)).toBeNull();
+    expect(dedupeRoleLabel('', 'mom')).toBe('mom');
   });
 });

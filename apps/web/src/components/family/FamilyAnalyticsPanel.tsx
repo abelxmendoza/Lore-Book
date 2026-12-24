@@ -1,4 +1,5 @@
 import { TrendingUp, TrendingDown, Minus, Heart } from 'lucide-react';
+import { dedupeRoleLabel } from '../../lib/familyMemberDisplay';
 
 export type RelationshipAnalyticDTO = {
   characterId: string;
@@ -47,7 +48,9 @@ export function FamilyAnalyticsPanel({ analytics, onMemberClick }: Props) {
             >
               <div className="min-w-0">
                 <p className="text-sm font-medium text-white truncate">{a.name}</p>
-                {a.kinshipLabel && <p className="text-xs text-white/40">{a.kinshipLabel}</p>}
+                {dedupeRoleLabel(a.name, a.kinshipLabel) && (
+                  <p className="text-xs text-white/40">{dedupeRoleLabel(a.name, a.kinshipLabel)}</p>
+                )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <TrendIcon trend={a.trend} />

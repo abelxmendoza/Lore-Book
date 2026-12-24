@@ -1,6 +1,7 @@
 import React from 'react';
 import { X, Calendar, Clock, AlertCircle, Sparkles, ArrowRight } from 'lucide-react';
 import { format, parseISO, differenceInDays } from 'date-fns';
+import { dayCountLabel } from '../../lib/pluralize';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 
@@ -80,7 +81,7 @@ export const VoidDetailsModal: React.FC<VoidDetailsModalProps> = ({
               </div>
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-yellow-400" />
-                <span className="text-sm">{voidPeriod.durationDays} days</span>
+                <span className="text-sm">{dayCountLabel(voidPeriod.durationDays)}</span>
               </div>
               <div className={`px-2 py-1 rounded text-xs font-semibold ${getSignificanceColor()}`}>
                 {voidPeriod.significance.toUpperCase()} PRIORITY
