@@ -179,6 +179,10 @@ export function deriveRelationshipDepth(
     consider('close');
   for (const t of evidence.relationshipTypes ?? []) considerValue(t, !familyExcluded);
   considerValue(meta.relationship_type, !familyExcluded);
+  considerValue(meta.type, !familyExcluded);
+  considerValue(meta.relationship, !familyExcluded);
+  considerValue(meta.relationship_kind, !familyExcluded);
+  if (!familyExcluded && typeof meta.summary === 'string' && KIN_PHRASE.test(meta.summary)) consider('close');
 
   const archetypes = String(evidence.archetype ?? '')
     .split(',')

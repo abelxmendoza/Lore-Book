@@ -1160,10 +1160,10 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
       // resolved events list people by id, name, or "Me". Derive counts
       // from every source, distinct by moment, so a person whose only
       // record is a move-in moment does not read as zero everything.
-      const [{ data: journalMomentsData }, { data: resolvedMomentsData }] = await Promise.all([
+      const [{ data: journalMomentsData, error: journalMomentsError }, { data: resolvedMomentsData }] = await Promise.all([
         supabaseAdmin
           .from('journal_entries')
-          .select('id, title, content, metadata, created_at')
+          .select('id, summary, content, metadata, created_at, date')
           .eq('user_id', req.user!.id)
           .order('created_at', { ascending: false })
           .limit(1000),
@@ -1174,6 +1174,7 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
           .order('created_at', { ascending: false })
           .limit(1000),
       ]);
+      if (journalMomentsError) logger.error({ err: journalMomentsError }, 'journal moments query failed — character evidence degraded');
       const momentDedupeKey = (title: unknown, date: unknown): string | undefined => {
         const normalizedTitle = String(title ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
         if (!normalizedTitle) return undefined;
@@ -1191,18 +1192,18 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
           // Round 6: a moment naming Rosa in its text is her memory even
           // when no pipeline stamped character_ids (0 memories bug).
           ...journalMentionRefs(
-            `${entry.title ?? ''} ${typeof entry.content === 'string' ? entry.content : ''}`,
+            `${entry.summary ?? ''} ${typeof entry.content === 'string' ? entry.content : ''}`,
             charactersData,
           ),
         ].filter((ref): ref is string => typeof ref === 'string' && ref.trim().length > 0);
         if (refs.length === 0) continue;
         derivedMoments.push({
           key: `journal:${entry.id}`,
-          dedupeKey: momentDedupeKey(entry.title, entry.created_at),
+          dedupeKey: momentDedupeKey(entry.summary ?? entry.content, entry.date ?? entry.created_at),
           peopleRefs: refs,
-          title: entry.title ?? null,
+          title: entry.summary ?? null,
           summary: typeof entry.content === 'string' ? entry.content.slice(0, 240) : null,
-          date: entry.created_at ?? null,
+          date: entry.date ?? entry.created_at ?? null,
           entryId: entry.id,
         });
       }

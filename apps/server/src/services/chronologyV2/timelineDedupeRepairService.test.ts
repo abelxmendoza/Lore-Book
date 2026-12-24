@@ -367,3 +367,24 @@ describe('round6 repair twins', () => {
     expect(s.timelineDuplicateGroups).toBe(0);
   });
 });
+
+describe('round7 live shapes', () => {
+  it('paraphrase twins same month dedupe (Rosa/Harbor live pattern)', () => {
+    const rows=[
+      journal({id:'a',content:'My mother Rosa, 58, moved into my house in June 2025 after dinner with family.',date:'2025-06-01T00:00:00+00:00',time_precision:'month',metadata:{time_precision:'month'}}),
+      journal({id:'b',content:'Rosa my mother moved into my house during June 2025, family dinner together.',date:'2025-06-15T00:00:00+00:00',time_precision:'approximate',metadata:{}}),
+    ];
+    expect(planJournalDedupe(rows,NOW).groups).toHaveLength(1);
+  });
+  it('exact UTC-midnight snaps to day precision (Mar3 label)', () => {
+    const r=planPrecisionRepair({storedStart:'2025-03-03T00:00:00+00:00',columnPrecision:'exact',metadata:{}});
+    expect(r?.columnPrecision).toBe('day'); expect(r?.calendarDate).toBe('2025-03-03');
+  });
+  it('distinct same-month events do not merge', () => {
+    const rows=[
+      journal({id:'a',content:'Started nursing job at Harbor Clinic downtown Seattle.',date:'2025-03-03T00:00:00+00:00',time_precision:'day'}),
+      journal({id:'b',content:'Ran marathon training long run along waterfront pier.',date:'2025-03-03T00:00:00+00:00',time_precision:'day'}),
+    ];
+    expect(planJournalDedupe(rows,NOW).groups).toHaveLength(0);
+  });
+});

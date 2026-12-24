@@ -207,7 +207,14 @@ export function planPrecisionRepair(input: {
   if (!storedStart) return null;
   const m = input.metadata ?? {};
   let precision = claimedPrecision(input.columnPrecision, m);
-  if (precision === 'exact' || precision === 'time_of_day') return null;
+  if (precision === 'exact' || precision === 'time_of_day') {
+    // Schema-default exact at UTC midnight is a calendar date, not a clock
+    // time (Mar 3 stored, Mar 2 labeled). Snap to day precision.
+    if (/T00:00:00(\.\d+)?(Z|\+00:00)$/.test(storedStart) && metadataCalendarDate(m)) precision='day';
+    else if (/T00:00:00(\.\d+)?(Z|\+00:00)$/.test(storedStart)) {
+      return {startIso:`${storedStart.slice(0,10)}T00:00:00.000Z`,endIso:input.storedEnd??null,columnPrecision:'day',metadataPrecision:'date',calendarDate:storedStart.slice(0,10)};
+    } else return null;
+  }
   const metaDate = metadataCalendarDate(m);
   // Round 6: metadata names the calendar day but precision drifted to
   // approximate/unknown/missing (refile copy stored at recording date).
@@ -366,6 +373,23 @@ function sameFact(aText: string, a: Period, bText: string, b: Period): boolean {
   return overlaps && (a.coarse || b.coarse);
 }
 
+/** Extraction paraphrases one fact two ways ("Rosa, 58, called…" vs
+ *  "My mother Rosa moved…"): exact-text keys miss, detector says 0 while
+ *  timeline shows twins. Same/overlapping period + high token containment
+ *  is one fact. */
+const STOP=new Set(['the','and','with','from','that','this','into','about','after','before','during','their','there','would','could','should','have','been','were','will','just','also','then','than','them','they','your','yours','mine','ours']);
+export function nearDuplicateText(a:string,b:string):boolean{
+  const tok=(t:string)=>new Set(t.split(' ').filter(w=>w.length>=4&&!STOP.has(w)));
+  const A=tok(a),B=tok(b);
+  if(A.size<4||B.size<4) return false;
+  const overlap=[...A].filter(w=>B.has(w)).length;
+  return overlap>=4 && overlap/Math.min(A.size,B.size)>=0.6;
+}
+function periodsAgree(a:Period,b:Period):boolean{
+  if(!a||!b) return false;
+  if(a.start===b.start&&a.end===b.end) return true;
+  return a.start<=b.end&&b.start<=a.end&&(a.coarse||b.coarse);
+}
 function groupDuplicates<T extends { id: string }>(
   rows: T[],
   textOf: (row: T) => string,
@@ -392,6 +416,11 @@ function groupDuplicates<T extends { id: string }>(
     if (text) byText.set(text, [...(byText.get(text) ?? []), row]);
     const identity = extraIdentityOf(row);
     if (identity) byIdentity.set(identity, [...(byIdentity.get(identity) ?? []), row]);
+  }
+  // Near-duplicate paraphrases in same period (round 7 live twins).
+  for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){
+    const a=rows[i]!,b=rows[j]!;
+    if(periodsAgree(periodOf(a),periodOf(b))&&nearDuplicateText(textOf(a),textOf(b)))union(a.id,b.id);
   }
   for (const group of byText.values()) {
     for (let i = 0; i < group.length; i += 1) {

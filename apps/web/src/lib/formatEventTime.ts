@@ -39,6 +39,10 @@ export function formatEventTime(event: TemporalEventLike, opts: { full?: boolean
   const utc = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12));
   switch (temporal_precision) {
     case 'exact':
+      // UTC-midnight exact is a calendar date (schema default precision),
+      // not a real clock time — local format shifts Mar 3 to Mar 2.
+      if (d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0)
+        return approx + format(utc, opts.full ? 'EEEE, MMMM d, yyyy' : 'MMM d, yyyy');
       return approx + format(d, opts.full ? 'EEEE, MMMM d, yyyy · h:mm a' : 'MMM d, yyyy h:mm a');
     case 'time_of_day':
     case 'date':
@@ -54,6 +58,6 @@ export function formatEventTime(event: TemporalEventLike, opts: { full?: boolean
     default:
       // Legacy rows without precision metadata: show the date but never the
       // fabricated clock time.
-      return approx + format(d, opts.full ? 'EEEE, MMMM d, yyyy' : 'MMM d, yyyy');
+      return approx + format(d.getUTCHours()===0&&d.getUTCMinutes()===0?utc:d, opts.full ? 'EEEE, MMMM d, yyyy' : 'MMM d, yyyy');
   }
 }
