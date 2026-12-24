@@ -157,7 +157,7 @@ export const fetchJson = async <T>(
         else userSignal.addEventListener('abort', () => controller.abort(), { once: true });
       }
 
-      let res = await fetch(url, { headers: buildHeaders(token), ...init, signal: controller.signal });
+      let res = await fetch(url, { ...init, headers: buildHeaders(token), signal: controller.signal });
 
       // 401 with a token usually means the access token expired while the tab
       // was asleep (session restored from storage as "authenticated", refresh
@@ -175,7 +175,7 @@ export const fetchJson = async <T>(
             },
             options?.timeoutMs ?? config.api.timeout
           );
-          res = await fetch(url, { headers: buildHeaders(freshToken), ...init, signal: controller.signal });
+          res = await fetch(url, { ...init, headers: buildHeaders(freshToken), signal: controller.signal });
         }
       }
 

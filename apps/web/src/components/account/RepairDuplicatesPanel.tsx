@@ -23,7 +23,6 @@ async function runRepair(dryRun: boolean): Promise<RepairSummary> {
     '/api/chronology/repair-dedupe',
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(dryRun ? { dry_run: true } : {}),
     },
   );

@@ -159,4 +159,18 @@ describe('fetchJson 401 self-heal', () => {
     await expect(requests).resolves.toEqual([{ ok: true }, { ok: true }, { ok: true }]);
     expect(supabase.auth.refreshSession).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps Authorization when caller passes its own headers', async () => {
+    mockSession('tok123');
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, { ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    await fetchJson('/api/chronology/repair-dedupe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dry_run: true }),
+    });
+    const headers = fetchMock.mock.calls[0][1].headers;
+    expect(headers.Authorization).toBe('Bearer tok123');
+    expect(headers['Content-Type']).toBe('application/json');
+  });
 });
