@@ -203,3 +203,32 @@ describe('projectCanonicalTimeline — identical journal dedupe (round 3)', () =
     expect(canonical).toHaveLength(2);
   });
 });
+
+describe('round6 identical twins', () => {
+  it('month copy + day copy identical Rosa text collapse to one', () => {
+    const body='My mother Rosa moved to Austin in June 2025.';
+    const {canonical}=projectCanonicalTimeline([
+      baseItem({id:'moment:a',sourceId:'a',sourceKind:'journal_entry',sortTime:'2025-06-01T00:00:00.000Z',title:'Rosa',body,timePrecision:'month'}),
+      baseItem({id:'moment:b',sourceId:'b',sourceKind:'journal_entry',sortTime:'2025-06-15T00:00:00.000Z',title:'Rosa',body,timePrecision:'day'}),
+    ]);
+    expect(canonical).toHaveLength(1);
+    expect(canonical[0]!.sourceIds).toEqual(expect.arrayContaining(['a','b']));
+  });
+  it('recording-dated Harbor refile copy does not show as second moment', () => {
+    const body='I started working as a nurse at Harbor Clinic on March 3, 2025.';
+    const {canonical,unresolved}=projectCanonicalTimeline([
+      baseItem({id:'moment:a',sourceId:'a',sourceKind:'journal_entry',sortTime:'2025-03-03T00:00:00.000Z',title:'Harbor',body,timePrecision:'day'}),
+      baseItem({id:'moment:b',sourceId:'b',sourceKind:'journal_entry',sortTime:'2026-12-22T00:00:00.000Z',title:'Harbor',body,timePrecision:'approximate',timeConfidence:0.1,temporalSource:'recording_fallback',occurredAt:null,recordedAt:'2026-12-22T00:00:00.000Z'}),
+    ]);
+    expect(canonical).toHaveLength(1);
+    expect(unresolved).toHaveLength(0);
+  });
+  it('grounded recurring identical text on distinct days stays two', () => {
+    const body='I went to Harbor Clinic for a checkup today.';
+    const {canonical}=projectCanonicalTimeline([
+      baseItem({id:'moment:a',sourceId:'a',sourceKind:'journal_entry',sortTime:'2025-03-03T00:00:00.000Z',title:'Harbor',body,timePrecision:'day'}),
+      baseItem({id:'moment:b',sourceId:'b',sourceKind:'journal_entry',sortTime:'2026-12-22T00:00:00.000Z',title:'Harbor',body,timePrecision:'day'}),
+    ]);
+    expect(canonical).toHaveLength(2);
+  });
+});

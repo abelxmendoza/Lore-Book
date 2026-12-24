@@ -143,6 +143,32 @@ export function resolvePersonRefs(
   return resolved;
 }
 
+/** Character ids uniquely named (name/alias, word-boundary) in journal text. */
+export function journalMentionRefs(
+  text: string,
+  characters: EvidenceCharacter[],
+): string[] {
+  if (!text.trim()) return [];
+  const hay = ` ${text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()} `;
+  const owners = new Map<string, Set<string>>();
+  for (const c of characters) {
+    for (const label of [c.name, ...(c.alias ?? [])]) {
+      if (!label || label.trim().length < 3) continue;
+      const key = label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      if (RESERVED_SELF_REFS.has(key)) continue;
+      owners.set(key, new Set([...(owners.get(key) ?? []), c.id]));
+    }
+  }
+  const refs: string[] = [];
+  for (const [key, ids] of owners) {
+    if (ids.size !== 1) continue; // ambiguous name -> nobody
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}([^\\p{L}\\p{N}]|$)`, 'u').test(hay))
+      refs.push([...ids][0]!);
+  }
+  return refs;
+}
+
 export function deriveCharacterEvidence(input: {
   characters: EvidenceCharacter[];
   /** Journal-linked memory rows (character_memories). */
@@ -254,6 +280,7 @@ export function deriveCharacterEvidence(input: {
         archetype: character.archetype ?? null,
         role: character.role ?? null,
         metadata: character.metadata ?? null,
+        tags: (character as { tags?: string[] | null }).tags ?? [],
       });
       if (depth && depth !== 'mentioned_only') connect(character.id, self.id);
     }

@@ -299,3 +299,10 @@ describe('diagnostics', () => {
     expect(diag.warnings).not.toContain('entity_modal_local_day_mismatch');
   });
 });
+
+describe('round6 calendar-date day label', () => {
+  it('day-precision UTC midnight stays Mar 3 in Pacific, not Mar 2', () => {
+    const p=projectTemporalItem(item({id:'harbor',occurredAt:'2025-03-03T00:00:00.000Z',sortTime:'2025-03-03T00:00:00.000Z',timePrecision:'day'}),LA,NOW);
+    expect(p.userLocalStartDay).toBe('2025-03-03');
+  });
+});

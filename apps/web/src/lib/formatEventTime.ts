@@ -42,6 +42,8 @@ export function formatEventTime(event: TemporalEventLike, opts: { full?: boolean
       return approx + format(d, opts.full ? 'EEEE, MMMM d, yyyy · h:mm a' : 'MMM d, yyyy h:mm a');
     case 'time_of_day':
     case 'date':
+    case 'day':
+    case 'approximate':
       return approx + format(utc, opts.full ? 'EEEE, MMMM d, yyyy' : 'MMM d, yyyy');
     case 'month':
       return approx + format(utc, 'MMMM yyyy');

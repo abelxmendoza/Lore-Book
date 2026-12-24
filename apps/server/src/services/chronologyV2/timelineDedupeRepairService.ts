@@ -105,6 +105,7 @@ export type TimelineRepairSummary = {
   chronologyIndexSynced: number;
   timelineEventsScanned: number;
   timelineEventsArchived: number;
+  timelineDuplicateGroups: number;
   journalBackfill: unknown | null;
   journalBackfillError: string | null;
   groups: { journal: DedupeGroupPlan[]; resolved: DedupeGroupPlan[]; timelineEvents: DedupeGroupPlan[] };
@@ -205,10 +206,16 @@ export function planPrecisionRepair(input: {
   const { storedStart } = input;
   if (!storedStart) return null;
   const m = input.metadata ?? {};
-  const precision = claimedPrecision(input.columnPrecision, m);
-  if (!precision || precision === 'exact' || precision === 'time_of_day') return null;
-
+  let precision = claimedPrecision(input.columnPrecision, m);
+  if (precision === 'exact' || precision === 'time_of_day') return null;
   const metaDate = metadataCalendarDate(m);
+  // Round 6: metadata names the calendar day but precision drifted to
+  // approximate/unknown/missing (refile copy stored at recording date).
+  // The metadata day is authoritative; snap to it as day precision.
+  if ((!precision || precision === 'approximate' || precision === 'unknown') && metaDate) {
+    precision = 'day';
+  }
+  if (!precision) return null;
   const storedDay = storedStart.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(storedDay)) return null;
 
@@ -351,7 +358,9 @@ function rowPeriod(date: string | null, precision: string | null | undefined): P
 function sameFact(aText: string, a: Period, bText: string, b: Period): boolean {
   if (!aText || aText !== bText) return false;
   if (!a && !b) return aText.length >= 24;
-  if (!a || !b) return false;
+  // One grounded + one ungrounded/recording-dated copy of identical
+  // substantial text is one fact (round 6 Harbor twin).
+  if (!a || !b) return aText.length >= 24;
   if (a.start === b.start && a.end === b.end) return true;
   const overlaps = a.start <= b.end && b.start <= a.end;
   return overlaps && (a.coarse || b.coarse);
@@ -482,6 +491,21 @@ function pickKeeper<T extends { id: string; created_at?: string | null }>(
   })[0]!;
 }
 
+function journalPeriod(r: JournalRepairRow): Period {
+  const m = meta(r);
+  const metaDate = metadataCalendarDate(m);
+  const storedDay = (r.date ?? '').slice(0, 10);
+  const createdDay = (r.created_at ?? '').slice(0, 10);
+  const recordingDated =
+    !!storedDay && storedDay === createdDay &&
+    ((r.time_confidence ?? 1) < 0.3 ||
+      r.time_precision === 'approximate' || r.time_precision === 'unknown' ||
+      (!!metaDate && metaDate !== storedDay));
+  if (recordingDated && !metaDate) return null;
+  if (metaDate && metaDate !== storedDay) return rowPeriod(metaDate, 'day');
+  return rowPeriod(r.date, claimedPrecision(r.time_precision, m));
+}
+
 export function planJournalDedupe(
   rows: JournalRepairRow[],
   now: Date,
@@ -490,7 +514,7 @@ export function planJournalDedupe(
   const groups = groupDuplicates(
     active,
     (r) => normalizeJournalContent(r.content ?? ''),
-    (r) => rowPeriod(r.date, claimedPrecision(r.time_precision, meta(r))),
+    (r) => journalPeriod(r),
     (r) => {
       const unitId = meta(r).extracted_unit_id;
       return typeof unitId === 'string' && unitId ? `unit:${unitId}` : null;
@@ -502,7 +526,7 @@ export function planJournalDedupe(
     const keeper = pickKeeper(group, (r) =>
       keeperScore({
         confidence: typeof r.time_confidence === 'number' ? r.time_confidence : 0.5,
-        coarse: rowPeriod(r.date, claimedPrecision(r.time_precision, meta(r)))?.coarse ?? false,
+        coarse: journalPeriod(r)?.coarse ?? false,
         reviewPending: isReviewPending(r.metadata),
         provenanceCount: Object.values(provenanceOf(meta(r))).flat().length,
         createdAt: r.created_at ?? null,
@@ -871,6 +895,7 @@ export async function repairTimelineDuplicates(
     chronologyIndexSynced: indexRows.length,
     timelineEventsScanned: timelineEventRows.length,
     timelineEventsArchived: timelineDedupe.groups.reduce((n,g)=>n+g.loserIds.length,0),
+    timelineDuplicateGroups: timelineDedupe.groups.length,
     journalBackfill,
     journalBackfillError,
     groups: { journal: journalDedupe.groups, resolved: resolvedDedupe.groups, timelineEvents: timelineDedupe.groups },

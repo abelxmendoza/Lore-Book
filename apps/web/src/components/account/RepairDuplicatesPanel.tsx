@@ -8,6 +8,7 @@ export type RepairSummary = {
   resolvedScanned: number;
   timelineEventsScanned?: number;
   timelineEventsArchived?: number;
+  timelineDuplicateGroups?: number;
   journalDuplicateGroups: number;
   journalArchived: number;
   resolvedDuplicateGroups: number;
@@ -33,14 +34,14 @@ async function runRepair(dryRun: boolean): Promise<RepairSummary> {
 }
 
 function Counts({ summary, verb }: { summary: RepairSummary; verb: string }) {
-  const groups = summary.journalDuplicateGroups + summary.resolvedDuplicateGroups;
+  const groups = summary.journalDuplicateGroups + summary.resolvedDuplicateGroups + (summary.timelineDuplicateGroups ?? 0);
   const archived = summary.journalArchived + summary.resolvedArchived + (summary.timelineEventsArchived ?? 0);
   return (
     <ul className="text-sm text-white/60 space-y-1 tabular-nums">
       <li>{groups} duplicate group{groups === 1 ? '' : 's'} {verb} ({archived} duplicate cop{archived === 1 ? 'y' : 'ies'} to archive)</li>
       <li>{summary.precisionRepaired} date{summary.precisionRepaired === 1 ? '' : 's'} {verb === 'found' ? 'needing' : 'given'} clearer precision</li>
       <li>{summary.plannedRepaired} planned item{summary.plannedRepaired === 1 ? '' : 's'} {verb === 'found' ? 'needing' : 'given'} repair</li>
-      <li className="text-white/35">Scanned {summary.journalScanned} journal entries and {summary.resolvedScanned + (summary.timelineEventsScanned ?? 0)} timeline events.</li>
+      <li className="text-white/35">Scanned {summary.journalScanned} journal entries, {summary.resolvedScanned} resolved events and {summary.timelineEventsScanned ?? 0} timeline events.</li>
     </ul>
   );
 }
@@ -64,8 +65,12 @@ export function RepairDuplicatesPanel() {
     try {
       const summary = await runRepair(true);
       setPreview(summary);
+      // Round 6: timeline-event twins alone must reach confirm — omitting
+      // timelineEventsArchived made dry-run report "no duplicates" and the
+      // repair never ran.
       const actionable =
         summary.journalArchived + summary.resolvedArchived +
+        (summary.timelineEventsArchived ?? 0) +
         summary.precisionRepaired + summary.plannedRepaired;
       setPhase(actionable > 0 ? 'confirm' : 'done');
     } catch (e: any) {

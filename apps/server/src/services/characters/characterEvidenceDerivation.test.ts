@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   deriveCharacterEvidence,
   findSelfCharacter,
+  journalMentionRefs,
   resolvePersonRefs,
   type EvidenceCharacter,
 } from './characterEvidenceDerivation';
@@ -122,5 +123,14 @@ describe('deriveCharacterEvidence', () => {
     expect(elena.directMemoryCount).toBe(1);
     expect(elena.memoryCount).toBe(3);
     expect(elena.knowledgeCount).toBe(1);
+  });
+});
+
+describe('round6 journalMentionRefs', () => {
+  it('unique name in journal text counts as her memory; ambiguous does not', () => {
+    const rosa={id:'rosa',name:'Rosa',metadata:{}};
+    expect(journalMentionRefs('My mother Rosa moved to Austin in June 2025.',[rosa])).toEqual(['rosa']);
+    expect(journalMentionRefs('Rosa moved.',[rosa,{id:'rosa2',name:'Rosa',metadata:{}}])).toEqual([]);
+    expect(journalMentionRefs('Rosalind moved.',[rosa])).toEqual([]);
   });
 });
