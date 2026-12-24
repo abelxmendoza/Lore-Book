@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { projectCanonicalTimeline } from '../chronologyAuthority/canonicalTimelineProjector';
 import {
   planJournalDedupe,
+  planTimelineEventDedupe,
   planPrecisionRepair,
   repairTimelineDuplicates,
   type JournalRepairRow,
@@ -329,5 +330,15 @@ describe('canonical projector archived exclusion', () => {
     expect(result.canonical.map((i) => i.sourceId)).toEqual(['keeper']);
     expect(result.unresolved.map((i) => i.sourceId)).not.toContain('dupe');
     expect(result.excluded.map((i) => i.sourceId)).toContain('dupe');
+  });
+});
+
+describe('planTimelineEventDedupe (round5)', () => {
+  it('archives timeline_event twin of journal fact, scans when resolved empty', () => {
+    const j=[journal({id:'j1',content:'My mother Rosa moved to Austin in June 2025'})];
+    const rows=[{id:'t1',title:'Family Move — Rosa to Austin',description:'Rosa moved to Austin.',event_date:'2025-06-01T00:00:00.000Z',occurred_at:'2025-06-01T00:00:00.000Z',metadata:{}}];
+    const {groups,patches}=planTimelineEventDedupe(rows,j,NOW);
+    expect(groups).toHaveLength(1);
+    expect((patches.get('t1')!.metadata as any).archived).toBe(true);
   });
 });

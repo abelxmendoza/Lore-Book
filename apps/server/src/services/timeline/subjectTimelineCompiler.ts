@@ -599,7 +599,35 @@ export function compileSubjectTimeline(input: {
     keep.evidenceCount = Math.max(keep.evidenceCount, keep.source_ids.length);
     compiledByKey.set(key, keep);
   }
-  const compiled = [...compiledByKey.values()];
+  // Undated identical-text copies merge into their dated twin; cross-source
+  // paraphrases same day with strong token overlap merge too.
+  const mergedList: CompiledSubjectTimelineEvent[] = [];
+  for (const event of compiledByKey.values()) {
+    const text = normalizeNameKey(event.content || event.title).replace(/[^a-z0-9]+/g, ' ').trim();
+    const tokens = new Set(text.split(' ').filter((w) => w.length >= 5));
+    const host = mergedList.find((h) => {
+      const hText = normalizeNameKey(h.content || h.title).replace(/[^a-z0-9]+/g, ' ').trim();
+      if (text && text === hText && (!event.start_time || !h.start_time)) return true;
+      if (!event.start_time || !h.start_time) return false;
+      if (event.start_time.slice(0, 10) !== h.start_time.slice(0, 10) &&
+          event.start_time.slice(0, 7) !== h.start_time.slice(0, 7)) return false;
+      const hTokens = hText.split(' ').filter((w) => w.length >= 5);
+      if (!hTokens.length || !tokens.size) return false;
+      const overlap = hTokens.filter((w) => tokens.has(w)).length;
+      return overlap >= 2 && overlap / Math.min(hTokens.length, tokens.size) >= 0.5 &&
+        event.start_time.slice(0, 10) === h.start_time.slice(0, 10);
+    });
+    if (host) {
+      const keep = !host.start_time && event.start_time ? event : host;
+      const drop = keep === event ? host : event;
+      keep.source_ids = [...new Set([...keep.source_ids, ...drop.source_ids])];
+      keep.evidenceCount = Math.max(keep.evidenceCount, keep.source_ids.length);
+      if (keep === event) mergedList[mergedList.indexOf(host)] = event;
+      continue;
+    }
+    mergedList.push(event);
+  }
+  const compiled = mergedList;
 
   const ranked = [...compiled].sort(
     (a, b) =>

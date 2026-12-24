@@ -6,6 +6,8 @@ export type RepairSummary = {
   dryRun: boolean;
   journalScanned: number;
   resolvedScanned: number;
+  timelineEventsScanned?: number;
+  timelineEventsArchived?: number;
   journalDuplicateGroups: number;
   journalArchived: number;
   resolvedDuplicateGroups: number;
@@ -32,13 +34,13 @@ async function runRepair(dryRun: boolean): Promise<RepairSummary> {
 
 function Counts({ summary, verb }: { summary: RepairSummary; verb: string }) {
   const groups = summary.journalDuplicateGroups + summary.resolvedDuplicateGroups;
-  const archived = summary.journalArchived + summary.resolvedArchived;
+  const archived = summary.journalArchived + summary.resolvedArchived + (summary.timelineEventsArchived ?? 0);
   return (
     <ul className="text-sm text-white/60 space-y-1 tabular-nums">
       <li>{groups} duplicate group{groups === 1 ? '' : 's'} {verb} ({archived} duplicate cop{archived === 1 ? 'y' : 'ies'} to archive)</li>
       <li>{summary.precisionRepaired} date{summary.precisionRepaired === 1 ? '' : 's'} {verb === 'found' ? 'needing' : 'given'} clearer precision</li>
       <li>{summary.plannedRepaired} planned item{summary.plannedRepaired === 1 ? '' : 's'} {verb === 'found' ? 'needing' : 'given'} repair</li>
-      <li className="text-white/35">Scanned {summary.journalScanned} journal entries and {summary.resolvedScanned} timeline events.</li>
+      <li className="text-white/35">Scanned {summary.journalScanned} journal entries and {summary.resolvedScanned + (summary.timelineEventsScanned ?? 0)} timeline events.</li>
     </ul>
   );
 }

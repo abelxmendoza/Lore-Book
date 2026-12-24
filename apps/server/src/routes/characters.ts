@@ -1401,6 +1401,7 @@ router.get(['/', '/list'], requireAuth, async (req: AuthenticatedRequest, res) =
             archetype: char.archetype ?? null,
             role: char.role ?? null,
             metadata,
+            relationshipTypes: relationships.map((r) => r.relationship_type),
           }),
           associated_with_character_ids: char.associated_with_character_ids ?? [],
           mentioned_by_character_ids: char.mentioned_by_character_ids ?? [],

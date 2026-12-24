@@ -34,18 +34,21 @@ export function formatEventTime(event: TemporalEventLike, opts: { full?: boolean
   const approx =
     temporal_status === 'approximate' || temporal_status === 'ambiguous' ? '~' : '';
 
+  // Day/month/year precision is a calendar date stored at UTC midnight;
+  // local formatting shifts it back a day west of UTC (Mar 3 -> Mar 2).
+  const utc = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12));
   switch (temporal_precision) {
     case 'exact':
       return approx + format(d, opts.full ? 'EEEE, MMMM d, yyyy · h:mm a' : 'MMM d, yyyy h:mm a');
     case 'time_of_day':
     case 'date':
-      return approx + format(d, opts.full ? 'EEEE, MMMM d, yyyy' : 'MMM d, yyyy');
+      return approx + format(utc, opts.full ? 'EEEE, MMMM d, yyyy' : 'MMM d, yyyy');
     case 'month':
-      return approx + format(d, 'MMMM yyyy');
+      return approx + format(utc, 'MMMM yyyy');
     case 'season':
-      return `${approx}${seasonOf(d.getMonth())} ${format(d, 'yyyy')}`;
+      return `${approx}${seasonOf(d.getUTCMonth())} ${format(utc, 'yyyy')}`;
     case 'year':
-      return approx + format(d, 'yyyy');
+      return approx + format(utc, 'yyyy');
     default:
       // Legacy rows without precision metadata: show the date but never the
       // fabricated clock time.
