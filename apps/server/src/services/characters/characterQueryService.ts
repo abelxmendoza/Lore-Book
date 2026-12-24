@@ -17,6 +17,12 @@ import {
 } from './characterIdentityLoader';
 import { loadCharacterChatMentions, type CharacterChatMention } from './characterChatMentions';
 import {
+  isJournalEntryId,
+  journalEvidenceMentions,
+  provenanceFromJournalEvidence,
+  type JournalEvidenceRow,
+} from './characterJournalEvidence';
+import {
   getCurrentCharacterRelationship,
   type RelationshipProjection,
 } from './characterRelationshipAuthorityService';
@@ -117,20 +123,34 @@ async function hydrateMemories(
   userId: string,
   refs: CharacterSharedMemoryRef[],
 ): Promise<HydratedMemoryCard[]> {
-  const entryIds = [...new Set(refs.map((r) => r.entry_id).filter(Boolean))];
+  // Derived event-only moments carry `event:<id>` keys as entry_id; feeding
+  // those to a uuid column rejects the whole batch query (and the clocks
+  // query), silently emptying every hydrated memory. Journal rows only.
+  const entryIds = [
+    ...new Set(refs.map((r) => r.entry_id).filter((id) => isJournalEntryId(id))),
+  ];
   if (entryIds.length === 0) {
     return refs.map((r) => ({ ...r }));
   }
 
-  const [{ resolveJournalEntryClocks }, { data: entries }] = await Promise.all([
+  const [{ resolveJournalEntryClocks }, { data: entries, error: entriesError }] = await Promise.all([
     import('../temporal/journalMemoryTemporalLoader'),
     supabaseAdmin
       .from('journal_entries')
-      .select('id, date, created_at, content, summary, tags, source, title, metadata')
+      // journal_entries has no `title` column — selecting it errored the
+      // whole query and every memory card lost its content. Summary is
+      // the title-shaped field this table actually carries.
+      .select('id, date, created_at, content, summary, tags, source, metadata')
       .eq('user_id', userId)
       .in('id', entryIds),
   ]);
 
+  if (entriesError) {
+    logger.error(
+      { err: entriesError, entryCount: entryIds.length },
+      'character memories hydration query failed — cards degraded to refs',
+    );
+  }
   const clocks = await resolveJournalEntryClocks(userId, entryIds);
   const byId = new Map((entries ?? []).map((e) => [e.id, e]));
   return refs.map((ref) => {
@@ -149,7 +169,7 @@ async function hydrateMemories(
     }
     return {
       ...ref,
-      title: (entry as { title?: string | null }).title ?? null,
+      title: typeof entry.summary === 'string' ? entry.summary : null,
       content: typeof entry.content === 'string' ? entry.content : null,
       summary: ref.summary ?? (typeof entry.summary === 'string' ? entry.summary : undefined),
       tags: Array.isArray(entry.tags) ? entry.tags : [],
@@ -164,33 +184,97 @@ async function hydrateMemories(
   });
 }
 
-async function loadProvenanceSummary(userId: string, characterId: string) {
+async function loadJournalEvidenceRows(
+  userId: string,
+  refs: CharacterIdentity['shared_memories'],
+): Promise<Map<string, JournalEvidenceRow>> {
+  const entryIds = [
+    ...new Set(refs.map((ref) => ref.entry_id).filter((id) => isJournalEntryId(id))),
+  ];
+  if (entryIds.length === 0) return new Map();
+  const { data, error } = await supabaseAdmin
+    .from('journal_entries')
+    .select('id, content, summary, created_at, date')
+    .eq('user_id', userId)
+    .in('id', entryIds.slice(0, 50));
+  if (error) {
+    logger.error(
+      { err: error, entryCount: entryIds.length },
+      'journal evidence rows query failed — fallback degraded to ref summaries',
+    );
+    return new Map();
+  }
+  return new Map((data ?? []).map((row) => [row.id as string, row as JournalEvidenceRow]));
+}
+
+async function loadProvenanceSummary(
+  userId: string,
+  characterId: string,
+  identity?: CharacterIdentity,
+) {
   const { provenanceEdgeService } = await import('../provenance/provenanceEdgeService');
   const provenanceReport = await provenanceEdgeService.getEntityProvenance(characterId, userId);
-  const { data: mutations } = await supabaseAdmin
+  const { data: mutations, error: mutationsError } = await supabaseAdmin
     .from('cognition_mutations')
     .select('id, mutation_type, before_state, after_state, rationale, created_at')
     .eq('user_id', userId)
     .eq('artifact_id', characterId)
     .order('created_at', { ascending: true })
     .limit(50);
+  if (mutationsError) {
+    logger.error(
+      { err: mutationsError, characterId },
+      'provenance mutations query failed',
+    );
+  }
 
   let sourceUtterances: Array<{ id: string; content: string; created_at: string }> = [];
   if (provenanceReport.sourceMessageIds.length > 0) {
-    const { data: utteranceData } = await supabaseAdmin
+    // utterances has no `content` column (original_text / normalized_text);
+    // selecting it errored silently and source utterances were always [].
+    const { data: utteranceData, error: utteranceError } = await supabaseAdmin
       .from('utterances')
-      .select('id, content, created_at')
+      .select('id, content:original_text, created_at')
       .eq('user_id', userId)
       .in('id', provenanceReport.sourceMessageIds.slice(0, 20))
       .order('created_at', { ascending: true });
+    if (utteranceError) {
+      logger.error(
+        { err: utteranceError, characterId },
+        'provenance source utterances query failed',
+      );
+    }
     sourceUtterances = utteranceData ?? [];
+  }
+
+  // Journal-evidence fallback: provenance_edges only exist for people the
+  // chat pipeline mentioned by name. A mother known through journal moments
+  // ("my mother moved in") had 0 provenance mentions while her card counted
+  // the same moments — derive from the identity loader's shared memories so
+  // Info, card, and provenance tell one story.
+  const journalRefs = identity?.shared_memories ?? [];
+  const edgeMentionCount =
+    provenanceReport.mentionCount ?? provenanceReport.sourceMessageIds.length;
+  let journalFallback: ReturnType<typeof provenanceFromJournalEvidence> | null = null;
+  if (journalRefs.length > 0 && (edgeMentionCount === 0 || sourceUtterances.length === 0)) {
+    const rowsById = await loadJournalEvidenceRows(userId, journalRefs);
+    journalFallback = provenanceFromJournalEvidence({ refs: journalRefs, rowsById });
+    if (sourceUtterances.length === 0) {
+      sourceUtterances = journalFallback.sourceUtterances;
+    }
   }
 
   return {
     ...provenanceReport,
     mutations: mutations ?? [],
     sourceUtterances,
-    mentionCount: provenanceReport.sourceMessageIds.length,
+    mentionCount: Math.max(edgeMentionCount, journalFallback?.mentionCount ?? 0),
+    firstMentionedAt:
+      provenanceReport.firstMentionedAt ?? journalFallback?.firstMentionedAt ?? null,
+    lastMentionedAt:
+      provenanceReport.lastMentionedAt ?? journalFallback?.lastMentionedAt ?? null,
+    evidenceSource:
+      edgeMentionCount > 0 ? 'provenance_edges' : journalFallback ? 'journal' : 'none',
   };
 }
 
@@ -374,7 +458,22 @@ export async function getCharacterQuery(
         const chatMentions = await softSection('chatMentions', partialErrors, () =>
           loadCharacterChatMentions(userId, characterId, identity.name, identity.alias),
         );
-        if (chatMentions) sections.chatMentions = chatMentions;
+        if (chatMentions && chatMentions.length > 0) {
+          sections.chatMentions = chatMentions;
+          return;
+        }
+        // No chat message names her (entries say "my mother", never her
+        // name) — surface the journal evidence the identity derivation
+        // already linked, marked source:'journal', instead of claiming
+        // there are no messages about a person with counted moments.
+        const journalMentions = await softSection('chatMentions', partialErrors, async () =>
+          journalEvidenceMentions({
+            refs: identity.shared_memories,
+            rowsById: await loadJournalEvidenceRows(userId, identity.shared_memories),
+            characterName: identity.name,
+          }),
+        );
+        sections.chatMentions = journalMentions ?? chatMentions ?? [];
       })(),
     );
   }
@@ -383,7 +482,7 @@ export async function getCharacterQuery(
     tasks.push(
       (async () => {
         const provenance = await softSection('provenance', partialErrors, () =>
-          loadProvenanceSummary(userId, characterId),
+          loadProvenanceSummary(userId, characterId, identity),
         );
         if (provenance) sections.provenance = provenance as Record<string, unknown>;
       })(),

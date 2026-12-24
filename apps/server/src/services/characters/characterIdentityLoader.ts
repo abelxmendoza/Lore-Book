@@ -9,7 +9,10 @@ import {
   resolveRelatedPersonType,
 } from '../relationships/relatedPersonType';
 import { displayAvatarUrl } from '../characterAvatarService';
-import { deriveCharacterDetailEvidence } from './characterEvidenceDerivation';
+import {
+  deriveCharacterDetailEvidence,
+  identityEvidenceFallbackFromCharacter,
+} from './characterEvidenceDerivation';
 import { filterValidAliases } from './aliasConstraintService';
 import { supabaseAdmin } from '../supabaseClient';
 import { logger } from '../../logger';
@@ -398,10 +401,10 @@ export async function loadCharacterIdentity(
   let derivedIdentityOverrides: Partial<CharacterIdentity> = {};
   try {
     const [
-      { data: rosterEvidenceRows },
+      { data: rosterEvidenceRows, error: rosterEvidenceError },
       { data: journalEvidenceRows, error: journalEvidenceError },
-      { data: resolvedEvidenceRows },
-      { data: factEvidenceRows },
+      { data: resolvedEvidenceRows, error: resolvedEvidenceError },
+      { data: factEvidenceRows, error: factEvidenceError },
     ] = await Promise.all([
       supabaseAdmin
         .from('characters')
@@ -427,11 +430,20 @@ export async function loadCharacterIdentity(
         .eq('entity_type', 'character')
         .eq('entity_id', character.id),
     ]);
-    if (journalEvidenceError) {
-      logger.error(
-        { err: journalEvidenceError, characterId: character.id },
-        'journal evidence query failed — character detail evidence degraded',
-      );
+    // A failed evidence query returns data:null, not a throw — deriving
+    // from the empty set silently zeroed the Info tab. Surface every one.
+    for (const [source, evidenceError] of [
+      ['roster', rosterEvidenceError],
+      ['journal', journalEvidenceError],
+      ['resolved_events', resolvedEvidenceError],
+      ['entity_facts', factEvidenceError],
+    ] as const) {
+      if (evidenceError) {
+        logger.error(
+          { err: evidenceError, characterId: character.id, source },
+          'character detail evidence query failed — evidence degraded',
+        );
+      }
     }
     const detailEvidence = deriveCharacterDetailEvidence({
       character: {
@@ -520,9 +532,21 @@ export async function loadCharacterIdentity(
         };
       });
     const mergedRelationships = [...allRelationships, ...derivedRelationships];
+    let canonicalEventCount = 0;
+    try {
+      const { countCanonicalEventsForCharacter } = await import(
+        './canonicalCharacterEventCount'
+      );
+      canonicalEventCount = await countCanonicalEventsForCharacter(userId, character.id);
+    } catch (err) {
+      logger.error(
+        { err, characterId: character.id },
+        'canonical event count failed — detail memory count degraded',
+      );
+    }
     derivedIdentityOverrides = {
       relationship_depth: detailEvidence.relationshipDepth,
-      memory_count: Math.max(memoryCount || 0, detailEvidence.memoryCount),
+      memory_count: Math.max(memoryCount || 0, detailEvidence.memoryCount, canonicalEventCount),
       direct_memory_count: Math.max(memoryCount || 0, detailEvidence.directMemoryCount),
       knowledge_count: detailEvidence.knowledgeCount,
       shared_memories: [...linkedSharedMemories, ...derivedSharedMemories].slice(0, 50),
@@ -534,7 +558,33 @@ export async function loadCharacterIdentity(
       ),
     };
   } catch (err) {
-    logger.debug({ err, characterId: character.id }, 'character detail evidence derivation skipped');
+    logger.error(
+      { err, characterId: character.id },
+      'character detail evidence derivation failed — falling back to character-row evidence',
+    );
+    const fallback = identityEvidenceFallbackFromCharacter({
+      character: {
+        id: character.id,
+        name: character.name,
+        alias: sanitizedAliases,
+        archetype: character.archetype ?? null,
+        role: character.role ?? null,
+        relationship_depth: character.relationship_depth ?? null,
+        tags: character.tags ?? [],
+        summary: character.summary ?? null,
+        context_of_mention: character.context_of_mention ?? null,
+        metadata,
+        associated_with_character_ids: character.associated_with_character_ids ?? [],
+        mentioned_by_character_ids: character.mentioned_by_character_ids ?? [],
+      },
+      rawMemoryCount: memoryCount || 0,
+      rawRelationshipCount: Math.max(relationshipCount || 0, allRelationships.length),
+    });
+    derivedIdentityOverrides = {
+      relationship_depth: fallback.relationshipDepth,
+      memory_count: fallback.memoryCount,
+      relationship_count: fallback.relationshipCount,
+    };
   }
 
   return {

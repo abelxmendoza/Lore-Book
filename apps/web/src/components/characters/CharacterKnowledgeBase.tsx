@@ -363,7 +363,7 @@ function ChatMentionsByThread({
             {isOpen && (
               <div className="space-y-2 px-2 pb-2">
                 {group.mentions.map((mention) =>
-                  onOpenThread ? (
+                  onOpenThread && mention.source !== 'journal' ? (
                     <button
                       key={mention.messageId}
                       type="button"

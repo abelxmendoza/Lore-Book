@@ -117,4 +117,38 @@ describe('CharacterKnowledgeBase — From your chats', () => {
     expect(screen.getByTestId('chat-mention-thread-session-1')).toBeInTheDocument();
     expect(screen.getByTestId('chat-mention-thread-session-2')).toBeInTheDocument();
   });
+  it('renders journal-evidence fallback mentions as plain cards, never chat links', async () => {
+    const onOpenThread = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter>
+        <CharacterKnowledgeBase
+          characterId="char-1"
+          characterName="Rosa Alvarez"
+          skipFetch
+          initialData={fullInitialData}
+          chatMentions={[
+            {
+              messageId: '11111111-1111-4111-8111-111111111111',
+              sessionId: 'journal:11111111-1111-4111-8111-111111111111',
+              content: 'In June I moved in with my mother.',
+              createdAt: '2025-06-01T12:00:00.000Z',
+              sessionTitle: 'From your journal',
+              source: 'journal' as const,
+            },
+          ]}
+          onOpenThread={onOpenThread}
+        />
+      </MemoryRouter>,
+    );
+
+    const card = screen.getByTestId('chat-mention-11111111-1111-4111-8111-111111111111');
+    expect(card).toHaveTextContent('moved in with my mother');
+    expect(card.tagName).not.toBe('BUTTON');
+    await user.click(card);
+    expect(onOpenThread).not.toHaveBeenCalled();
+    expect(screen.queryByText('No chat mentions yet')).not.toBeInTheDocument();
+  });
+
 });

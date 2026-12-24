@@ -6,4 +6,6 @@ export type CharacterChatMention = {
   sessionTitle?: string;
   matchedName?: string;
   role?: 'user' | 'assistant';
+  /** 'journal' = journal-evidence fallback, not a clickable chat thread. */
+  source?: 'chat' | 'journal';
 };
