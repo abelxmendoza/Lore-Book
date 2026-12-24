@@ -363,12 +363,19 @@ export function projectCanonicalTimeline(items: ProjectableTimelineItem[]): {
     i.temporalSource === 'recording_fallback' ||
     i.timePrecision === 'approximate' || i.timePrecision === 'unknown' ||
     (i.timeConfidence ?? 1) < 0.3;
+  const nearDup = (a: ProjectedTimelineItem, b: ProjectedTimelineItem) => {
+    const tok=(t:string)=>new Set(t.split(' ').filter(w=>w.length>=4));
+    const A=tok(normText(a)),B=tok(normText(b));
+    if(A.size<4||B.size<4) return false;
+    const ov=[...A].filter(w=>B.has(w)).length;
+    return ov>=4 && ov/Math.min(A.size,B.size)>=0.6;
+  };
   const sameIdenticalFact = (a: ProjectedTimelineItem, b: ProjectedTimelineItem) => {
     const text = normText(a);
-    if (!text || text !== normText(b)) return false;
+    if (!text || (text !== normText(b) && !nearDup(a,b))) return false;
     const pa = periodRange(a); const pb = periodRange(b);
     if (pa.start <= pb.end && pb.start <= pa.end && (pa.coarse || pb.coarse || pa.start === pb.start)) return true;
-    return text.length >= 24 && (ungrounded(a) || ungrounded(b));
+    return text.length >= 24 && text === normText(b) && (ungrounded(a) || ungrounded(b));
   };
   const dedupeIdentical = (list: ProjectedTimelineItem[]): ProjectedTimelineItem[] => {
     const kept: ProjectedTimelineItem[] = [];

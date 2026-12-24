@@ -39,6 +39,8 @@ describe('calendar-date timezone stability (round 3)', () => {
     // Pacific viewers previously saw Mar 2 / May 31 for these.
     expect(formatEventDateShort('2025-03-03T00:00:00.000Z', 'date', 0.95)).toBe('Mar 3, 2025');
     expect(formatEventDateCompact('2025-03-03T00:00:00.000Z', 'date', 0.95)).toBe('Mar 3');
+    expect(formatEventDateCompact('2025-03-03T00:00:00+00:00', 'exact', 0.95)).toBe('Mar 3');
+    expect(formatEventDateShort('2025-03-03T00:00:00+00:00', 'exact', 0.95)).toBe('Mar 3, 2025');
     expect(formatEventDateShort('2025-06-01', 'month', 0.9)).toBe('Jun 2025');
   });
 
