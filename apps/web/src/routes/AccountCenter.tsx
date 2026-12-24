@@ -15,6 +15,7 @@ import { LANDING_PATH } from '../lib/authReturnPath';
 import { SubscriptionManagement } from '../components/subscription/SubscriptionManagement';
 import { IntegrationsStack } from '../features/integrations/IntegrationsStack';
 import { LivingMemoryPanel } from '../components/discovery/LivingMemoryPanel';
+import { RepairDuplicatesPanel } from '../components/account/RepairDuplicatesPanel';
 import { UserAvatarButton } from '../components/UserAvatarButton';
 import { resolveAccountTab, type AccountTab } from '../lib/accountTabs';
 import { useAccountAuthority } from '../hooks/useAccountAuthority';
@@ -710,6 +711,11 @@ export default function AccountCenter() {
                         </div>
                       </Section>
                     )}
+
+                    {/* Repair duplicate memories (dry-run first, confirm, soft-archive) */}
+                    <Section title="Repair Duplicate Memories">
+                      <RepairDuplicatesPanel />
+                    </Section>
 
                     {/* Export — honest scope: a fixed set of tables, not everything */}
                     <Section title="Export Your Data">
