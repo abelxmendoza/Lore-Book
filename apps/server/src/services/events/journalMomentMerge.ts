@@ -13,9 +13,25 @@
  * journal twin cannot resurrect a hidden event) and against each other.
  * Nothing is written or deleted; soft-archived losers stay in the table for
  * provenance, exactly as the timeline dedupe repair leaves them.
+ *
+ * Round 10: live Moments showed each dated fact twice (7 = 3 dated × 2 +
+ * 1 undated) while the timeline showed the canonical 3 + 1. The twins are
+ * paraphrase / recording-dated copies: one copy carries the occurrence
+ * date, the other was re-filed on the recording day. They survived here
+ * because (a) a recording copy's stored day was treated as a grounded
+ * fine-day period (approximate/unknown precision, low time confidence,
+ * recording_fallback provenance, and explicit textual dates contradicting
+ * the stored day were all ignored), so periods never agreed; (b) the
+ * paraphrase rule required agreeing periods even for an ungrounded copy;
+ * (c) month bucketing then never even compared a Dec-2026 recording copy
+ * against its Mar-2025 occurrence copy; and (d) comparing only the
+ * concatenated summary+content / title+summary text diluted token
+ * containment below the near-duplicate threshold. Ungrounded copies now
+ * carry no period, paraphrases merge against them, text variants are
+ * compared pairwise, and the grounded copy is always the keeper.
  */
 
-import { nearDuplicateText } from '../chronologyV2/timelineDedupeRepairService';
+import { extractTextualDateClaims } from '../chronologyAuthority/temporalContradiction';
 import { normalizeJournalContent } from '../conversationCentered/semanticConversion';
 import { isReviewPending, isSoftArchived } from '../reviewableRecord';
 
@@ -41,6 +57,10 @@ export type ResolvedMomentLike = {
   summary?: string | null;
   start_time?: string | null;
   temporal_precision?: string | null;
+  temporal_confidence?: number | null;
+  confidence?: number | null;
+  temporal_source?: string | null;
+  source_count?: number | null;
   people?: string[] | null;
   locations?: string[] | null;
   activities?: string[] | null;
@@ -157,45 +177,143 @@ function periodsAgree(a: Period, b: Period): boolean {
   return a.start <= b.end && b.start <= a.end && (a.coarse || b.coarse);
 }
 
-function journalPeriod(row: JournalMomentRow): Period {
-  const m = meta(row);
-  const metaDay = metadataCalendarDay(m);
-  const precision =
-    row.time_precision ??
-    (typeof m.time_precision === 'string'
-      ? m.time_precision
-      : typeof m.temporal_precision === 'string'
-        ? m.temporal_precision
-        : null);
-  // Metadata names the calendar day the writer meant; the stored timestamp
-  // may be a recording/placeholder day (same rule as the dedupe repair).
-  if (metaDay && metaDay !== dayOf(row.date)) return periodOf(metaDay, 'day');
-  return periodOf(dayOf(row.date), precision === 'day' ? 'date' : precision);
+function effectivePrecision(
+  columnPrecision: string | null | undefined,
+  m: Record<string, unknown>,
+): string | null {
+  if (columnPrecision) return columnPrecision;
+  if (typeof m.time_precision === 'string') return m.time_precision;
+  if (typeof m.temporal_precision === 'string') return m.temporal_precision;
+  return null;
 }
 
-function resolvedPeriod(row: ResolvedMomentLike): Period {
+const MONTH_YEAR_CLAIM_RE =
+  /\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+((?:19|20)\d{2})\b/gi;
+const MONTH_NUMBER: Record<string, string> = {
+  january: '01', february: '02', march: '03', april: '04', may: '05', june: '06',
+  july: '07', august: '08', september: '09', october: '10', november: '11', december: '12',
+};
+
+/**
+ * The text itself names when the fact happened and it is not the stored
+ * day ("started at Harbor Clinic on March 3, 2025" stored 2026-12-22, the
+ * re-filing/recording day; "moved in June 2025" stored Dec 2026). The
+ * stored day is then a recording date, not an occurrence claim — the copy
+ * is ungrounded for dedupe. Only a single distinct claim counts: text
+ * naming several dates is narrating, not dating itself.
+ */
+function textualDateContradictsStoredDay(rawTexts: string[], storedDay: string | null): boolean {
+  if (!storedDay) return false;
+  const text = rawTexts.join('\n');
+  const hints = new Set(
+    extractTextualDateClaims(text).dayHints.map(
+      (h) => `${h.year}-${String(h.month).padStart(2, '0')}-${String(h.day).padStart(2, '0')}`,
+    ),
+  );
+  if (hints.size === 1) return [...hints][0] !== storedDay;
+  if (hints.size > 1) return false;
+  const monthYears = new Set<string>();
+  for (const match of text.matchAll(MONTH_YEAR_CLAIM_RE)) {
+    monthYears.add(`${match[2]}-${MONTH_NUMBER[match[1]!.toLowerCase()]}`);
+  }
+  return monthYears.size === 1 && [...monthYears][0] !== storedDay.slice(0, 7);
+}
+
+function lowConfidence(...values: unknown[]): boolean {
+  return values.some((v) => typeof v === 'number' && v < 0.3);
+}
+
+/**
+ * A copy with no grounded occurrence claim (mirrors the dedupe repair's
+ * recording-dated rule and the timeline projector's ungrounded rule):
+ * approximate/unknown precision, low time confidence, explicit
+ * recording_fallback provenance, or text that dates the fact to a
+ * different day than the stored one. Its stored day is when it was
+ * recorded/re-filed, so it must not veto a merge with the grounded copy.
+ */
+function journalPeriod(row: JournalMomentRow, rawTexts: string[]): Period {
   const m = meta(row);
   const metaDay = metadataCalendarDay(m);
-  const precision =
-    row.temporal_precision ??
-    (typeof m.temporal_precision === 'string'
-      ? m.temporal_precision
-      : typeof m.time_precision === 'string'
-        ? m.time_precision
-        : null);
-  if (metaDay && metaDay !== dayOf(row.start_time)) return periodOf(metaDay, 'day');
-  return periodOf(dayOf(row.start_time), precision);
+  const precision = effectivePrecision(row.time_precision, m);
+  const storedDay = dayOf(row.date);
+  // Metadata names the calendar day the writer meant; the stored timestamp
+  // may be a recording/placeholder day (same rule as the dedupe repair).
+  // A metadata day also grounds an otherwise approximate copy.
+  if (metaDay && metaDay !== storedDay) return periodOf(metaDay, 'day');
+  if (metaDay) return periodOf(metaDay, precision === 'day' ? 'date' : precision);
+  if (
+    precision === 'approximate' ||
+    precision === 'unknown' ||
+    lowConfidence(row.time_confidence, m.time_confidence) ||
+    m.temporal_source === 'recording_fallback' ||
+    m.temporalSource === 'recording_fallback' ||
+    textualDateContradictsStoredDay(rawTexts, storedDay)
+  ) {
+    return null;
+  }
+  return periodOf(storedDay, precision === 'day' ? 'date' : precision);
+}
+
+function resolvedPeriod(row: ResolvedMomentLike, rawTexts: string[]): Period {
+  const m = meta(row);
+  const metaDay = metadataCalendarDay(m);
+  const precision = effectivePrecision(row.temporal_precision, m);
+  const storedDay = dayOf(row.start_time);
+  if (metaDay && metaDay !== storedDay) return periodOf(metaDay, 'day');
+  if (metaDay) return periodOf(metaDay, precision);
+  // temporal_source defaults to recording_fallback at the schema level on
+  // resolved_events even for genuine extracted dates, so that tag alone
+  // does not unground a resolved copy — it needs a corroborating signal
+  // (stored on its creation day, weak precision/confidence, or text that
+  // dates the fact elsewhere).
+  const recordingFallback =
+    row.temporal_source === 'recording_fallback' || m.temporal_source === 'recording_fallback';
+  if (
+    precision === 'approximate' ||
+    precision === 'unknown' ||
+    lowConfidence(row.temporal_confidence, m.temporal_confidence) ||
+    (recordingFallback && storedDay !== null && storedDay === dayOf(row.created_at)) ||
+    textualDateContradictsStoredDay(rawTexts, storedDay)
+  ) {
+    return null;
+  }
+  return periodOf(storedDay, precision);
 }
 
 // ── duplicate identity ──────────────────────────────────────────────────────
 
+type FactOwnerKind = 'resolved' | 'withheld' | 'journal';
+
 type Fact = {
-  /** Normalized comparison text. */
-  text: string;
+  /**
+   * Normalized comparison text variants (content, summary, combined /
+   * summary, title, combined). Comparing only the concatenation dilutes
+   * token containment when each copy carries its own extra title/summary
+   * wording, dropping true paraphrases below the near-duplicate bar.
+   */
+  texts: string[];
+  /** Significant-token set per text variant, computed once per fact. */
+  tokenSets: Array<Set<string>>;
   period: Period;
+  /** Stored day falls inside the period (display date is the fact date). */
+  storedDayInPeriod: boolean;
+  /** User-authored/corrected copy: never displaced by a journal twin. */
+  protectedKeeper: boolean;
+  ownerKind: FactOwnerKind;
+  ownerId: string;
   /** Stable provenance keys: same key = same fact, whatever the wording. */
   identityKeys: Set<string>;
 };
+
+function textVariants(...parts: Array<string | null | undefined>): string[] {
+  const present = parts.filter((p): p is string => typeof p === 'string' && p.trim().length > 0);
+  const variants = [...present, present.join(' ')].map((p) => normalizeJournalContent(p));
+  return [...new Set(variants.filter((v) => v.length > 0))];
+}
+
+function storedDayInPeriod(storedDay: string | null, period: Period): boolean {
+  return Boolean(storedDay && period && period.start <= storedDay && storedDay <= period.end);
+}
 
 function provenanceKeys(m: Record<string, unknown>, ownId: string): Set<string> {
   const keys = new Set<string>([`row:${ownId}`]);
@@ -213,36 +331,99 @@ function provenanceKeys(m: Record<string, unknown>, ownId: string): Set<string> 
 }
 
 function journalFact(row: JournalMomentRow): Fact {
+  const rawTexts = [row.content ?? '', row.summary ?? ''];
+  const period = journalPeriod(row, rawTexts);
+  const texts = textVariants(row.content, row.summary);
   return {
-    text: normalizeJournalContent(`${row.summary ?? ''} ${row.content ?? ''}`),
-    period: journalPeriod(row),
+    texts,
+    tokenSets: texts.map(significantTokens),
+    period,
+    storedDayInPeriod: storedDayInPeriod(dayOf(row.date), period),
+    protectedKeeper: false,
+    ownerKind: 'journal',
+    ownerId: row.id,
     identityKeys: provenanceKeys(meta(row), row.id),
   };
 }
 
-function resolvedFact(row: ResolvedMomentLike): Fact {
+function resolvedFact(row: ResolvedMomentLike, ownerKind: FactOwnerKind = 'resolved'): Fact {
+  const m = meta(row);
+  const rawTexts = [row.title ?? '', row.summary ?? ''];
+  const period = resolvedPeriod(row, rawTexts);
+  const texts = textVariants(row.summary, row.title);
   return {
-    text: normalizeJournalContent(`${row.title ?? ''} ${row.summary ?? ''}`),
-    period: resolvedPeriod(row),
-    identityKeys: provenanceKeys(meta(row), row.id),
+    texts,
+    tokenSets: texts.map(significantTokens),
+    period,
+    storedDayInPeriod: storedDayInPeriod(dayOf(row.start_time), period),
+    protectedKeeper:
+      m.created_via === 'user_posted' ||
+      row.temporal_source === 'user_corrected' ||
+      row.temporal_source === 'user_stated',
+    ownerKind,
+    ownerId: row.id,
+    identityKeys: provenanceKeys(m, row.id),
   };
+}
+
+const SHORT_TOKEN_STOP = new Set([
+  'the', 'and', 'with', 'from', 'that', 'this', 'into', 'about', 'after', 'before',
+  'during', 'their', 'there', 'would', 'could', 'should', 'have', 'been', 'were',
+  'will', 'just', 'also', 'then', 'than', 'them', 'they', 'your', 'yours', 'mine', 'ours',
+]);
+
+function significantTokens(text: string): Set<string> {
+  return new Set(text.split(' ').filter((w) => w.length >= 4 && !SHORT_TOKEN_STOP.has(w)));
 }
 
 /**
- * One fact, two copies by text: identical substantial text, or a
- * near-duplicate paraphrase in an agreeing period. Exact text with one
- * ungrounded side still merges when substantial (the timeline repair's
- * grounded + recording-dated twin rule). Shared provenance identity is
- * checked separately against a global key set, since it holds across
- * periods.
+ * Near-duplicate paraphrase: the dedupe repair's threshold (≥4 shared
+ * significant tokens covering ≥60% of the smaller side), plus the
+ * short-fact case that threshold cannot see — a 3-token summary ("Marcus
+ * graduated Vanguard") fully contained in its twin. A 3-token subset is
+ * exact containment, not a loosened ratio: partial 3-of-5 overlaps
+ * (distinct events sharing person/place) still stay apart.
+ */
+function nearDuplicateMomentTokens(A: Set<string>, B: Set<string>): boolean {
+  const smaller = Math.min(A.size, B.size);
+  if (smaller < 3) return false;
+  const [small, large] = A.size <= B.size ? [A, B] : [B, A];
+  let overlap = 0;
+  for (const token of small) if (large.has(token)) overlap += 1;
+  if (smaller === 3) return overlap === 3;
+  return overlap >= 4 && overlap / smaller >= 0.6;
+}
+
+/**
+ * One fact, two copies by text: identical text, or a near-duplicate
+ * paraphrase, in an agreeing period — or with one ungrounded side, whose
+ * stored day is a recording date and cannot veto the merge (the timeline
+ * repair's grounded + recording-dated twin rule, extended to paraphrases:
+ * extraction rewords the re-filed copy, so exact-text-only left it live).
+ * Two grounded copies on distinct fine days never merge, so recurring
+ * same-text moments stay separate. Shared provenance identity is checked
+ * separately, since it holds across periods.
  */
 function sameTextFact(a: Fact, b: Fact): boolean {
-  if (!a.text || !b.text) return false;
-  if (a.text === b.text) {
-    if (periodsAgree(a.period, b.period)) return true;
-    return a.text.length >= 24 && (!a.period || !b.period);
+  const agree = periodsAgree(a.period, b.period);
+  const oneUngrounded = !a.period || !b.period;
+  if (!agree && !oneUngrounded) return false;
+  for (let i = 0; i < a.texts.length; i += 1) {
+    for (let j = 0; j < b.texts.length; j += 1) {
+      const aText = a.texts[i]!;
+      const bText = b.texts[j]!;
+      if (aText === bText) {
+        if (agree || aText.length >= 24) return true;
+        continue;
+      }
+      if (nearDuplicateMomentTokens(a.tokenSets[i]!, b.tokenSets[j]!)) {
+        // Across an ungrounded recording date, require substantial text so
+        // a short generic phrase cannot swallow a distinct moment.
+        if (agree || Math.min(aText.length, bText.length) >= 20) return true;
+      }
+    }
   }
-  return periodsAgree(a.period, b.period) && nearDuplicateText(a.text, b.text);
+  return false;
 }
 
 /**
@@ -256,11 +437,13 @@ class FactIndex {
   private byMonth = new Map<string, Fact[]>();
   private always: Fact[] = [];
   private all: Fact[] = [];
-  readonly identityKeys = new Set<string>();
+  private identityOwners = new Map<string, Fact>();
 
   add(fact: Fact): void {
     this.all.push(fact);
-    for (const key of fact.identityKeys) this.identityKeys.add(key);
+    for (const key of fact.identityKeys) {
+      if (!this.identityOwners.has(key)) this.identityOwners.set(key, fact);
+    }
     if (!fact.period || fact.period.coarse) {
       this.always.push(fact);
     } else {
@@ -269,15 +452,24 @@ class FactIndex {
     }
   }
 
-  hasDuplicateOf(candidate: Fact): boolean {
+  /** The indexed fact this candidate duplicates, by provenance or text. */
+  findDuplicateOf(candidate: Fact): Fact | undefined {
     for (const key of candidate.identityKeys) {
-      if (this.identityKeys.has(key)) return true;
+      const owner = this.identityOwners.get(key);
+      if (owner) return owner;
     }
+    // Ungrounded/coarse facts sit in `always`, so a grounded candidate
+    // still meets a recording-dated twin from another month, and an
+    // ungrounded candidate checks everything.
     const comparable =
       !candidate.period || candidate.period.coarse
         ? this.all
         : [...this.always, ...(this.byMonth.get(candidate.period.start.slice(0, 7)) ?? [])];
-    return comparable.some((fact) => sameTextFact(candidate, fact));
+    return comparable.find((fact) => sameTextFact(candidate, fact));
+  }
+
+  hasDuplicateOf(candidate: Fact): boolean {
+    return this.findDuplicateOf(candidate) !== undefined;
   }
 }
 
@@ -376,51 +568,127 @@ export function isJournalMomentRow(row: JournalMomentRow): boolean {
   return true;
 }
 
-function keeperRank(row: JournalMomentRow): number {
+/**
+ * Keeper preference, strongest first: a grounded copy whose stored day is
+ * the fact date beats a grounded copy stored on a placeholder/recording
+ * day (metadata-dated), which beats an ungrounded recording copy — however
+ * confident or long the recording copy is, keeping it would leave the
+ * moment dated by when it was re-filed. Confidence/length break ties
+ * within a tier.
+ */
+function keeperTier(fact: Fact): number {
+  if (!fact.period) return 0;
+  return fact.storedDayInPeriod ? 2 : 1;
+}
+
+function journalKeeperRank(row: JournalMomentRow, fact: Fact): number {
   const confidence = typeof row.time_confidence === 'number' ? row.time_confidence : 0.5;
-  return confidence * 1000 + Math.min((row.content ?? '').length, 500) / 500;
+  return keeperTier(fact) * 10_000 + confidence * 1000 + Math.min((row.content ?? '').length, 500) / 500;
+}
+
+function resolvedKeeperRank(row: ResolvedMomentLike, fact: Fact): number {
+  const m = meta(row);
+  const confidence =
+    typeof row.temporal_confidence === 'number'
+      ? row.temporal_confidence
+      : typeof row.confidence === 'number'
+        ? row.confidence
+        : typeof m.confidence === 'number'
+          ? m.confidence
+          : 0.5;
+  const textLength = (row.summary ?? '').length + (row.title ?? '').length;
+  return (
+    (fact.protectedKeeper ? 100_000 : 0) +
+    keeperTier(fact) * 10_000 +
+    confidence * 1000 +
+    Math.min(typeof row.source_count === 'number' ? row.source_count : 0, 10) * 10 +
+    Math.min(textLength, 500) / 500
+  );
 }
 
 /**
  * Merge journal moments into the resolved events for display.
  *
- * `resolvedEvents` are returned as-is (extra fields preserved);
+ * Resolved events are returned as-is (extra fields preserved), except
+ * duplicate copies of one fact collapse to the strongest keeper — a
+ * grounded copy over a recording-dated/undated paraphrase twin — exactly
+ * as journal copies do; otherwise a resolved-side twin pair would keep
+ * Moments at twice the timeline's canonical count. A grounded journal
+ * copy likewise displaces an ungrounded resolved twin (never a
+ * user-posted/corrected one), so the surviving moment carries the
+ * occurrence date, not the recording date.
+ *
  * `options.dedupeAgainst` adds resolved rows that are withheld from the
  * response (quarantined, user-archived, soft-archived duplicates) purely
- * as dedupe blockers. Result is sorted newest-first, undated last —
- * the order GET /events already promised.
+ * as dedupe blockers: a journal twin of a withheld row never resurfaces,
+ * grounded or not. Result is sorted newest-first, undated last — the
+ * order GET /events already promised.
  */
 export function mergeJournalMoments<T extends ResolvedMomentLike>(
   resolvedEvents: T[],
   journalRows: JournalMomentRow[],
   options: { dedupeAgainst?: ResolvedMomentLike[] } = {},
 ): Array<T | JournalMomentEvent> {
-  const blockers = new FactIndex();
-  for (const event of resolvedEvents) blockers.add(resolvedFact(event));
-  for (const event of options.dedupeAgainst ?? []) blockers.add(resolvedFact(event));
+  // Dedupe resolved copies among themselves, strongest keeper first.
+  const resolvedEntries = resolvedEvents.map((event, index) => {
+    const fact = resolvedFact(event);
+    return { event, fact, index, rank: resolvedKeeperRank(event, fact) };
+  });
+  const keptResolvedIndex = new FactIndex();
+  const keptResolved: typeof resolvedEntries = [];
+  for (const entry of [...resolvedEntries].sort((a, b) => b.rank - a.rank || a.index - b.index)) {
+    if (keptResolvedIndex.hasDuplicateOf(entry.fact)) continue;
+    keptResolvedIndex.add(entry.fact);
+    keptResolved.push(entry);
+  }
+  keptResolved.sort((a, b) => a.index - b.index);
+
+  const withheldIndex = new FactIndex();
+  for (const event of options.dedupeAgainst ?? []) withheldIndex.add(resolvedFact(event, 'withheld'));
+
+  let resolvedIndex = keptResolvedIndex;
+  const rebuildResolvedIndex = () => {
+    resolvedIndex = new FactIndex();
+    for (const entry of keptResolved) resolvedIndex.add(entry.fact);
+  };
 
   // Within-journal dedupe: keep the strongest copy of each fact.
   const candidates = journalRows
     .filter(isJournalMomentRow)
+    .map((row) => {
+      const fact = journalFact(row);
+      return { row, fact, rank: journalKeeperRank(row, fact) };
+    })
     .sort((a, b) => {
-      const byRank = keeperRank(b) - keeperRank(a);
+      const byRank = b.rank - a.rank;
       if (byRank !== 0) return byRank;
-      const byCreated = String(a.created_at ?? '').localeCompare(String(b.created_at ?? ''));
+      const byCreated = String(a.row.created_at ?? '').localeCompare(String(b.row.created_at ?? ''));
       if (byCreated !== 0) return byCreated;
-      return a.id.localeCompare(b.id);
+      return a.row.id.localeCompare(b.row.id);
     });
 
   const kept = new FactIndex();
   const moments: JournalMomentEvent[] = [];
-  for (const row of candidates) {
-    const fact = journalFact(row);
-    if (blockers.hasDuplicateOf(fact)) continue;
+  for (const { row, fact } of candidates) {
+    if (withheldIndex.hasDuplicateOf(fact)) continue;
+    const resolvedTwin = resolvedIndex.findDuplicateOf(fact);
+    if (resolvedTwin) {
+      const displaces =
+        fact.period !== null && resolvedTwin.period === null && !resolvedTwin.protectedKeeper;
+      if (!displaces) continue;
+      const at = keptResolved.findIndex((entry) => entry.fact === resolvedTwin);
+      if (at >= 0) keptResolved.splice(at, 1);
+      rebuildResolvedIndex();
+    }
     if (kept.hasDuplicateOf(fact)) continue;
     kept.add(fact);
     moments.push(journalRowToMomentEvent(row));
   }
 
-  const merged: Array<T | JournalMomentEvent> = [...resolvedEvents, ...moments];
+  const merged: Array<T | JournalMomentEvent> = [
+    ...keptResolved.map((entry) => entry.event),
+    ...moments,
+  ];
   const startMs = (event: T | JournalMomentEvent): number => {
     const ms = Date.parse(event.start_time ?? '');
     return Number.isFinite(ms) ? ms : -Infinity;

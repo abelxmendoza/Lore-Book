@@ -19,6 +19,8 @@ import { loadCharacterChatMentions, type CharacterChatMention } from './characte
 import {
   isJournalEntryId,
   journalEvidenceMentions,
+  mergeChatAndJournalMentions,
+  mergeProvenanceEvidence,
   provenanceFromJournalEvidence,
   type JournalEvidenceRow,
 } from './characterJournalEvidence';
@@ -247,34 +249,37 @@ async function loadProvenanceSummary(
     sourceUtterances = utteranceData ?? [];
   }
 
-  // Journal-evidence fallback: provenance_edges only exist for people the
-  // chat pipeline mentioned by name. A mother known through journal moments
-  // ("my mother moved in") had 0 provenance mentions while her card counted
-  // the same moments — derive from the identity loader's shared memories so
-  // Info, card, and provenance tell one story.
+  // Round 10: always merge journal evidence + the identity evidence count.
+  // Provenance edges only cover chat-named mentions (Rosa: 2); consulting
+  // journal evidence only when edges were zero froze "How LoreBook knows
+  // them" below the card/Info count (5) whenever edges were partial.
   const journalRefs = identity?.shared_memories ?? [];
   const edgeMentionCount =
     provenanceReport.mentionCount ?? provenanceReport.sourceMessageIds.length;
   let journalFallback: ReturnType<typeof provenanceFromJournalEvidence> | null = null;
-  if (journalRefs.length > 0 && (edgeMentionCount === 0 || sourceUtterances.length === 0)) {
+  if (journalRefs.length > 0) {
     const rowsById = await loadJournalEvidenceRows(userId, journalRefs);
     journalFallback = provenanceFromJournalEvidence({ refs: journalRefs, rowsById });
     if (sourceUtterances.length === 0) {
       sourceUtterances = journalFallback.sourceUtterances;
     }
   }
+  const mergedProvenance = mergeProvenanceEvidence({
+    edgeMentionCount,
+    edgeFirstMentionedAt: provenanceReport.firstMentionedAt,
+    edgeLastMentionedAt: provenanceReport.lastMentionedAt,
+    journalFallback,
+    identityMemoryCount: identity?.memory_count ?? null,
+  });
 
   return {
     ...provenanceReport,
     mutations: mutations ?? [],
     sourceUtterances,
-    mentionCount: Math.max(edgeMentionCount, journalFallback?.mentionCount ?? 0),
-    firstMentionedAt:
-      provenanceReport.firstMentionedAt ?? journalFallback?.firstMentionedAt ?? null,
-    lastMentionedAt:
-      provenanceReport.lastMentionedAt ?? journalFallback?.lastMentionedAt ?? null,
-    evidenceSource:
-      edgeMentionCount > 0 ? 'provenance_edges' : journalFallback ? 'journal' : 'none',
+    mentionCount: mergedProvenance.mentionCount,
+    firstMentionedAt: mergedProvenance.firstMentionedAt,
+    lastMentionedAt: mergedProvenance.lastMentionedAt,
+    evidenceSource: mergedProvenance.evidenceSource,
   };
 }
 
@@ -425,7 +430,12 @@ export async function getCharacterQuery(
         const knowledge = await softSection('knowledge', partialErrors, () =>
           getCharacterKnowledgeBase(userId, characterId),
         );
-        if (knowledge) sections.knowledge = knowledge;
+        if (knowledge) {
+          // Round 10: What I Know renders the identity evidence count, not
+          // the knowledge service's separate profile count.
+          knowledge.profile.memoryCount = identity.memory_count;
+          sections.knowledge = knowledge;
+        }
       })(),
     );
   }
@@ -458,14 +468,11 @@ export async function getCharacterQuery(
         const chatMentions = await softSection('chatMentions', partialErrors, () =>
           loadCharacterChatMentions(userId, characterId, identity.name, identity.alias),
         );
-        if (chatMentions && chatMentions.length > 0) {
-          sections.chatMentions = chatMentions;
-          return;
-        }
-        // No chat message names her (entries say "my mother", never her
-        // name) — surface the journal evidence the identity derivation
-        // already linked, marked source:'journal', instead of claiming
-        // there are no messages about a person with counted moments.
+        // Round 10: merge, never either/or. Chat-only showed 2 mentions
+        // for a person with 5 evidence moments (only two messages named
+        // her; the rest said "my mother"). Journal moments that restate a
+        // chat utterance dedupe against it; the rest join as marked
+        // journal evidence so What I Know tells the card's story.
         const journalMentions = await softSection('chatMentions', partialErrors, async () =>
           journalEvidenceMentions({
             refs: identity.shared_memories,
@@ -473,7 +480,10 @@ export async function getCharacterQuery(
             characterName: identity.name,
           }),
         );
-        sections.chatMentions = journalMentions ?? chatMentions ?? [];
+        sections.chatMentions = mergeChatAndJournalMentions(
+          chatMentions ?? [],
+          journalMentions ?? [],
+        );
       })(),
     );
   }

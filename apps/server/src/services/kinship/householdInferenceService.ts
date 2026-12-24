@@ -5,12 +5,10 @@ import { logger } from '../../logger';
 import { extractNamedPlacesFromText, formatPossessivePlace, isValidPossessiveOwner } from '../../utils/namedPlaceExtractor';
 import { supabaseAdmin } from '../supabaseClient';
 import { organizationService } from '../organizationService';
-import { parseKinshipFromName } from './kinshipGlossary';
+import { classifyHouseholdMemberRole } from './householdService';
 
 const RESIDENCE_TYPES = /\b(house|home|apartment|condo|casa|place|garage|bedroom|backyard|room)\b/i;
 const LIVES_WITH = /\b(?:live(?:s|d)?\s+with|stay(?:s|ed|ing)?\s+with|living\s+with|staying\s+with|moved\s+in\s+with)\b/i;
-
-type HouseholdRole = 'resident' | 'visitor' | 'head_of_household';
 
 function inferHeadFromPossessive(context: string, placeName: string): string | undefined {
   const m = context.match(/\b([A-Za-zÀ-ÿ]+(?:'s|s)?)\s+(?:house|home|apartment|condo|casa|place|room|garage|backyard)\b/i);
@@ -129,12 +127,28 @@ export class HouseholdInferenceService {
       const selfId = await this.findSelfId(userId);
       const { data: chars } = await supabaseAdmin
         .from('characters')
-        .select('id, name')
+        .select('id, name, role, archetype, metadata')
         .eq('user_id', userId)
         .in('id', characterIds);
 
       for (const c of chars ?? []) {
-        const role = this.classifyHouseholdRole(c.name as string, c.id as string, selfId, headName);
+        // Round 10: kinship/moved-in evidence classifies residence — a
+        // mother named Rosa (no kinship in her name) is a resident of the
+        // Shared Household, and so is the narrator who moved in with her.
+        const role = classifyHouseholdMemberRole({
+          name: c.name as string,
+          role: (c as { role?: string | null }).role ?? null,
+          archetype: (c as { archetype?: string | null }).archetype ?? null,
+          metadata: ((c as { metadata?: unknown }).metadata ?? null) as Record<
+            string,
+            unknown
+          > | null,
+          isSelf: Boolean(selfId && (c.id as string) === selfId),
+          headName,
+          text,
+          householdName: displayName,
+          householdInferenceSource: 'household_residence',
+        });
         await organizationService
           .addMember(userId, householdId, {
             character_id: c.id as string,
@@ -147,20 +161,6 @@ export class HouseholdInferenceService {
     }
 
     return { householdId, locationName };
-  }
-
-  private classifyHouseholdRole(
-    name: string,
-    characterId: string,
-    selfId: string | null,
-    headName?: string
-  ): HouseholdRole {
-    if (headName && name.toLowerCase().includes(headName.toLowerCase().split(/\s+/)[0])) {
-      return 'head_of_household';
-    }
-    if (selfId && characterId === selfId) return 'visitor';
-    if (parseKinshipFromName(name)) return 'resident';
-    return 'visitor';
   }
 
   private async findSelfId(userId: string): Promise<string | null> {

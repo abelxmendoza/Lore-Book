@@ -242,6 +242,273 @@ describe('mergeJournalMoments', () => {
     expect(merged.map((e) => e.id).sort()).toEqual(['evt-1', 'journal:j-dinner']);
   });
 
+  // ── round 10: paraphrase / recording-dated twins ──────────────────────
+  // Live shape: Moments 7 = 3 dated facts × 2 + 1 undated, timeline
+  // canonical 3 + 1. One copy is grounded on the occurrence date; the
+  // twin was re-filed on the recording day (2026-12-22) and reworded.
+
+  const harborGrounded = () =>
+    journal({
+      id: 'j-harbor-grounded',
+      content: 'I started working as a nurse at Harbor Clinic on March 3, 2025.',
+      date: '2025-03-03T00:00:00.000Z',
+      time_confidence: 0.9,
+      created_at: '2026-12-20T00:00:00.000Z',
+      metadata: { event_date: '2025-03-03', time_precision: 'date' },
+    });
+
+  const harborRecording = (partial: Partial<JournalMomentRow> = {}) =>
+    journal({
+      id: 'j-harbor-recording',
+      content: 'I started working as a nurse at Harbor Clinic downtown.',
+      date: '2026-12-22T00:00:00.000Z',
+      time_precision: 'approximate',
+      time_confidence: 0.1,
+      created_at: '2026-12-22T10:00:00.000Z',
+      metadata: {},
+      ...partial,
+    });
+
+  it('collapses a recording-dated paraphrase twin onto the grounded copy', () => {
+    // Recording copy first, and confident/longer: grounded still keeps.
+    const merged = mergeJournalMoments([], [
+      harborRecording({ time_confidence: 0.95 }),
+      harborGrounded(),
+    ]);
+    expect(merged.map((e) => e.id)).toEqual(['journal:j-harbor-grounded']);
+    expect(merged[0]!.start_time).toBe('2025-03-03T00:00:00.000Z');
+  });
+
+  it('collapses a twin whose only recording signal is its textual date', () => {
+    // Stored day-precision/high-confidence on the recording day, but the
+    // text dates the fact to March 3, 2025.
+    const merged = mergeJournalMoments([], [
+      harborGrounded(),
+      harborRecording({
+        content: 'Started working as a nurse at Harbor Clinic on March 3, 2025, downtown.',
+        time_precision: 'day',
+        time_confidence: 0.9,
+        created_at: '2026-12-23T00:00:00.000Z',
+      }),
+    ]);
+    expect(merged.map((e) => e.id)).toEqual(['journal:j-harbor-grounded']);
+  });
+
+  it('collapses a recording twin carrying a month-year textual claim', () => {
+    const merged = mergeJournalMoments([], [
+      journal({
+        id: 'j-rosa-grounded',
+        content: 'My mother Rosa moved into my house in June 2025 after a family dinner.',
+        date: '2025-06-01T00:00:00.000Z',
+        time_precision: 'month',
+        metadata: { event_date: '2025-06-01', time_precision: 'month' },
+      }),
+      journal({
+        id: 'j-rosa-recording',
+        content: 'Rosa, my mother, moved into my house during June 2025; family dinner together.',
+        date: '2026-12-22T00:00:00.000Z',
+        time_precision: 'day',
+        time_confidence: 0.9,
+        created_at: '2026-12-22T10:00:00.000Z',
+        metadata: {},
+      }),
+    ]);
+    expect(merged.map((e) => e.id)).toEqual(['journal:j-rosa-grounded']);
+  });
+
+  it('matches text variants when title/summary wording dilutes containment', () => {
+    // Concatenated title+summary vs summary+content shares only the core
+    // 4 tokens out of 8+ per side (< 0.6 containment); the summary/content
+    // variants are identical.
+    const merged = mergeJournalMoments(
+      [
+        resolved({
+          id: 'evt-1',
+          title: 'Spring cohort ceremony celebration',
+          summary: 'Marcus graduated Vanguard Robotics',
+        }),
+      ],
+      [
+        journal({
+          id: 'j-grad',
+          summary: 'Family dinner afterwards together proudly',
+          content: 'Marcus graduated Vanguard Robotics',
+        }),
+      ],
+    );
+    expect(merged.map((e) => e.id)).toEqual(['evt-1']);
+  });
+
+  it('merges a short summary fully contained in its same-day twin', () => {
+    const merged = mergeJournalMoments(
+      [resolved({ id: 'evt-1', title: 'Graduation', summary: 'Marcus graduated Vanguard' })],
+      [journal({ id: 'j-grad', content: 'Marcus graduated Vanguard Robotics training' })],
+    );
+    expect(merged.map((e) => e.id)).toEqual(['evt-1']);
+  });
+
+  it('keeps distinct same-day moments sharing person and place tokens', () => {
+    const merged = mergeJournalMoments(
+      [
+        resolved({
+          id: 'evt-1',
+          title: 'Clinic visit',
+          summary: 'Jamie visited Harbor Clinic downtown',
+        }),
+      ],
+      [
+        journal({
+          id: 'j-street',
+          content: 'Jamie visited Harbor Street apartment',
+          metadata: { event_date: '2025-06-15' },
+        }),
+      ],
+    );
+    expect(merged.map((e) => e.id).sort()).toEqual(['evt-1', 'journal:j-street']);
+  });
+
+  it('keeps grounded recurring paraphrases on distinct fine days', () => {
+    const merged = mergeJournalMoments([], [
+      journal({
+        id: 'j-checkup-2025',
+        content: 'I went to Harbor Clinic for a checkup with the nurse today.',
+        date: '2025-03-03T00:00:00.000Z',
+        metadata: { event_date: '2025-03-03' },
+      }),
+      journal({
+        id: 'j-checkup-2026',
+        content: 'Went to Harbor Clinic for a checkup with the nurse.',
+        date: '2026-12-22T00:00:00.000Z',
+        time_precision: 'day',
+        time_confidence: 0.9,
+        created_at: '2026-12-22T10:00:00.000Z',
+        metadata: { event_date: '2026-12-22' },
+      }),
+    ]);
+    expect(merged.map((e) => e.id)).toEqual(['journal:j-checkup-2026', 'journal:j-checkup-2025']);
+  });
+
+  it('keeps distinct ungrounded moments that are not paraphrases', () => {
+    const merged = mergeJournalMoments([], [
+      harborRecording(),
+      journal({
+        id: 'j-other-recording',
+        content: 'Jamie cooked MemoVault launch dinner for the whole robotics team.',
+        date: '2026-12-22T00:00:00.000Z',
+        time_precision: 'approximate',
+        time_confidence: 0.1,
+        created_at: '2026-12-22T11:00:00.000Z',
+        metadata: {},
+      }),
+    ]);
+    expect(merged).toHaveLength(2);
+  });
+
+  it('grounded journal copy displaces a recording-dated resolved twin', () => {
+    const merged = mergeJournalMoments(
+      [
+        resolved({
+          id: 'evt-harbor-recording',
+          title: 'Harbor Clinic',
+          summary: 'I started working as a nurse at Harbor Clinic downtown.',
+          start_time: '2026-12-22T00:00:00.000Z',
+          temporal_precision: 'approximate',
+          created_at: '2026-12-22T10:00:00.000Z',
+        }),
+      ],
+      [harborGrounded()],
+    );
+    expect(merged.map((e) => e.id)).toEqual(['journal:j-harbor-grounded']);
+    expect(merged[0]!.start_time).toBe('2025-03-03T00:00:00.000Z');
+  });
+
+  it('collapses resolved-side recording paraphrase twins to the grounded copy', () => {
+    const merged = mergeJournalMoments(
+      [
+        resolved({
+          id: 'evt-harbor-recording',
+          title: 'Harbor Clinic',
+          summary: 'I started working as a nurse at Harbor Clinic downtown.',
+          start_time: '2026-12-22T00:00:00.000Z',
+          temporal_precision: 'approximate',
+          created_at: '2026-12-22T10:00:00.000Z',
+        }),
+        resolved({
+          id: 'evt-harbor-grounded',
+          title: 'Harbor Clinic',
+          summary: 'I started working as a nurse at Harbor Clinic on March 3, 2025.',
+          start_time: '2025-03-03T00:00:00.000Z',
+          temporal_precision: 'date',
+        }),
+      ],
+      [],
+    );
+    expect(merged.map((e) => e.id)).toEqual(['evt-harbor-grounded']);
+  });
+
+  it('canonicalizes the live 7 (3 dated × 2 + 1 undated) to 4, Harbor search 1', () => {
+    const merged = mergeJournalMoments(
+      [
+        resolved({
+          id: 'evt-undated',
+          title: 'MemoVault sketch',
+          summary: 'Sketched the MemoVault idea on a napkin with Jamie.',
+          start_time: null,
+          temporal_precision: null,
+        }),
+      ],
+      [
+        harborGrounded(),
+        harborRecording(),
+        journal({
+          id: 'j-rosa-grounded',
+          content: 'My mother Rosa moved into my house in June 2025 after a family dinner.',
+          date: '2025-06-01T00:00:00.000Z',
+          time_precision: 'month',
+          metadata: { event_date: '2025-06-01', time_precision: 'month' },
+        }),
+        journal({
+          id: 'j-rosa-recording',
+          content: 'Rosa, my mother, moved into my house during June 2025; family dinner together.',
+          date: '2026-12-22T00:00:00.000Z',
+          time_precision: 'approximate',
+          time_confidence: 0.1,
+          created_at: '2026-12-22T10:00:00.000Z',
+          metadata: {},
+        }),
+        journal({
+          id: 'j-marathon-grounded',
+          content: 'Jamie decided to run a marathon in October 2027.',
+          date: '2027-10-01T00:00:00.000Z',
+          end_time: '2027-10-31T23:59:59.999Z',
+          time_precision: 'month',
+          metadata: { event_date: '2027-10-01', time_precision: 'month', planned: true },
+        }),
+        journal({
+          id: 'j-marathon-recording',
+          content: 'Jamie decided she will run the marathon during October 2027.',
+          date: '2026-12-22T00:00:00.000Z',
+          time_precision: 'approximate',
+          time_confidence: 0.1,
+          created_at: '2026-12-22T10:00:00.000Z',
+          metadata: {},
+        }),
+      ],
+    );
+
+    expect(merged.map((e) => e.id)).toEqual([
+      'journal:j-marathon-grounded',
+      'journal:j-rosa-grounded',
+      'journal:j-harbor-grounded',
+      'evt-undated',
+    ]);
+    const harborHits = merged.filter((e) =>
+      `${e.title ?? ''} ${e.summary ?? ''}`.toLowerCase().includes('harbor'),
+    );
+    expect(harborHits).toHaveLength(1);
+    expect(harborHits[0]!.start_time).toBe('2025-03-03T00:00:00.000Z');
+  });
+
   it('sorts merged moments newest-first with resolved events interleaved', () => {
     const merged = mergeJournalMoments(
       [resolved({ id: 'evt-mid', start_time: '2025-05-01T00:00:00.000Z', summary: 'MemoVault shipped its first beta to Vanguard Robotics' })],

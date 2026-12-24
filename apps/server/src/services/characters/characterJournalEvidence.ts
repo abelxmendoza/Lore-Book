@@ -147,3 +147,89 @@ export function provenanceFromJournalEvidence(input: {
     sourceUtterances: utterances.slice(0, 20),
   };
 }
+
+/**
+ * Round 10: one mention count for "How LoreBook knows them".
+ *
+ * Provenance edges only exist for chat-named mentions (Rosa: 2), while the
+ * card/Info count derives from all evidence (Rosa: 5). The old merge only
+ * consulted journal evidence when edges were zero, so a partial edge count
+ * froze the surface below the card. Always merge: the count is the max of
+ * edges, distinct journal moments, and the identity evidence count — the
+ * same number the card and Info render.
+ */
+export function mergeProvenanceEvidence(input: {
+  edgeMentionCount: number;
+  edgeFirstMentionedAt?: string | null;
+  edgeLastMentionedAt?: string | null;
+  journalFallback?: JournalProvenanceFallback | null;
+  identityMemoryCount?: number | null;
+}): {
+  mentionCount: number;
+  firstMentionedAt: string | null;
+  lastMentionedAt: string | null;
+  evidenceSource: 'provenance_edges' | 'journal' | 'none';
+} {
+  const journal = input.journalFallback ?? null;
+  const mentionCount = Math.max(
+    input.edgeMentionCount ?? 0,
+    journal?.mentionCount ?? 0,
+    input.identityMemoryCount ?? 0,
+  );
+  const firsts = [input.edgeFirstMentionedAt, journal?.firstMentionedAt].filter(
+    (date): date is string => Boolean(date),
+  );
+  const lasts = [input.edgeLastMentionedAt, journal?.lastMentionedAt].filter(
+    (date): date is string => Boolean(date),
+  );
+  return {
+    mentionCount,
+    firstMentionedAt: firsts.sort()[0] ?? null,
+    lastMentionedAt: lasts.sort()[lasts.length - 1] ?? null,
+    evidenceSource:
+      input.edgeMentionCount > 0 && input.edgeMentionCount >= mentionCount
+        ? 'provenance_edges'
+        : journal || mentionCount > 0
+          ? 'journal'
+          : 'none',
+  };
+}
+
+function normalizedMentionText(content: string): string {
+  return content
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Round 10: "From your chats" (What I Know) merges chat mentions with the
+ * journal evidence moments instead of either/or. Chat-only showed 2 for a
+ * person with 5 evidence moments because only two messages named her; the
+ * rest said "my mother". A journal moment whose text is the same utterance
+ * as a chat mention (exact, or one containing the other) counts once —
+ * chat wins, since it links to a real thread.
+ */
+export function mergeChatAndJournalMentions(
+  chatMentions: CharacterChatMention[],
+  journalMentions: CharacterChatMention[],
+): CharacterChatMention[] {
+  const chatTexts = chatMentions.map((mention) => normalizedMentionText(mention.content));
+  const merged = [...chatMentions];
+  for (const journalMention of journalMentions) {
+    const text = normalizedMentionText(journalMention.content);
+    if (!text) continue;
+    const duplicate = chatTexts.some(
+      (chatText) =>
+        chatText === text ||
+        (Math.min(chatText.length, text.length) >= 20 &&
+          (chatText.includes(text) || text.includes(chatText))),
+    );
+    if (!duplicate) merged.push(journalMention);
+  }
+  return merged.sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+}

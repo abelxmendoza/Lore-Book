@@ -127,3 +127,46 @@ describe('identityEvidenceFallbackFromCharacter', () => {
     expect(fallback.relationshipCount).toBe(1);
   });
 });
+
+describe('round10 provenance + mention merge', () => {
+  it('partial provenance edges (2) merge up to the identity count (5), not freeze below it', async () => {
+    const { mergeProvenanceEvidence } = await import('./characterJournalEvidence');
+    const merged = mergeProvenanceEvidence({
+      edgeMentionCount: 2,
+      edgeFirstMentionedAt: '2025-06-01T00:00:00.000Z',
+      edgeLastMentionedAt: '2025-07-01T00:00:00.000Z',
+      journalFallback: provenanceFromJournalEvidence({ refs, rowsById }),
+      identityMemoryCount: 5,
+    });
+    expect(merged.mentionCount).toBe(5);
+    expect(merged.firstMentionedAt).toContain('2025-06-01');
+    expect(merged.lastMentionedAt).toContain('2025-09-01');
+    expect(merged.evidenceSource).toBe('journal');
+  });
+
+  it('chat mentions (2 named) merge with journal moments; same utterance counts once', async () => {
+    const { mergeChatAndJournalMentions } = await import('./characterJournalEvidence');
+    const chat = [
+      {
+        messageId: 'm1',
+        sessionId: 's1',
+        content: 'In June I moved in with my mother.',
+        createdAt: '2025-06-01T12:00:00.000Z',
+        source: 'chat' as const,
+      },
+      {
+        messageId: 'm2',
+        sessionId: 's1',
+        content: 'Rosa moved to Austin last week.',
+        createdAt: '2025-09-02T12:00:00.000Z',
+        source: 'chat' as const,
+      },
+    ];
+    const journal = journalEvidenceMentions({ refs, rowsById, characterName: 'Rosa Alvarez' });
+    const merged = mergeChatAndJournalMentions(chat, journal);
+    // 2 chat + 4 journal moments - 1 duplicate utterance (move-in) = 5.
+    expect(merged).toHaveLength(5);
+    expect(merged.filter((mention) => mention.source === 'chat')).toHaveLength(2);
+    expect(merged[0].createdAt >= merged[merged.length - 1].createdAt).toBe(true);
+  });
+});
