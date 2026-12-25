@@ -18,6 +18,7 @@ import { useMemoryReviewQueue, type MemoryProposal } from '../../hooks/useMemory
 import { copyTextToClipboard } from '../../lib/listClipboard';
 import { buildMemoryReviewQueueClipboardText } from '../../lib/memoryReviewQueueClipboard';
 import { cn } from '../../lib/cn';
+import { MRQ_LANES, compareMrqProposals, isBulkSafeProposal, mrqLaneCounts, mrqLaneFor, type MrqLane } from '../../lib/mrqTriage';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardContent } from '../ui/card';
@@ -281,6 +282,7 @@ export function MemoryReviewQueuePanel() {
   const [copied, setCopied] = useState(false);
   const [batchBusyKey, setBatchBusyKey] = useState<string | null>(null);
   const [batchError, setBatchError] = useState<string | null>(null);
+  const [laneFilter, setLaneFilter] = useState<MrqLane | 'all'>('all');
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -296,7 +298,8 @@ export function MemoryReviewQueuePanel() {
 
   const groups = useMemo<ProposalGroup[]>(() => {
     const grouped = new Map<string, ProposalGroup>();
-    for (const proposal of visibleProposals) {
+    const inLane = laneFilter === 'all' ? visibleProposals : visibleProposals.filter(p => mrqLaneFor(p) === laneFilter);
+    for (const proposal of [...inLane].sort(compareMrqProposals)) {
       const meta = metadataFor(proposal);
       const key = meta.group_key || proposal.entity_id || 'related-memories';
       const current = grouped.get(key) ?? {
@@ -309,8 +312,8 @@ export function MemoryReviewQueuePanel() {
       current.evidenceCount += Math.max(1, Number(meta.evidence_count ?? 1));
       grouped.set(key, current);
     }
-    return [...grouped.values()].sort((a, b) => b.proposals.length - a.proposals.length || a.label.localeCompare(b.label));
-  }, [visibleProposals]);
+    return [...grouped.values()].sort((a, b) => compareMrqProposals(a.proposals[0], b.proposals[0]) || b.proposals.length - a.proposals.length || a.label.localeCompare(b.label));
+  }, [visibleProposals, laneFilter]);
 
   const handleCopyAll = async () => {
     const ok = await copyTextToClipboard(buildMemoryReviewQueueClipboardText(visibleProposals));
@@ -392,6 +395,15 @@ export function MemoryReviewQueuePanel() {
         </span>
       </div>
 
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Triage lanes, career first">
+        <button type="button" onClick={() => setLaneFilter('all')} aria-pressed={laneFilter === 'all'} className={cn('rounded-full border px-3 py-1.5 text-xs', laneFilter === 'all' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/[0.03] text-white/55')}>All ({visibleProposals.length})</button>
+        {MRQ_LANES.map(lane => (
+          <button key={lane.key} type="button" onClick={() => setLaneFilter(lane.key)} aria-pressed={laneFilter === lane.key} className={cn('rounded-full border px-3 py-1.5 text-xs', laneFilter === lane.key ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/[0.03] text-white/55')}>
+            {lane.label} ({mrqLaneCounts(visibleProposals)[lane.key]})
+          </button>
+        ))}
+      </div>
+
       {groups.map(group => {
         const headingId = `proposal-group-${group.key.replace(/[^a-z0-9_-]+/gi, '-')}`;
         return (
@@ -407,7 +419,7 @@ export function MemoryReviewQueuePanel() {
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {group.proposals.length > 1 && (
+                {group.proposals.filter(isBulkSafeProposal).length > 1 && (
                   <Button
                     type="button"
                     size="sm"
@@ -415,7 +427,7 @@ export function MemoryReviewQueuePanel() {
                     onClick={() => {
                       setBatchBusyKey(group.key);
                       setBatchError(null);
-                      approveProposalsBatch(group.proposals.map((proposal) => proposal.id))
+                      approveProposalsBatch(group.proposals.filter(isBulkSafeProposal).map((proposal) => proposal.id))
                         .catch((error) => {
                           setBatchError(error instanceof Error ? error.message : 'The group approval failed. Please try again.');
                         })
@@ -423,7 +435,7 @@ export function MemoryReviewQueuePanel() {
                     }}
                     className="border-emerald-400/30 bg-emerald-500/10 text-emerald-100 hover:bg-emerald-500/15"
                   >
-                    {batchBusyKey === group.key ? 'Approving…' : `Approve group (${group.proposals.length})`}
+                    {batchBusyKey === group.key ? 'Approving…' : `Approve safe in group (${group.proposals.filter(isBulkSafeProposal).length})`}
                   </Button>
                 )}
                 <p className="text-xs text-white/40">
