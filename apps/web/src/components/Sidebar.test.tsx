@@ -30,7 +30,7 @@ vi.mock('react-router-dom', async () => {
   return {
     ...actual,
     useNavigate: () => mockNavigate,
-    useLocation: () => ({ pathname: '/chat' }),
+    useLocation: () => ({ pathname: '/chat', search: '' }),
   };
 });
 
@@ -275,5 +275,18 @@ describe('Sidebar', () => {
 
     await user.click(libraryButtons[0]);
     expect(mockNavigate).toHaveBeenCalledWith('/timeline?view=library');
+  });
+
+  it('groups under Your Lore / Connected AIs without removing surfaces', async () => {
+    const user = userEvent.setup();
+    render(<Sidebar {...defaultProps} />);
+    expect(screen.getAllByTestId('sidebar-section-your-lore').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByTestId('sidebar-section-connected').length).toBeGreaterThanOrEqual(1);
+    // Previously-existing surfaces all still present
+    for (const name of [/Open characters view/i,/Open discovery hub/i,/Open photo album/i,/Open entity resolution/i,/Open user guide/i,/Open account center/i]) {
+      expect(screen.getAllByRole('button',{name}).length).toBeGreaterThanOrEqual(1);
+    }
+    await user.click(screen.getAllByTestId('sidebar-connected-ais')[0]);
+    expect(mockNavigate).toHaveBeenCalledWith('/account?tab=connected');
   });
 });

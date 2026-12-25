@@ -453,6 +453,10 @@ export const Router = () => {
       />
       {/* Settings is the Account Center; integrations canonical home is
           its Integrations tab. Old deep link redirects there. */}
+      {/* Sidebar IA aliases — grouping only, every old route preserved */}
+      <Route path="/connected" element={<Navigate to="/account?tab=connected" replace />} />
+      <Route path="/connected-ais" element={<Navigate to="/account?tab=connected" replace />} />
+      <Route path="/your-lore" element={<Navigate to="/characters" replace />} />
       <Route
         path="/settings"
         element={<Navigate to="/account" replace />}
