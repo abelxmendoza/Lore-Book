@@ -135,8 +135,9 @@ const SidebarContent = ({
             </div>
           </button>
 
-          {/* 2. Focus on… / Story entities */}
-          <p className="mt-4 mb-1.5 text-xs font-semibold uppercase tracking-wider text-white/40 px-1">Focus on…</p>
+          {/* 2. Your Lore — every lore surface stays reachable, grouped */}
+          <p className="mt-5 mb-1 text-sm font-bold uppercase tracking-wider text-white/70 px-1" data-testid="sidebar-section-your-lore">Your Lore</p>
+          <p className="mt-2 mb-1.5 text-xs font-semibold uppercase tracking-wider text-white/40 px-1">Focus on…</p>
           <button
             type="button"
             onClick={() => handleSurfaceChange('characters')}
@@ -533,7 +534,7 @@ const SidebarContent = ({
           {userIsAdmin && (
             <div className="mt-4" data-testid="sidebar-admin-section">
               <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-primary/70 px-1">
-                Platform
+                Admin
               </p>
               <button
                 type="button"
@@ -575,6 +576,22 @@ const SidebarContent = ({
 
           {/* 7. Account & help — one door: Account Center holds subscription,
               privacy, integrations, data/export tabs. */}
+          <p className="mt-5 mb-1.5 text-sm font-bold uppercase tracking-wider text-white/70 px-1" data-testid="sidebar-section-connected">Connected AIs</p>
+          <button
+            onClick={() => { navigate(runtimeRoute('/account?tab=connected')); onMobileDrawerClose?.(); }}
+            aria-label="Open connected AIs"
+            aria-current={isActiveRoute('/account') && location.search.includes('tab=connected') ? 'page' : undefined}
+            data-testid="sidebar-connected-ais"
+            className={cn(
+              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
+              isActiveRoute('/account') && location.search.includes('tab=connected')
+                ? 'border-primary bg-primary/10 text-white'
+                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
+            )}
+          >
+            <BrainCircuit className="h-4 w-4 text-primary" aria-hidden="true" />
+            Connected AIs &amp; Imports
+          </button>
           <p className="mt-4 mb-1.5 text-xs font-semibold uppercase tracking-wider text-white/40 px-1">Account & help</p>
           <button
             onClick={() => { navigate('/account'); onMobileDrawerClose?.(); }}
