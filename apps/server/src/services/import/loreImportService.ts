@@ -100,6 +100,14 @@ async function defaultDeps(): Promise<LoreImportDeps> {
   };
 }
 
+/** Valid past/present occurrence date as ISO, else undefined (invalid/future dropped). */
+export function normalizeOccurredAt(value?: string | null): string | undefined {
+  if (!value) return undefined;
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed) || parsed > Date.now() + 24 * 60 * 60 * 1000) return undefined;
+  return new Date(parsed).toISOString();
+}
+
 function sanitizeSource(source?: string): string {
   const cleaned = (source ?? '').replace(/[^a-z0-9_-]/gi, '_').slice(0, 60);
   return cleaned ? `import:${cleaned}` : 'import';
@@ -190,7 +198,7 @@ export async function importLoreEntries(
         // Structured occurrence, not just the text suffix: timeline and
         // swimlanes bucket by occurred_at, so imports land in their own
         // year instead of import day.
-        occurredAt: entry.occurredAt,
+        occurredAt: normalizeOccurredAt(entry.occurredAt),
       });
       if (!messageId) {
         results.push({ index, status: 'failed', reason: 'persist_failed' });

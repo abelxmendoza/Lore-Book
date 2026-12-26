@@ -80,7 +80,7 @@ describe('importLoreEntries — per-entry results', () => {
       2,
       USER_ID,
       'Jamie and Marcus adopted a cat named Memo.\n\n(This happened on 2025-06-01.)',
-      { source: 'import', occurredAt: '2025-06-01' },
+      { source: 'import', occurredAt: '2025-06-01T00:00:00.000Z' },
     );
   });
 
