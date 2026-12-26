@@ -3,6 +3,7 @@ import { ConnectedAppsPanel } from './ConnectedAppsPanel';
 import { GithubPanel } from './GithubPanel';
 import { InstagramPanel } from './InstagramPanel';
 import { PrivacySimplePanel } from './PrivacySimplePanel';
+import { SpotifyConnectionPanel } from './SpotifyConnectionPanel';
 import { XConnectionPanel } from './XConnectionPanel';
 
 /**
@@ -22,6 +23,7 @@ export function IntegrationsStack() {
       <PrivacySimplePanel />
       <ConnectAiGuide />
       <XConnectionPanel />
+      <SpotifyConnectionPanel />
       <GithubPanel />
       <InstagramPanel />
     </div>

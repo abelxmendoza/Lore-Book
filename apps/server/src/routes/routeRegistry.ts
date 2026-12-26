@@ -59,6 +59,7 @@ import { hqiRouter } from './hqi';
 import wellnessRouter from './wellness';
 import { insightsRouter } from './insights';
 import { integrationsRouter } from './integrations';
+import { spotifyIntegrationCallbackRouter } from '../integrations/spotify/spotify.router';
 import { xIntegrationCallbackRouter } from '../integrations/x/x.router';
 import { legalRouter } from './legal';
 import { locationsRouter } from './locations';
@@ -1371,6 +1372,13 @@ export const routeRegistry: RouteEntry[] = [
     requiresAuth: false,
     classification: 'CORE_RUNTIME',
     description: 'Public X OAuth callback',
+  },
+  {
+    path: '/api/integrations/spotify/callback',
+    router: spotifyIntegrationCallbackRouter,
+    requiresAuth: false,
+    classification: 'CORE_RUNTIME',
+    description: 'Public Spotify OAuth callback (own playlists only)',
   },
   {
     path: '/api/x',

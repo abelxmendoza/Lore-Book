@@ -110,6 +110,9 @@ type EnvConfig = {
   xOAuthRedirectUri?: string;
   xDefaultHandle?: string;
   xDefaultUserId?: string;
+  spotifyClientId?: string;
+  spotifyClientSecret?: string;
+  spotifyRedirectUri?: string;
   microsoftClientId?: string;
   microsoftClientSecret?: string;
   microsoftTenantId?: string;
@@ -251,6 +254,11 @@ export const config: EnvConfig = {
   xOAuthRedirectUri: process.env.X_OAUTH_REDIRECT_URI,
   xDefaultHandle: process.env.X_API_HANDLE ?? process.env.X_HANDLE ?? process.env.TWITTER_HANDLE,
   xDefaultUserId: process.env.X_API_USER_ID ?? process.env.TWITTER_USER_ID,
+  // Spotify own-playlists OAuth. Unset = feature reports "not configured"
+  // and stays inert; see docs/integrations/spotify-own-playlists.md.
+  spotifyClientId: process.env.SPOTIFY_CLIENT_ID ?? '',
+  spotifyClientSecret: process.env.SPOTIFY_CLIENT_SECRET ?? '',
+  spotifyRedirectUri: process.env.SPOTIFY_REDIRECT_URI,
   microsoftClientId: process.env.MICROSOFT_CLIENT_ID ?? '',
   microsoftClientSecret: process.env.MICROSOFT_CLIENT_SECRET ?? '',
   microsoftTenantId: process.env.MICROSOFT_TENANT_ID ?? 'common',
