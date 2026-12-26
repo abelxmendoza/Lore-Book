@@ -80,7 +80,7 @@ describe('importLoreEntries — per-entry results', () => {
       2,
       USER_ID,
       'Jamie and Marcus adopted a cat named Memo.\n\n(This happened on 2025-06-01.)',
-      { source: 'import' },
+      { source: 'import', occurredAt: '2025-06-01T00:00:00.000Z' },
     );
   });
 
@@ -150,5 +150,14 @@ describe('importLoreEntries — per-entry results', () => {
       ['failed', 'too_long'],
       ['created', undefined],
     ]);
+  });
+});
+
+describe('normalizeOccurredAt', () => {
+  it('drops invalid and future dates, normalizes valid ones', async () => {
+    const { normalizeOccurredAt } = await import('./loreImportService');
+    expect(normalizeOccurredAt('not-a-date')).toBeUndefined();
+    expect(normalizeOccurredAt('2999-01-01')).toBeUndefined();
+    expect(normalizeOccurredAt('2022-03-04')).toBe('2022-03-04T00:00:00.000Z');
   });
 });

@@ -72,7 +72,7 @@ export type LoreImportDeps = {
   ingestText: (
     userId: string,
     text: string,
-    opts: { source: string },
+    opts: { source: string; occurredAt?: string },
   ) => Promise<string | null>;
 };
 
@@ -98,6 +98,14 @@ async function defaultDeps(): Promise<LoreImportDeps> {
     ingestText: (userId, text, opts) =>
       omegaChatService.ingestStandaloneText(userId, text, opts),
   };
+}
+
+/** Normalize a user-supplied occurrence date; invalid/future dates drop. */
+export function normalizeOccurredAt(value?: string): string | undefined {
+  if (!value) return undefined;
+  const t = Date.parse(value);
+  if (!Number.isFinite(t) || t > Date.now()) return undefined;
+  return new Date(t).toISOString();
 }
 
 function sanitizeSource(source?: string): string {
@@ -165,8 +173,9 @@ export async function importLoreEntries(
       continue;
     }
 
-    const finalText = entry.occurredAt
-      ? `${text}\n\n(This happened on ${entry.occurredAt}.)`
+    const occurredAt = normalizeOccurredAt(entry.occurredAt);
+    const finalText = occurredAt
+      ? `${text}\n\n(This happened on ${occurredAt.slice(0, 10)}.)`
       : text;
 
     try {
@@ -187,6 +196,7 @@ export async function importLoreEntries(
       }
       const messageId = await deps.ingestText(userId, finalText, {
         source: sanitizeSource(entry.source),
+        ...(occurredAt ? { occurredAt } : {}),
       });
       if (!messageId) {
         results.push({ index, status: 'failed', reason: 'persist_failed' });

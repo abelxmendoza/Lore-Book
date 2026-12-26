@@ -108,6 +108,15 @@ export function eventContextFromChatMessageMetadata(metadata: unknown): string |
   return entityId || undefined;
 }
 
+/** Imported lore carries its real occurrence date in metadata; honor it. */
+export function occurredAtFromChatMessageMetadata(metadata: unknown): string | undefined {
+  if (!metadata || typeof metadata !== 'object') return undefined;
+  const v = (metadata as Record<string, unknown>).occurredAt;
+  if (typeof v !== 'string') return undefined;
+  const t = Date.parse(v);
+  return Number.isFinite(t) && t <= Date.now() ? new Date(t).toISOString() : undefined;
+}
+
 type IngestionFocusContext = {
   id: string;
   name: string;
@@ -280,7 +289,7 @@ export class ConversationIngestionPipeline {
         conversationHistory,
         eventContext,
         focusedEntityContext,
-        { chatMessageId, sourceCreatedAt: chatMessage.created_at, focus: ingestionFocus ?? undefined },
+        { chatMessageId, sourceCreatedAt: occurredAtFromChatMessageMetadata(chatMessage.metadata) ?? chatMessage.created_at, focus: ingestionFocus ?? undefined },
         runId
       );
 
