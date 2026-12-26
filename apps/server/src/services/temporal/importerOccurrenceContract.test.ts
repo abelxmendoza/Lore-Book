@@ -31,6 +31,26 @@ describe('importer occurrence contract', () => {
     expect(write.recordedAt).toBe(NOW.toISOString());
   });
 
+  it('imported cluster suffix re-dates to its own year, not import day', () => {
+    const write = classifyJournalOccurrenceFromText(
+      'In 2022, my ChatGPT conversations show health and training.\n\n(This happened on 2022-03-04.)',
+      NOW,
+    );
+    expect(write.occurredAt).toBe('2022-03-04T00:00:00.000Z');
+    expect(write.recordedAt).toBe(NOW.toISOString());
+    expect(write.precision).toBe('date');
+  });
+
+  it('metadata occurredAt is explicit occurrence for imported entries', () => {
+    const write = resolveJournalWriteOccurrence({
+      content: 'Jamie and Marcus adopted a cat named Memo.',
+      metadata: { occurredAt: '2025-06-01' },
+      now: NOW,
+    });
+    expect(write.occurredAt).toBe('2025-06-01T00:00:00.000Z');
+    expect(write.recordedAt).toBe(NOW.toISOString());
+  });
+
   it('6. ChatGPT import with no occurrence evidence stays unresolved', () => {
     const write = classifyJournalOccurrenceFromText(
       '[Imported from ChatGPT] Jamie and I talked about MemoVault.',
