@@ -1,5 +1,5 @@
-import { Compass } from 'lucide-react';
 import { Card, CardContent } from '../ui/card';
+import { Wisp } from '../Wisp';
 
 interface EmptyStateProps {
   title?: string;
@@ -16,8 +16,9 @@ export const EmptyState = ({
     <Card className="bg-white/[0.03] border-white/10 rounded-2xl">
       <CardContent className="p-8 sm:p-12 text-center">
         {icon || (
-          <div className="inline-flex p-3 rounded-2xl bg-primary/10 border border-primary/20 mb-4">
-            <Compass className="h-8 w-8 text-primary/50" />
+          <div className="mb-4 flex flex-col items-center gap-1">
+            <Wisp className="h-16 w-16" />
+            <span className="text-xs text-white/35">Wisp is keeping watch — nothing woven here yet</span>
           </div>
         )}
         <h3 className="text-base sm:text-lg font-semibold text-white/70 mb-2">{title}</h3>

@@ -2,6 +2,7 @@
 
 import { Link } from 'react-router-dom';
 import { Logo } from '../Logo';
+import { Wisp } from '../Wisp';
 import { Github, Twitter, Mail } from 'lucide-react';
 import { CONTACT_EMAIL, CONTACT_LINK_PROPS } from '../../lib/contact';
 
@@ -41,6 +42,10 @@ export const LandingFooter = () => {
             <Logo size="md" showText={true} />
             <p className="mt-3 sm:mt-4 text-sm text-white/60 leading-relaxed">
               A life memory system — conversation in, lasting lore out.
+            </p>
+            <p className="mt-3 flex items-center gap-2 text-xs text-white/45">
+              <Wisp labelled={false} className="h-8 w-8 shrink-0" />
+              Kept by Wisp, the Lorekeeper — your soul in the machine.
             </p>
             <a
               {...CONTACT_LINK_PROPS}

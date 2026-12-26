@@ -12,4 +12,12 @@ describe('WispSection', () => {
     expect(screen.getByText(/not a chatbot pretending to be you/i)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Wisp the Lorekeeper/i })).toBeInTheDocument();
   });
+
+  it('explains Wisp states so app appearances mean the same thing', () => {
+    render(<WispSection />);
+    expect(screen.getByText('Weaving')).toBeInTheDocument();
+    expect(screen.getByText('Ready')).toBeInTheDocument();
+    expect(screen.getByText('Keeping watch')).toBeInTheDocument();
+    expect(screen.getByText(/same Wisp in onboarding/i)).toBeInTheDocument();
+  });
 });

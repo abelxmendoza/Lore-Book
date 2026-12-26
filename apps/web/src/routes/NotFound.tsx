@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router-dom';
-import { Home, Search, ArrowLeft, AlertCircle } from 'lucide-react';
+import { Home, Search, ArrowLeft } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Logo } from '../components/Logo';
+import { Wisp } from '../components/Wisp';
 
 export default function NotFound() {
   const navigate = useNavigate();
@@ -22,13 +23,11 @@ export default function NotFound() {
         {/* Error Message */}
         <div className="space-y-4">
           <div className="flex justify-center">
-            <div className="w-16 h-16 rounded-full bg-red-500/20 border border-red-500/50 flex items-center justify-center">
-              <AlertCircle className="h-8 w-8 text-red-400" />
-            </div>
+            <Wisp mood="lost" className="h-24 w-24" />
           </div>
           <h1 className="text-3xl font-bold text-white">Page Not Found</h1>
           <p className="text-lg text-white/70 max-w-md mx-auto">
-            The page you're looking for doesn't exist or has been moved to a different location.
+            Wisp looked through the record — this page doesn't exist or has been moved. Your lore is still safe.
           </p>
         </div>
 
