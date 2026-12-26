@@ -6,23 +6,25 @@ Every trailer version lives here so we can compare them, replay them, and pick t
 - **Index:** `versions.json` lists each version, its status, scene timings, and what to keep or drop.
 - **Each version folder** has `lorebook-trailer.mp4`, `poster.jpg`, `contact-sheet.jpg` (one frame every 2s), and, for generated cuts, `source/` with the exact scene code used to build it.
 
-| Version | Status | What it is |
-| --- | --- | --- |
-| [v1-original](v1-original/) | live on landing page | Cinematic Wisp footage only |
-| [v2-story-cut](v2-story-cut/) | candidate | Problem → Wisp → product → payoff story cut |
+Each iteration is made with a different AI model, so versions are named `vN-<model>`.
+
+| Version | Made with | Status | What it is |
+| --- | --- | --- | --- |
+| [v1-muse](v1-muse/) | Muse | live on landing page | Cinematic Wisp footage only |
+| [v2-claude](v2-claude/) | Claude | candidate | Problem → Wisp → product → payoff story cut |
 
 ## Rebuild a generated version
 
 ```
-bash marketing/trailers/v2-story-cut/source/build.sh <workDir> marketing/trailers/v1-original/lorebook-trailer.mp4 <out.mp4>
+bash marketing/trailers/v2-claude/source/build.sh <workDir> marketing/trailers/v1-muse/lorebook-trailer.mp4 <out.mp4>
 ```
 
 Needs Node with Playwright (Chromium) and ffmpeg. Scenes are HTML/CSS in `source/trailer.html`; edit text or timing there.
 
 ## Adding a new iteration
 
-1. Copy the latest `source/` into a new `vN-name/` folder and edit it.
-2. Build to `vN-name/lorebook-trailer.mp4`, then make `poster.jpg` and `contact-sheet.jpg`.
-3. Add an entry to `versions.json` and a row above.
+1. Make a new `vN-<model>/` folder (for a code-built cut, copy the latest `source/` and edit it).
+2. Build or drop the video in as `vN-<model>/lorebook-trailer.mp4`, then make `poster.jpg` and `contact-sheet.jpg`.
+3. Add an entry to `versions.json` (with its `model`) and a row above.
 
 The landing page only changes when a version is copied into `apps/web/public/trailer/`.

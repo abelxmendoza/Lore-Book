@@ -22,7 +22,7 @@ fetch('versions.json').then(r=>r.json()).then(vs=>{
   for(const v of vs){
     const c=document.createElement('div');c.className='card';
     c.innerHTML=`<h2 style="margin:0 0 4px">${v.title}<span class="tag">${v.status}</span></h2>
-      <div class="meta">${v.date} · ${v.length}</div>
+      <div class="meta">Made with <b>${v.model||"?"}</b> · ${v.date} · ${v.length}</div>
       <video controls preload="metadata" poster="${v.id}/poster.jpg" src="${v.id}/lorebook-trailer.mp4"></video>
       <p>${v.summary}</p>
       ${v.keep.length?`<b>Keep</b><ul>${v.keep.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}

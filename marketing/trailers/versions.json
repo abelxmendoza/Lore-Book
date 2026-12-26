@@ -1,32 +1,78 @@
 [
   {
-    "id": "v1-original",
-    "title": "v1 · Original Wisp trailer",
+    "id": "v1-muse",
+    "title": "v1 · Muse · Original Wisp trailer",
     "date": "2026-12-26",
     "length": "0:36",
     "status": "live on landing page",
     "summary": "All-cinematic AI footage of Wisp waking, gathering cards into an arc, a person on a phone, and a LoreBook end card.",
-    "keep": ["Gorgeous Wisp footage", "Music", "Card-arc shot over the book"],
-    "drop": ["Never shows what LoreBook does until the last frame", "Stock-feeling phone scene"]
+    "keep": [
+      "Gorgeous Wisp footage",
+      "Music",
+      "Card-arc shot over the book"
+    ],
+    "drop": [
+      "Never shows what LoreBook does until the last frame",
+      "Stock-feeling phone scene"
+    ],
+    "model": "Muse"
   },
   {
-    "id": "v2-story-cut",
-    "title": "v2 · Story cut (problem → Wisp → product → payoff)",
+    "id": "v2-claude",
+    "title": "v2 · Claude · Story cut (problem → Wisp → product → payoff)",
     "date": "2026-12-26",
     "length": "0:36",
     "status": "candidate",
     "summary": "Opens on AI forgetting you, then Wisp footage with captions, motion-graphic scenes of sources becoming life chapters, an AI answering 'What chapters of my life do you know?' with cited sources, trust beats, and the real LoreBook logo.",
-    "keep": ["Problem hook", "Sources → chapters scene", "Cited answer + AI list", "Real logo end card"],
+    "keep": [
+      "Problem hook",
+      "Sources → chapters scene",
+      "Cited answer + AI list",
+      "Real logo end card"
+    ],
     "drop": [],
     "scenes": [
-      ["0:00", "Forget", "AI says it has no memory → 'Every AI you talk to forgets you.'"],
-      ["0:05.5", "Wisp wakes", "v1 footage 0:03–0:07 · 'Meet Wisp, keeper of your lore.'"],
-      ["0:09.5", "Chapters", "X / Spotify / Gmail / ChatGPT / Claude / Photos → era timeline"],
-      ["0:15.5", "Gather", "v1 footage 0:17–0:21 · 'It gathers every post, playlist and person…'"],
-      ["0:19.5", "Arc", "v1 footage 0:22.5–0:25.5 · '…into the chapters of your life.'"],
-      ["0:22.5", "Ask", "Any AI answers with cited chapters · Claude, ChatGPT, Muse, Any MCP AI"],
-      ["0:29.5", "Control", "Your lore. Your call. (approve, review, revoke)"],
-      ["0:32.5", "End", "LoreBook logo · One life story. Every AI. · lorebookai.com"]
-    ]
+      [
+        "0:00",
+        "Forget",
+        "AI says it has no memory → 'Every AI you talk to forgets you.'"
+      ],
+      [
+        "0:05.5",
+        "Wisp wakes",
+        "v1 footage 0:03–0:07 · 'Meet Wisp, keeper of your lore.'"
+      ],
+      [
+        "0:09.5",
+        "Chapters",
+        "X / Spotify / Gmail / ChatGPT / Claude / Photos → era timeline"
+      ],
+      [
+        "0:15.5",
+        "Gather",
+        "v1 footage 0:17–0:21 · 'It gathers every post, playlist and person…'"
+      ],
+      [
+        "0:19.5",
+        "Arc",
+        "v1 footage 0:22.5–0:25.5 · '…into the chapters of your life.'"
+      ],
+      [
+        "0:22.5",
+        "Ask",
+        "Any AI answers with cited chapters · Claude, ChatGPT, Muse, Any MCP AI"
+      ],
+      [
+        "0:29.5",
+        "Control",
+        "Your lore. Your call. (approve, review, revoke)"
+      ],
+      [
+        "0:32.5",
+        "End",
+        "LoreBook logo · One life story. Every AI. · lorebookai.com"
+      ]
+    ],
+    "model": "Claude"
   }
 ]
