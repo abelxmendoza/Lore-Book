@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  classifyFailureReason,
   runBackfillImportOccurredAt,
   type BackfillDeps,
   type BackfillRow,
@@ -35,7 +36,7 @@ describe('runBackfillImportOccurredAt', () => {
     const result = await runBackfillImportOccurredAt({ userId: CALLER }, deps);
     expect(result).toMatchObject({ dryRun: true, scanned: 1, updated: 0, enqueued: 0 });
     expect(result.candidates).toEqual([
-      { id: 'msg-1', occurredAt: '2020-03-04T00:00:00.000Z' },
+      { id: 'msg-1', occurredAt: '2020-03-04T00:00:00.000Z', kind: 'chat' },
     ]);
     expect(deps.fetchRows).toHaveBeenCalledWith(CALLER);
     expect(deps.updateMetadata).not.toHaveBeenCalled();
@@ -85,9 +86,9 @@ describe('runBackfillImportOccurredAt', () => {
     ]);
     const result = await runBackfillImportOccurredAt({ userId: CALLER }, deps);
     expect(result.candidates).toEqual([
-      { id: 'email-2009', occurredAt: '2009-01-01T00:00:00.000Z' },
-      { id: 'email-2015', occurredAt: '2015-01-01T00:00:00.000Z' },
-      { id: 'chatgpt-2022', occurredAt: '2022-01-01T00:00:00.000Z' },
+      { id: 'email-2009', occurredAt: '2009-01-01T00:00:00.000Z', kind: 'chat' },
+      { id: 'email-2015', occurredAt: '2015-01-01T00:00:00.000Z', kind: 'chat' },
+      { id: 'chatgpt-2022', occurredAt: '2022-01-01T00:00:00.000Z', kind: 'chat' },
     ]);
   });
 
@@ -148,8 +149,8 @@ describe('runBackfillImportOccurredAt', () => {
 
     const preview = await runBackfillImportOccurredAt({ userId: CALLER }, deps);
     expect(preview.candidates).toEqual([
-      { id: 'journal-2009', occurredAt: '2009-01-01T00:00:00.000Z' },
-      { id: 'journal-2015', occurredAt: '2015-01-01T00:00:00.000Z' },
+      { id: 'journal-2009', occurredAt: '2009-01-01T00:00:00.000Z', kind: 'journal' },
+      { id: 'journal-2015', occurredAt: '2015-01-01T00:00:00.000Z', kind: 'journal' },
     ]);
     expect(deps.updateJournalDate).not.toHaveBeenCalled();
 
@@ -186,7 +187,7 @@ describe('runBackfillImportOccurredAt', () => {
     ]);
     const result = await runBackfillImportOccurredAt({ userId: CALLER, apply: true }, deps);
     expect(result.candidates).toEqual([
-      { id: 'chat-wrong-year', occurredAt: '2009-01-01T00:00:00.000Z' },
+      { id: 'chat-wrong-year', occurredAt: '2009-01-01T00:00:00.000Z', kind: 'chat' },
     ]);
     expect(deps.updateMetadata).toHaveBeenCalledWith('chat-wrong-year', {
       source: 'chat',
@@ -238,7 +239,96 @@ describe('runBackfillImportOccurredAt', () => {
     });
     const result = await runBackfillImportOccurredAt({ userId: CALLER, apply: true }, deps);
     expect(result).toMatchObject({ updated: 0, enqueued: 0 });
-    expect(result.failures).toEqual([{ id: 'msg-1', error: 'synthetic update error' }]);
+    expect(result.failures).toEqual([
+      {
+        id: 'msg-1',
+        table: 'chat_messages',
+        reason: 'update_failed',
+        error: 'synthetic update error',
+      },
+    ]);
+    expect(result.failureSummary).toEqual([
+      { table: 'chat_messages', reason: 'update_failed', count: 1 },
+    ]);
     expect(deps.enqueueForce).not.toHaveBeenCalled();
+  });
+
+  // Regression (live, Dec 26): 388 candidates, 164 re-dated, then 225
+  // stuck deterministically across re-clicks. The stuck shape is a
+  // journal row whose content still carries the explicit
+  // "(This happened on YYYY-MM-DD.)" suffix: the patch wrote the app
+  // vocabulary 'date' into the time_precision COLUMN, whose check
+  // constraint only allows exact|day|month|year|approximate, so every
+  // such update violated journal_entries_time_precision_check.
+  // Year-precision rows (no suffix) repaired fine. The column must get
+  // 'day'; metadata keeps the app vocabulary 'date'.
+  it('suffix-dated journal rows patch column precision day, metadata date', async () => {
+    const deps = makeDeps([
+      row({
+        id: 'journal-suffix',
+        kind: 'journal',
+        session_id: null,
+        content:
+          'Marcus joined Vanguard Robotics.\n\n(This happened on 2020-03-04.)',
+        source: 'chat',
+        date: '2026-12-26T04:53:51.000Z',
+        created_at: '2026-12-26T04:53:51.000Z',
+        metadata: { truth_state: 'CANONICAL' },
+      }),
+    ]);
+    const result = await runBackfillImportOccurredAt({ userId: CALLER, apply: true }, deps);
+    expect(result).toMatchObject({ updated: 1, failures: [], failureSummary: [] });
+    expect(deps.updateJournalDate).toHaveBeenCalledWith('journal-suffix', {
+      date: '2020-03-04T00:00:00.000Z',
+      timestamp: '2020-03-04T00:00:00.000Z',
+      end_time: null,
+      time_precision: 'day',
+      time_confidence: 0.95,
+      metadata: {
+        truth_state: 'CANONICAL',
+        occurredAt: '2020-03-04T00:00:00.000Z',
+        temporal_source: 'user_stated',
+        time_precision: 'date',
+        time_confidence: 0.95,
+        occurrenceStatus: 'confirmed',
+        unresolvedReason: null,
+      },
+    });
+  });
+
+  it('failureSummary groups by table + sanitized reason, no content', async () => {
+    const checkError =
+      'new row for relation "journal_entries" violates check constraint "journal_entries_time_precision_check"';
+    const journal = (id: string) =>
+      row({
+        id,
+        kind: 'journal',
+        session_id: null,
+        content: 'Synthetic story.\n\n(This happened on 2020-03-04.)',
+        source: 'chat',
+        date: '2026-12-26T04:53:51.000Z',
+        created_at: '2026-12-26T04:53:51.000Z',
+        metadata: null,
+      });
+    const deps = makeDeps([journal('j-1'), journal('j-2'), row({ id: 'c-1' })], {
+      updateJournalDate: vi.fn(async () => checkError),
+      updateMetadata: vi.fn(async () => 'update matched no rows'),
+    });
+    const result = await runBackfillImportOccurredAt({ userId: CALLER, apply: true }, deps);
+    expect(result.updated).toBe(0);
+    expect(result.failureSummary).toEqual([
+      {
+        table: 'journal_entries',
+        reason: 'check_violation:journal_entries_time_precision_check',
+        count: 2,
+      },
+      { table: 'chat_messages', reason: 'no_rows_updated', count: 1 },
+    ]);
+    expect(classifyFailureReason(checkError)).toBe(
+      'check_violation:journal_entries_time_precision_check',
+    );
+    expect(classifyFailureReason('new row violates row-level security policy')).toBe(
+      'row_level_security',
+    );
   });
 });

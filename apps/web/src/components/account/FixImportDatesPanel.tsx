@@ -5,11 +5,20 @@ import { fetchJson } from '../../lib/api';
 export type FixImportDatesResult = {
   dryRun: boolean;
   scanned: number;
-  candidates: Array<{ id: string; occurredAt: string }>;
+  candidates: Array<{ id: string; occurredAt: string; kind?: 'chat' | 'journal' }>;
   updated: number;
   enqueued: number;
-  failures: Array<{ id: string; error: string }>;
+  failures: Array<{ id: string; table?: string; reason?: string; error: string }>;
+  /** Failure counts by table + sanitized reason (no content). */
+  failureSummary?: Array<{ table: string; reason: string; count: number }>;
 };
+
+function failureSummaryText(result: FixImportDatesResult): string | null {
+  if (!result.failureSummary || result.failureSummary.length === 0) return null;
+  return result.failureSummary
+    .map((f) => `${f.table}: ${f.reason} ×${f.count}`)
+    .join('; ');
+}
 
 type Phase = 'idle' | 'checking' | 'confirm' | 'fixing' | 'done' | 'error';
 
@@ -121,7 +130,9 @@ export function FixImportDatesPanel() {
             <p>
               Dates fixed: {result.updated} entr{result.updated === 1 ? 'y' : 'ies'} re-dated
               {result.failures.length > 0
-                ? `, ${result.failures.length} could not be updated — run check again to retry.`
+                ? `, ${result.failures.length} could not be updated${
+                    failureSummaryText(result) ? ` (${failureSummaryText(result)})` : ''
+                  } — run check again to retry.`
                 : '.'}{' '}
               Give your timeline a few minutes to re-weave them into the right years.
             </p>

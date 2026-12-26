@@ -50,9 +50,33 @@ export interface JournalDatePatch {
   date: string;
   timestamp: string;
   end_time: string | null;
-  time_precision: string;
+  /**
+   * DB column vocabulary ONLY: journal_entries_time_precision_check
+   * allows exact|day|month|year|approximate. The app/metadata
+   * vocabulary calls a precise calendar date 'date' — writing that to
+   * the column violates the check constraint and the update fails
+   * deterministically (live Dec 26: every suffix-dated journal row
+   * stuck, year-precision rows repaired fine).
+   */
+  time_precision: 'year' | 'day';
   time_confidence: number;
   metadata: Record<string, unknown>;
+}
+
+export type BackfillTable = 'chat_messages' | 'journal_entries';
+
+export interface BackfillFailure {
+  id: string;
+  table: BackfillTable;
+  /** Sanitized reason code (see classifyFailureReason) — never row content. */
+  reason: string;
+  error: string;
+}
+
+export interface BackfillFailureSummary {
+  table: BackfillTable;
+  reason: string;
+  count: number;
 }
 
 export interface BackfillDeps {
@@ -65,10 +89,48 @@ export interface BackfillDeps {
 export interface BackfillResult {
   dryRun: boolean;
   scanned: number;
-  candidates: Array<{ id: string; occurredAt: string }>;
+  candidates: Array<{ id: string; occurredAt: string; kind: 'chat' | 'journal' }>;
   updated: number;
   enqueued: number;
-  failures: Array<{ id: string; error: string }>;
+  failures: BackfillFailure[];
+  /** Failure counts by table + sanitized reason. No ids, no content. */
+  failureSummary: BackfillFailureSummary[];
+}
+
+/**
+ * Map a raw PostgREST/Postgres error message to a stable, PII-free
+ * reason code for the apply response and logs. Constraint names are
+ * schema identifiers, safe to surface; row values never are.
+ */
+export function classifyFailureReason(error: string): string {
+  const constraint = /constraint "([a-z0-9_]+)"/i.exec(error)?.[1];
+  if (/violates check constraint/i.test(error)) {
+    return constraint ? `check_violation:${constraint}` : 'check_violation';
+  }
+  if (/violates not-null constraint/i.test(error)) {
+    return constraint ? `not_null_violation:${constraint}` : 'not_null_violation';
+  }
+  if (/violates foreign key constraint/i.test(error)) {
+    return constraint ? `foreign_key_violation:${constraint}` : 'foreign_key_violation';
+  }
+  if (/duplicate key|violates unique constraint/i.test(error)) {
+    return constraint ? `unique_violation:${constraint}` : 'unique_violation';
+  }
+  if (/row-level security/i.test(error)) return 'row_level_security';
+  if (/matched no rows/i.test(error)) return 'no_rows_updated';
+  if (/enqueue/i.test(error)) return 'enqueue_failed';
+  return 'update_failed';
+}
+
+function summarizeFailures(failures: BackfillFailure[]): BackfillFailureSummary[] {
+  const byKey = new Map<string, BackfillFailureSummary>();
+  for (const failure of failures) {
+    const key = `${failure.table}:${failure.reason}`;
+    const existing = byKey.get(key);
+    if (existing) existing.count += 1;
+    else byKey.set(key, { table: failure.table, reason: failure.reason, count: 1 });
+  }
+  return [...byKey.values()].sort((a, b) => b.count - a.count);
 }
 
 /**
@@ -136,19 +198,25 @@ export function defaultBackfillDeps(): BackfillDeps {
       );
       return [...byKey.values()];
     },
+    // .select('id') so a silent zero-row update (RLS, stale id) counts
+    // as a failure instead of a repair the checker then re-reports.
     updateMetadata: async (id, metadata) => {
-      const { error } = await supabaseAdmin
+      const { data, error } = await supabaseAdmin
         .from('chat_messages')
         .update({ metadata })
-        .eq('id', id);
-      return error ? error.message : null;
+        .eq('id', id)
+        .select('id');
+      if (error) return error.message;
+      return data && data.length > 0 ? null : 'update matched no rows';
     },
     updateJournalDate: async (id, patch) => {
-      const { error } = await supabaseAdmin
+      const { data, error } = await supabaseAdmin
         .from('journal_entries')
         .update(patch)
-        .eq('id', id);
-      return error ? error.message : null;
+        .eq('id', id)
+        .select('id');
+      if (error) return error.message;
+      return data && data.length > 0 ? null : 'update matched no rows';
     },
     enqueueForce: async (row) => {
       const res = await ingestionQueue.enqueueDurable(
@@ -212,10 +280,15 @@ export async function runBackfillImportOccurredAt(
   const result: BackfillResult = {
     dryRun: !apply,
     scanned: rows.length,
-    candidates: candidates.map(({ row, occurredAt }) => ({ id: row.id, occurredAt })),
+    candidates: candidates.map(({ row, occurredAt }) => ({
+      id: row.id,
+      occurredAt,
+      kind: row.kind === 'journal' ? 'journal' : 'chat',
+    })),
     updated: 0,
     enqueued: 0,
     failures: [],
+    failureSummary: [],
   };
   if (!apply) return result;
 
@@ -228,7 +301,9 @@ export async function runBackfillImportOccurredAt(
         date: occurredAt,
         timestamp: occurredAt,
         end_time: yearPrecision ? `${occurredAt.slice(0, 4)}-12-31T00:00:00.000Z` : null,
-        time_precision: yearPrecision ? 'year' : 'date',
+        // Column: DB vocabulary ('day'). Metadata below keeps the
+        // app vocabulary ('date') readers map day->date from.
+        time_precision: yearPrecision ? 'year' : 'day',
         time_confidence: 0.95,
         metadata: {
           ...(row.metadata ?? {}),
@@ -241,7 +316,12 @@ export async function runBackfillImportOccurredAt(
         },
       });
       if (updateError) {
-        result.failures.push({ id: row.id, error: updateError });
+        result.failures.push({
+          id: row.id,
+          table: 'journal_entries',
+          reason: classifyFailureReason(updateError),
+          error: updateError,
+        });
         continue;
       }
       result.updated += 1;
@@ -253,7 +333,12 @@ export async function runBackfillImportOccurredAt(
       occurredAt,
     });
     if (updateError) {
-      result.failures.push({ id: row.id, error: updateError });
+      result.failures.push({
+        id: row.id,
+        table: 'chat_messages',
+        reason: classifyFailureReason(updateError),
+        error: updateError,
+      });
       continue;
     }
     result.updated += 1;
@@ -261,11 +346,15 @@ export async function runBackfillImportOccurredAt(
       await deps.enqueueForce(row);
       result.enqueued += 1;
     } catch (error) {
+      const message = error instanceof Error ? error.message : 'enqueue failed';
       result.failures.push({
         id: row.id,
-        error: error instanceof Error ? error.message : 'enqueue failed',
+        table: 'chat_messages',
+        reason: 'enqueue_failed',
+        error: message,
       });
     }
   }
+  result.failureSummary = summarizeFailures(result.failures);
   return result;
 }
