@@ -67,6 +67,7 @@ async function listToolNames(ctx: McpAuthContext): Promise<string[]> {
   }
 }
 
+// get_eras is a memory:read tool (canonical life chapters).
 const READ_TOOLS = ['get_entity', 'get_eras', 'get_relationships', 'get_timeline', 'list_session_summaries', 'search_entities', 'search_memories'];
 
 describe('MCP scope enforcement — tool registration', () => {
