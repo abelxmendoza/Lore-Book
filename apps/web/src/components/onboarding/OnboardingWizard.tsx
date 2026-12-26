@@ -7,6 +7,7 @@ import { config } from '../../config/env';
 import { useLoreKeeper } from '../../hooks/useLoreKeeper';
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
+import { Wisp } from '../Wisp';
 import { Textarea } from '../ui/textarea';
 import { FirstMemoryStep } from './FirstMemoryStep';
 import './OnboardingWizard.css';
@@ -88,8 +89,8 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
       content: (
         <div className="space-y-6">
           <div className="text-center space-y-4">
-            <div className="onboarding-float mx-auto w-24 h-24 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center shadow-[0_18px_50px_rgba(168,85,247,0.45)]">
-              <Sparkles className="h-12 w-12 text-white" />
+            <div className="onboarding-float mx-auto w-28 h-28 rounded-full border border-amber-300/25 bg-amber-400/10 flex items-center justify-center shadow-[0_18px_50px_rgba(245,197,66,0.25)]">
+              <Wisp className="h-20 w-20" />
             </div>
             <h2 className="text-3xl font-bold bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">
               Your story, kept by Wisp
@@ -463,6 +464,7 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
       icon: UploadCloud,
       content: (
         <div className="space-y-6">
+          <div className="flex justify-center"><Wisp mood="weaving" className="h-20 w-20" /></div>
           <p className="text-center text-lg text-white/75">
             Already have the ZIP? Drop the whole thing on Import Lore — do not unzip, split, or shrink it. Big is normal.
           </p>
@@ -487,6 +489,7 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
       icon: CheckCircle2,
       content: (
         <div className="space-y-6 text-center">
+          <div className="flex justify-center"><Wisp mood="ready" className="h-20 w-20" /></div>
           <p className="text-lg text-white/75">Ask your connected AI this exact question:</p>
           <blockquote className="mx-auto max-w-2xl rounded-xl border border-primary/40 bg-primary/10 p-5 text-left text-white/90">{readyTestPrompt}</blockquote>
           <div className="flex flex-wrap justify-center gap-3">
