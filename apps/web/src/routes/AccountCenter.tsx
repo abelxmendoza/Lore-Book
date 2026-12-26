@@ -16,6 +16,7 @@ import { SubscriptionManagement } from '../components/subscription/SubscriptionM
 import { IntegrationsStack } from '../features/integrations/IntegrationsStack';
 import { LivingMemoryPanel } from '../components/discovery/LivingMemoryPanel';
 import { RepairDuplicatesPanel } from '../components/account/RepairDuplicatesPanel';
+import { FixImportDatesPanel } from '../components/account/FixImportDatesPanel';
 import { UserAvatarButton } from '../components/UserAvatarButton';
 import { resolveAccountTab, type AccountTab } from '../lib/accountTabs';
 import { useAccountAuthority } from '../hooks/useAccountAuthority';
@@ -715,6 +716,11 @@ export default function AccountCenter() {
                     {/* Repair duplicate memories (dry-run first, confirm, soft-archive) */}
                     <Section title="Repair Duplicate Memories">
                       <RepairDuplicatesPanel />
+                    </Section>
+
+                    {/* Fix import dates (dry-run first, confirm, re-date to original year) */}
+                    <Section title="Fix Import Dates">
+                      <FixImportDatesPanel />
                     </Section>
 
                     {/* Export — honest scope: a fixed set of tables, not everything */}

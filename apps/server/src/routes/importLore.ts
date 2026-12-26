@@ -59,4 +59,31 @@ router.post('/lore', requireAuth, async (req: AuthenticatedRequest, res) => {
   }
 });
 
+/**
+ * POST /api/import/backfill-occurred-at
+ * "Fix import dates" — re-date the CALLER's older imports that were bucketed
+ * at import day instead of their original date. Caller-scoped only (no
+ * target-user parameter, no admin role needed: it can only touch your own
+ * lore). Dry-run unless { apply: true }.
+ */
+router.post('/backfill-occurred-at', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const parsed = z.object({ apply: z.boolean().optional() }).safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'invalid_request', message: 'Send {} to check, or { apply: true } to fix.' });
+  }
+  try {
+    const { runBackfillImportOccurredAt } = await import(
+      '../services/import/backfillImportOccurredAt'
+    );
+    const result = await runBackfillImportOccurredAt({
+      userId: req.user!.id,
+      apply: parsed.data.apply === true,
+    });
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    logger.error({ error, userId: req.user?.id }, 'Fix import dates failed');
+    return res.status(500).json({ error: 'Fix import dates failed' });
+  }
+});
+
 export const importLoreRouter = router;
