@@ -76,14 +76,27 @@ function titleFromFilename(name: string): string | undefined {
 function splitNote(title: string | undefined, body: string): string[] {
   const full = title ? `${title}\n\n${body}` : body;
   if (full.length <= MAX_IMPORT_ENTRY_CHARS) return [full];
+  const prefix = title ? `${title} (continued)\n\n` : '';
+  const budget = MAX_IMPORT_ENTRY_CHARS - prefix.length;
+  // Hard-split oversized single paragraphs first (a 21k paragraph must not
+  // become one rejected entry), preferring a whitespace boundary.
+  const pieces: string[] = [];
+  for (const paragraph of body.split(/\n\s*\n/)) {
+    let rest = paragraph.trim();
+    while (rest.length > budget) {
+      const cut = rest.lastIndexOf(' ', budget);
+      const at = cut > budget / 2 ? cut : budget;
+      pieces.push(rest.slice(0, at).trim());
+      rest = rest.slice(at).trim();
+    }
+    if (rest) pieces.push(rest);
+  }
   const parts: string[] = [];
   let current = title ? `${title}\n\n` : '';
-  for (const paragraph of body.split(/\n\s*\n/)) {
-    const piece = paragraph.trim();
-    if (!piece) continue;
+  for (const piece of pieces) {
     if (current.length + piece.length + 2 > MAX_IMPORT_ENTRY_CHARS && current.trim() !== title) {
       parts.push(current.trim());
-      current = title ? `${title} (continued)\n\n` : '';
+      current = prefix;
     }
     current += `${piece}\n\n`;
   }

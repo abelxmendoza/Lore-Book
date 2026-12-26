@@ -50,6 +50,14 @@ describe('parseMemMarkdownNotes', () => {
     expect(entries[0].occurredAt).toBeUndefined();
   });
 
+  it('hard-splits a single oversized paragraph under the import cap', () => {
+    const { entries } = parseMemMarkdownNotes([
+      { name: 'Huge.md', text: `# Huge\n\n${'Marcus wrote and wrote. '.repeat(1000)}` },
+    ]);
+    expect(entries.length).toBeGreaterThan(1);
+    for (const entry of entries) expect(entry.text.length).toBeLessThanOrEqual(20_000);
+  });
+
   it('splits a long note under the import cap, keeping its title', () => {
     const paragraph = 'Jamie and Marcus worked on the MemoVault prototype. '.repeat(40);
     const { entries } = parseMemMarkdownNotes([

@@ -135,6 +135,7 @@ export function ImportLorePanel() {
     const showLinkedin = (files: Array<{ name: string; text: string }>) => {
       const { entries: stories, items, sections } = parseLinkedInHistory(files);
       setLinkedinCount(items);
+      setMemEntries(null);
       setLinkedinSections(sections);
       setLinkedinEntries(stories);
       setEmailEntries(null);
