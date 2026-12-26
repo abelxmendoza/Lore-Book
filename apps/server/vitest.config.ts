@@ -8,7 +8,7 @@ export default defineConfig({
     exclude: [
       '**/node_modules/**',
       '**/dist/**',
-      'tests/**'
+      'tests/services/**'
     ],
     coverage: {
       provider: 'v8',
