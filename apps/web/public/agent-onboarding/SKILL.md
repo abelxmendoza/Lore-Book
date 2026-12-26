@@ -91,7 +91,7 @@ exports and logs in themselves.
 | Any AI chat | Nothing to export | Notable life events the user shares, filed as story text via `ingest_story` | `dev_session:<tool>` |
 
 Automation playbook:
-1. Read first (`search_memories`, `search_entities`, `get_timeline`) so
+1. Read first (`search_memories`, `search_entities`, `get_timeline`; `get_eras` for life chapters/eras) so
    collection fills gaps instead of duplicating lore.
 2. Pick the richest missing source, guide that one export, and have the
    user drop the whole file into LoreBook Import Lore as-is.
@@ -139,6 +139,6 @@ Automation playbook:
    other people's conversations.
 
 Tools: read — `search_memories`, `search_entities`, `get_entity`,
-`get_timeline`, `get_relationships`, `list_session_summaries`; write —
+`get_timeline`, `get_eras`, `get_relationships`, `list_session_summaries`; write —
 `ingest_story`, `save_session_summary`, `correct_lore` (user authority
 only). A read-only connection sees only read tools, by design.

@@ -309,3 +309,48 @@ describe('alias pollution', () => {
     ]);
   });
 });
+
+describe('dedupe queue — identity conflation regressions (synthetic)', () => {
+  it('queues "You (Sam)" as a self duplicate of the protagonist card', () => {
+    const groups = buildDuplicateReviewGroups([
+      { id: 'you-sam', name: 'You (Sam)', alias: ['Bagel'], metadata: {} },
+      { id: 'sam-self', name: 'Sam Lee', alias: [], metadata: { is_self: true } },
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].queue_kind).toBe('self_duplicate');
+    expect(groups[0].suggested_target_id).toBe('sam-self');
+  });
+
+  it('queues Mom (alias Rosa Vega) vs Rosa Vega even without role evidence on Rosa', () => {
+    const groups = buildDuplicateReviewGroups([
+      { id: 'mom-card', name: 'Mom', alias: ['Rosa Vega'], metadata: {} },
+      { id: 'rosa-card', name: 'Rosa Vega', alias: ['Rosa'], metadata: {} },
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].queue_kind).toBe('kinship_title');
+    expect(groups[0].suggested_target_id).toBe('rosa-card');
+    expect(groups[0].confidence).toBeGreaterThanOrEqual(0.9);
+    expect(groups[0].recommendation).not.toBe('keep_separate');
+  });
+
+  it('keeps cousin Rosa and mother Rosa Vega separate despite the shared name', () => {
+    const groups = buildDuplicateReviewGroups([
+      {
+        id: 'cousin-rosa',
+        name: 'Rosa',
+        alias: [],
+        metadata: { relationship_to_user: 'cousin' },
+      },
+      {
+        id: 'mother-rosa',
+        name: 'Rosa Vega',
+        alias: ['Rosa'],
+        metadata: { relationship_to_user: 'mother' },
+      },
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].recommendation).toBe('keep_separate');
+    expect(groups[0].reason).toMatch(/cousin vs mother|mother vs cousin/);
+    expect(groups[0].actions).toContain('mark_distinct_people');
+  });
+});

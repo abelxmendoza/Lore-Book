@@ -61,6 +61,7 @@ Read (`memory:read`):
 - `search_entities` — find people, places, and projects already in the graph.
 - `get_entity` — everything known about one person, place, or project.
 - `get_timeline` — the user's lore in time order.
+- `get_eras` — the user's canonical life eras/chapters in chronological order. Call this first for "what chapters of my life do you know?"; do not stitch eras from search results.
 - `get_relationships` — how entities connect to each other.
 - `list_session_summaries` — recent handoff summaries saved by other AIs.
 
@@ -325,7 +326,7 @@ exports and logs in themselves.
 | Any AI chat | Nothing to export | Notable life events the user shares, filed as story text via `ingest_story` | `dev_session:<tool>` |
 
 Automation playbook:
-1. Read first (`search_memories`, `search_entities`, `get_timeline`) so
+1. Read first (`search_memories`, `search_entities`, `get_timeline`; `get_eras` for life chapters/eras) so
    collection fills gaps instead of duplicating lore.
 2. Pick the richest missing source, guide that one export, and have the
    user drop the whole file into LoreBook Import Lore as-is.

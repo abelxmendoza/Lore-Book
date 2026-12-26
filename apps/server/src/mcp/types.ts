@@ -25,7 +25,7 @@ export function isAutoFileNotableEventsEnabled(
 }
 
 const READ_INSTRUCTIONS =
-  "LoreBook MCP exposes the user's personal memory graph. Always call search_memories or search_entities before asserting facts. Prefer get_entity + get_relationships over guessing. All results include provenance sources; cite them in responses.";
+  "LoreBook MCP exposes the user's personal memory graph. Always call search_memories or search_entities before asserting facts. Prefer get_entity + get_relationships over guessing. For life chapters/eras questions (e.g. 'what chapters of my life do you know?'), call get_eras first and answer from its single chronological list — do not stitch eras together from search results. All results include provenance sources; cite them in responses.";
 
 const PRIVACY_INSTRUCTIONS =
   "This lore is the user's private whole-life record: never share it with third parties or put it in public outputs.";
@@ -144,5 +144,9 @@ export type GetTimelineInput = {
 export type GetRelationshipsInput = {
   entity_id: string;
   direction?: 'outbound' | 'inbound' | 'both';
+  _version?: string;
+};
+
+export type GetErasInput = {
   _version?: string;
 };
