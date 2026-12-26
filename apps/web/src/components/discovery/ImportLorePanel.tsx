@@ -8,13 +8,14 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { Camera, CheckCircle2, Copy, FileUp, Import, Loader2, Mail, MessageSquare, MapPin, Music2, Sparkles } from 'lucide-react';
+import { Briefcase, Camera, CheckCircle2, Copy, FileUp, Import, Loader2, Mail, MessageSquare, MapPin, Music2, Sparkles } from 'lucide-react';
 
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
 import { chatGptYearSummary, isChatGptFile, isChatGptFileName, parseChatGptHistory } from './chatgptHistoryParse';
 import { createEmailStoryAggregator, isEmailFile, parseEmailHistory, parseMboxStream } from './emailHistoryParse';
-import { extractConversationsFromZip, isMboxMember, listZipMembers, streamZipMember } from './largeZip';
+import { extractConversationsFromZip, extractZipMembers, isMboxMember, listZipMembers, streamZipMember } from './largeZip';
+import { isLinkedInFile, isLinkedInZipMember, parseLinkedInHistory } from './linkedinHistoryParse';
 import { isSocialFile, parseSocialHistory } from './socialHistoryParse';
 import { isMapsTimelineFile, parseMapsTimeline } from './mapsTimelineParse';
 import {
@@ -46,6 +47,12 @@ export function ImportLorePanel() {
   const [mapsEntries, setMapsEntries] = useState<ReturnType<typeof parseMapsTimeline>['entries'] | null>(null);
   const [mapsCount, setMapsCount] = useState(0);
   const [copiedMaps, setCopiedMaps] = useState(false);
+  const [linkedinEntries, setLinkedinEntries] = useState<ReturnType<typeof parseLinkedInHistory>['entries'] | null>(null);
+  const [linkedinCount, setLinkedinCount] = useState(0);
+  const [linkedinSections, setLinkedinSections] = useState<string[]>([]);
+  const [copiedLinkedin, setCopiedLinkedin] = useState(false);
+  const linkedinAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my LinkedIn profile as career lore: guide me to export my own data myself (LinkedIn Settings & Privacy, Data privacy, Get a copy of your data — never ask for or type my LinkedIn password), then drop the export .zip into LoreBook Import Lore as-is. Only my own profile becomes lore: positions, education, projects, certifications, honors, volunteering, organizations, publications, my own posts, skills, languages, and courses, as dated career stories. Never import connections, messages, invitations, recommendations about other people, email addresses, phone numbers, my street address, birth date, or license numbers, and flag stale profile info instead of importing it as fact. Preview the dated stories with me first and ingest only the ones I approve via LoreBook MCP with import:linkedin provenance. Duplicates merge and the Memory Review Queue guards canon.';
+  const copyLinkedinPrompt = async () => { try { await navigator.clipboard.writeText(linkedinAgentPrompt); setCopiedLinkedin(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const mapsAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my Google Maps Timeline as places attached to my eras: guide me to export it myself (Google Takeout Location History, or Maps Timeline export on my phone — never ask for my Google password, no live tracking), parse it locally, drop every Home visit and all coordinates/precise addresses, cluster the remaining places by year/era, preview the dated era stories with me first, and ingest only the ones I approve via LoreBook MCP with import:google-maps-timeline provenance. Duplicates merge and the Memory Review Queue guards canon.';
   const copyMapsPrompt = async () => { try { await navigator.clipboard.writeText(mapsAgentPrompt); setCopiedMaps(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const [chatgptEntries, setChatgptEntries] = useState<ReturnType<typeof parseChatGptHistory>['entries'] | null>(null);
@@ -80,7 +87,7 @@ export function ImportLorePanel() {
         : [],
     [playlistPreview, playlistsMine],
   );
-  const entries = mapsEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
+  const entries = linkedinEntries ?? mapsEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
   const tooLongCount = entries.filter((e) => e.text.length > MAX_IMPORT_ENTRY_CHARS).length;
 
   const onFile = async (file: File | undefined) => {
@@ -97,6 +104,7 @@ export function ImportLorePanel() {
       setEmailEntries(null);
       setSocialEntries(null);
       setMapsEntries(null);
+      setLinkedinEntries(null);
       setRaw('');
       if (stories.length === 0) setError('No dated conversations found in that ChatGPT export — only your own messages are read, codes and secrets are dropped, and the file never leaves your browser.');
     };
@@ -105,9 +113,23 @@ export function ImportLorePanel() {
       setEmailEntries(stories);
       setSocialEntries(null);
       setMapsEntries(null);
+      setLinkedinEntries(null);
       setChatgptEntries(null);
+      setLinkedinEntries(null);
       setRaw('');
       if (stories.length === 0) setError('No dated life stories found in that mailbox — headers only are read, bodies never leave your browser.');
+    };
+    const showLinkedin = (files: Array<{ name: string; text: string }>) => {
+      const { entries: stories, items, sections } = parseLinkedInHistory(files);
+      setLinkedinCount(items);
+      setLinkedinSections(sections);
+      setLinkedinEntries(stories);
+      setEmailEntries(null);
+      setSocialEntries(null);
+      setMapsEntries(null);
+      setChatgptEntries(null);
+      setRaw('');
+      if (stories.length === 0) setError('No career stories found in that LinkedIn export — only your own profile sections (positions, education, projects, skills…) are read; connections, messages, and contact info are never touched, and the file never leaves your browser.');
     };
     // Stream a mailbox (plain .mbox, or .mbox members inside a Takeout zip)
     // headers-only: bodies/attachments are scanned past, never decoded,
@@ -140,6 +162,14 @@ export function ImportLorePanel() {
       if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
         setFileProgress(`Reading the directory of ${file.name} (${(file.size / 1e9).toFixed(2)} GB)…`);
         const members = await listZipMembers(file);
+        // LinkedIn export zip: extract only allowlisted own-profile career
+        // CSVs; connections/messages/contact files are skipped unread.
+        if (members.some((m) => isLinkedInZipMember(m.name))) {
+          const { texts, extracted, skippedMembers } = await extractZipMembers(file, (m) => isLinkedInZipMember(m.name));
+          setFileProgress(`Read ${extracted.length} LinkedIn profile file${extracted.length === 1 ? '' : 's'} (${extracted.map((n) => n.split('/').pop()).join(', ')}); skipped ${skippedMembers} other files — connections, messages, and contact info were never read.`);
+          showLinkedin(extracted.map((name, i) => ({ name, text: texts[i] })));
+          return;
+        }
         const mailboxMembers = members.filter((m) => isMboxMember(m.name));
         if (mailboxMembers.length > 0) {
           const streams = [];
@@ -163,6 +193,10 @@ export function ImportLorePanel() {
         return;
       }
       const text = await file.text();
+      if (isLinkedInFile(file.name, text)) {
+        showLinkedin([{ name: file.name, text }]);
+        return;
+      }
       if (isChatGptFileName(file.name) || isChatGptFile(file.name, text)) {
         showChatGpt([text], 0);
         return;
@@ -171,6 +205,7 @@ export function ImportLorePanel() {
         const { visits, entries: stories } = parseMapsTimeline(text);
         setMapsCount(visits.length);
         setMapsEntries(stories);
+        setLinkedinEntries(null);
         setEmailEntries(null);
         setSocialEntries(null);
         setChatgptEntries(null);
@@ -183,6 +218,8 @@ export function ImportLorePanel() {
         setSocialPlatform(platform);
         setSocialCount(posts.length);
         setSocialEntries(stories);
+        setMapsEntries(null);
+        setLinkedinEntries(null);
         setEmailEntries(null);
         setChatgptEntries(null);
         setRaw('');
@@ -197,6 +234,7 @@ export function ImportLorePanel() {
       setEmailEntries(null);
       setSocialEntries(null);
       setMapsEntries(null);
+      setLinkedinEntries(null);
       setChatgptEntries(null);
       setRaw(text);
     } catch (err) {
@@ -229,6 +267,7 @@ export function ImportLorePanel() {
       setEmailEntries(null);
       setSocialEntries(null);
       setMapsEntries(null);
+      setLinkedinEntries(null);
       setChatgptEntries(null);
       setPlaylistRaw('');
       setPlaylistsMine(false);
@@ -419,6 +458,23 @@ export function ImportLorePanel() {
         </div>
       </section>
 
+      <section aria-label="Import LinkedIn career history" className="space-y-4 rounded-2xl border border-blue-400/30 bg-blue-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><Briefcase className="h-5 w-5 text-blue-300" /><h3 className="text-lg font-semibold">Your LinkedIn is your career history</h3></div>
+        <p className="text-sm text-white/65">Jobs, education, projects, certifications, and skills — already dated, already in order. Drop your LinkedIn export and LoreBook turns your own profile into dated career stories that land in the right years and eras, parsed right in your browser. <strong className="text-white/85">Your profile only:</strong> connections, messages, invitations, recommendations about other people, email addresses, phone numbers, street address, and birth date are never read.</p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>Export: in LinkedIn, Settings &amp; Privacy → Data privacy → Get a copy of your data, then download the .zip it emails you. No password is ever typed into LoreBook.</li>
+          <li>Drop the whole export .zip here{dragging ? ' — release to preview!' : ''} as-is (no need to unzip) or <button type="button" className="text-blue-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button> — a single Positions.csv / Education.csv works too.</li>
+          <li>Review the dated career stories below, then Import. Duplicates merge; the review queue guards canon, and stale profile info can be corrected instead of becoming fact.</li>
+        </ol>
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-blue-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Copy this prompt into your connected AI — it guides the export, previews your career stories, and imports only what you approve via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyLinkedinPrompt()}><Copy className="h-4 w-4" />{copiedLinkedin ? 'Copied ✓' : 'Copy LinkedIn agent prompt'}</Button>
+        </div>
+      </section>
+
       {error && (
         <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
           {error}
@@ -450,6 +506,7 @@ export function ImportLorePanel() {
             setEmailEntries(null);
             setSocialEntries(null);
             setMapsEntries(null);
+            setLinkedinEntries(null);
             setResult(null);
           }}
           rows={12}
@@ -479,12 +536,12 @@ export function ImportLorePanel() {
             disabled={importing}
           >
             <FileUp className="h-4 w-4 text-amber-300" />
-            Upload .zip / .json / .txt / .md / .mbox
+            Upload .zip / .json / .csv / .txt / .md / .mbox
           </Button>
           <input
             ref={fileInputRef}
             type="file"
-            accept=".zip,.txt,.md,.json,.mbox,.eml,application/zip,text/plain,text/markdown,application/json"
+            accept=".zip,.txt,.md,.json,.csv,.mbox,.eml,application/zip,text/plain,text/markdown,application/json,text/csv"
             className="hidden"
             aria-label="Upload a lore file"
             onChange={(event) => void onFile(event.target.files?.[0])}
@@ -539,6 +596,22 @@ export function ImportLorePanel() {
           </div>
         )}
 
+        {linkedinEntries && linkedinEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              Your LinkedIn is your career history: {linkedinCount} profile items
+              {linkedinSections.length > 0 ? ` (${linkedinSections.join(', ')})` : ''} became {linkedinEntries.length} dated
+              career {linkedinEntries.length === 1 ? 'story' : 'stories'} below. Your own profile only —
+              connections, messages, and contact info were never read, and the export never left your
+              browser. Review, then import; the review queue guards canon.
+            </p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {linkedinEntries.map((e) => (
+                <li key={`${e.occurredAt ?? 'undated'}-${e.text}`}>{e.occurredAt ?? 'profile'} — {e.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {mapsEntries && mapsEntries.length > 0 && (
           <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
             <p className="text-xs text-white/60">
