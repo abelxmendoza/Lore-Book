@@ -8,7 +8,7 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { CheckCircle2, FileUp, Import, Loader2 } from 'lucide-react';
+import { CheckCircle2, Copy, FileUp, Import, Loader2, Mail, Sparkles } from 'lucide-react';
 
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
@@ -30,6 +30,10 @@ export function ImportLorePanel() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportCounts | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [copied, setCopied] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const agentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my email history: guide me to export Gmail (Google Takeout, Mail only) or Yahoo (.mbox via Thunderbird/Apple Mail), parse headers only, preview the dated stories with me, and ingest the ones I approve via LoreBook MCP. Never import codes, password resets, or secrets.';
+  const copyAgentPrompt = async () => { try { await navigator.clipboard.writeText(agentPrompt); setCopied(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
 
   const parsed = useMemo(() => (raw.trim() ? parseImportLoreInput(raw) : null), [raw]);
   const entries = emailEntries ?? (parsed?.ok ? parsed.entries : []);
@@ -57,7 +61,7 @@ export function ImportLorePanel() {
   };
 
   const runImport = async () => {
-    if (!parsed?.ok || entries.length === 0) return;
+    if (entries.length === 0) return;
     setImporting(true);
     setError(null);
     setResult(null);
@@ -103,6 +107,24 @@ export function ImportLorePanel() {
           recorded; anything it already knows merges instead of duplicating.
         </p>
       </header>
+
+
+      <section aria-label="Import email history" className="space-y-4 rounded-2xl border border-amber-400/30 bg-amber-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><Mail className="h-5 w-5 text-amber-300" /><h3 className="text-lg font-semibold">Your inbox is your life history</h3></div>
+        <p className="text-sm text-white/65">Fast, easy, private: headers only, bodies never leave your browser, no password. Preview every story before importing.</p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>Export: <a className="text-amber-300 underline" href="https://takeout.google.com/settings/takeout/custom/mail" target="_blank" rel="noreferrer">Gmail — Google Takeout (Mail only)</a> or Yahoo via Thunderbird/Apple Mail (.mbox).</li>
+          <li>Drop the .mbox/.eml file here{dragging ? ' — release to preview!' : ''} or <button type="button" className="text-amber-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button>.</li>
+          <li>Review the dated stories below, then Import. Duplicates merge; review queue guards canon.</li>
+        </ol>
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-amber-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Connect your AI once, paste this prompt, and your agent guides the export and imports approved stories via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyAgentPrompt()}><Copy className="h-4 w-4" />{copied ? 'Copied ✓' : 'Copy agent prompt'}</Button>
+        </div>
+      </section>
 
       {error && (
         <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
