@@ -38,8 +38,9 @@ ask the user for a password or a raw token.
   address with per-AI steps and a copyable setup prompt.
 - Tools: read — `search_memories`, `search_entities`, `get_entity`,
   `get_timeline`, `get_eras`, `get_relationships`, `list_session_summaries`; write —
-  `ingest_story`, `save_session_summary`, and `correct_lore` (the user's
-  permanent authority; agents do not call it on the user's behalf). A
+  `ingest_story`, `save_session_summary`, `correct_lore` (the user's
+  permanent authority; agents do not call it on the user's behalf), and
+  `attach_social_account` (attach a confirmed handle to a person). A
   read-only connection sees only the read tools, by design.
 
 Per-client recipes (Claude, Claude Code, Gemini CLI, ChatGPT, Muse, Grok, Codex and

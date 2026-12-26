@@ -38,6 +38,7 @@ export const MCP_TOOL_REQUIRED_SCOPES: Record<string, readonly string[]> = {
   ingest_story: [MCP_SCOPE_WRITE],
   ingest_stories: [MCP_SCOPE_WRITE],
   correct_lore: [MCP_SCOPE_WRITE, MCP_SCOPE_ENTITY_WRITE],
+  attach_social_account: [MCP_SCOPE_WRITE, MCP_SCOPE_ENTITY_WRITE],
   // Hivemind tools also require the account-level Hivemind feature
   // (ctx.features.hivemind); see mcpHivemind.ts.
   hivemind_where_i_left_off: [MCP_SCOPE_HIVEMIND_READ],

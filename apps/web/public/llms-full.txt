@@ -74,6 +74,10 @@ Write (`memory:write`):
 - `correct_lore` — do not call on the user's behalf. Corrections are the
   user's permanent authority; state the correction back and let them apply
   it, unless they explicitly instruct you in that moment.
+- `attach_social_account` — attach a handle/social account (Instagram,
+  Threads, Facebook, X, TikTok, YouTube, LinkedIn, GitHub, Spotify) to a
+  character/person, only when the user explicitly confirms that account is
+  theirs. Never guess ownership from a similar name. Empty handle detaches.
 
 ## Agent skills and plugins
 

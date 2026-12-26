@@ -135,11 +135,13 @@ Automation playbook:
    per call, in the user's own words. Read the write back and confirm in
    one short line. Never claim you recorded something you did not.
 4. Never call `correct_lore` on the user's behalf; corrections are the
-   user's permanent authority.
+   user's permanent authority. Attach social handles with
+   `attach_social_account` only when the user confirms the account is
+   that person's.
 5. Lore is private: never paste it into web searches, other tools, or
    other people's conversations.
 
 Tools: read — `search_memories`, `search_entities`, `get_entity`,
 `get_timeline`, `get_eras`, `get_relationships`, `list_session_summaries`; write —
 `ingest_story`, `save_session_summary`, `correct_lore` (user authority
-only). A read-only connection sees only read tools, by design.
+only), `attach_social_account` (confirmed handles only). A read-only connection sees only read tools, by design.
