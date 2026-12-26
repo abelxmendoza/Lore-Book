@@ -33,8 +33,10 @@ export function AgentSetupSection() {
           </h2>
           <p className="text-base sm:text-lg text-white/70 max-w-2xl mx-auto px-4 sm:px-0">
             Paste this into an AI that can set itself up. It reads LoreBook's
-            agent docs, adds the connector, and walks you through approving
-            access — no API key to paste.
+            agent docs, adds the connector, walks you through approving
+            access — no API key to paste — then helps collect your lore
+            from ChatGPT, Gmail, socials, Spotify, and Maps Timeline,
+            previewing everything with you first.
           </p>
         </div>
 

@@ -22,7 +22,12 @@ When you send a message, two things happen simultaneously:
 1. You get a response from the assistant
 2. The message passes through an ingestion pipeline that extracts people, events, decisions, patterns, and recurring themes — and persists them to your record
 
-The record accumulates across threads and sessions. The assistant reads from it on every response, so mentions of "my sister" eventually resolve to a specific person with a history rather than an anonymous noun. Over time, behavioral patterns crystallize into durable knowledge claims — explainable conclusions drawn from evidence, not inference.
+The record accumulates across threads and sessions — and from the records
+you already have. Connected AIs collect your lore automatically: ChatGPT
+exports, Gmail/Yahoo mailboxes (multi-GB Takeout zips streamed headers-only
+in the browser, never unzipped or uploaded), social posts, Spotify playlists
+as era chapters, and Google Maps Timeline places attached to eras. Every
+import previews first, carries provenance, and only saves what you approve. The assistant reads from it on every response, so mentions of "my sister" eventually resolve to a specific person with a history rather than an anonymous noun. Over time, behavioral patterns crystallize into durable knowledge claims — explainable conclusions drawn from evidence, not inference.
 
 ---
 
@@ -45,6 +50,7 @@ Lorekeeper is organized as a set of **Books** — full-page views for each domai
 | **Life Saga** | `/saga` | Narrative arc view — eras, chapters, and turning points synthesized from your record |
 | **Quest Board** | `/quests` | Goals and pursuits with status, priority, progress, and detected suggestions |
 | **Documents** | `/documents` | File library — upload resumes, PDFs, and artifacts; parsed claims flow into career lore |
+| **Import Lore** | `/discovery/import-lore` | Bring your history: ChatGPT/Gmail/social/Spotify/Maps exports become dated stories, eras, characters — preview first, provenance always |
 | **Discovery Hub** | `/discovery` | Deep analytics panels: Revealed Self, contradictions, identity pulse, values, life arcs |
 | **Lorebook** | `/lorebook` | Unified knowledge browser across entities, facts, and story connections |
 | **Lore Editor** | `/memoir` | Biography editor for long-form narrative writing |
@@ -251,12 +257,16 @@ The design principle: one genuinely earned fact is worth more than ten inferred 
 - Does not fabricate prior conversations
 - Does not claim to have saved something that failed to save
 - Does not infer rich context from thin signals
-- Does not import from external apps or services
+- Does not import anything you did not export and approve yourself — no scraping your accounts, no passwords, no live tracking
 - Does not watch behavior outside of conversations
 - Does not share your record with third parties
 - Does not treat AI-generated summaries as evidence for knowledge claims
 
-Everything Lorekeeper knows about you comes from what you explicitly shared.
+Everything Lorekeeper knows about you comes from what you explicitly shared
+or explicitly imported. High-confidence first-hand records auto-accept so
+collection stays fast; contradictions keep both sides and batch into the
+Memory Review Queue for you to settle later — lore is never silently
+overwritten, and a guess is never presented as fact.
 
 ---
 
