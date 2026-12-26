@@ -723,7 +723,8 @@ export default function AccountCenter() {
                         Downloads a file with your journal entries, timeline events, tasks, characters,
                         relationships, task–memory bridges, and voice memos. That is the full scope of
                         this export today — it does not yet include conversations, canon facts, connected-app
-                        records, or attachments.
+                        records, or attachments. Exporting does not disconnect any AI; revoke
+                        connected AIs in the Integrations tab if you want access to stop.
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <button
@@ -768,6 +769,8 @@ export default function AccountCenter() {
                         task–memory bridges, and voice memos, then deletes your sign-in account.
                         Records in other tables are removed only where the database cascades from the
                         account deletion, so treat this as permanent and export first if you want a copy.
+                        Deleting here cannot delete copies already shared with a connected AI
+                        (ChatGPT, Claude, Grok, …) — delete those chats in that AI too.
                         This cannot be undone.
                       </p>
                       {showDeleteConfirm ? (

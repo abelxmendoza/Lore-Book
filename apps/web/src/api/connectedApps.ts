@@ -38,3 +38,21 @@ export async function approveConnection(pending: string): Promise<{ redirectUrl:
     { cache: false }
   );
 }
+
+export type McpAuditEntry = {
+  clientId: string;
+  clientName: string;
+  toolName: string;
+  status: string;
+  createdAt: string;
+};
+
+/** Newest MCP tool calls by connected AIs for this account (audit log). */
+export async function fetchMcpAuditLog(limit = 30): Promise<McpAuditEntry[]> {
+  const data = await fetchJson<{ entries: McpAuditEntry[] }>(
+    `/api/mcp/oauth/audit-log?limit=${encodeURIComponent(String(limit))}`,
+    undefined,
+    { cache: false }
+  );
+  return data.entries ?? [];
+}
