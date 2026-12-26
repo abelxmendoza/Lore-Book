@@ -52,6 +52,9 @@ describe('decideExperienceJournal — explicit grounded dates', () => {
     ['We signed the lease on 06/05/2024.', '2024-06-05', 'date'],
     ['I moved to Austin in June 2024.', '2024-06-01', 'month'],
     ['I moved to Austin in 2019.', '2019-01-01', 'year'],
+    // Sentence-initial capital: importer stories open "In 2009, …" and
+    // must ground to that year, not fall back to import day.
+    ['In 2009, my email history shows purchases involving a game store.', '2009-01-01', 'year'],
   ])('journals dated experience %j at %s (%s)', (content, date, precision) => {
     const decision = decideExperienceJournal(unit(content));
     expect(decision.shouldJournal).toBe(true);
