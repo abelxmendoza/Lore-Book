@@ -13,8 +13,8 @@ import { Camera, CheckCircle2, Copy, FileUp, Import, Loader2, Mail, MessageSquar
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
 import { chatGptYearSummary, isChatGptFile, isChatGptFileName, parseChatGptHistory } from './chatgptHistoryParse';
-import { isEmailFile, parseEmailHistory } from './emailHistoryParse';
-import { extractConversationsFromZip } from './largeZip';
+import { createEmailStoryAggregator, isEmailFile, parseEmailHistory, parseMboxStream } from './emailHistoryParse';
+import { extractConversationsFromZip, isMboxMember, listZipMembers, streamZipMember } from './largeZip';
 import { isSocialFile, parseSocialHistory } from './socialHistoryParse';
 import { isMapsTimelineFile, parseMapsTimeline } from './mapsTimelineParse';
 import {
@@ -65,7 +65,7 @@ export function ImportLorePanel() {
   const [copiedPlaylists, setCopiedPlaylists] = useState(false);
   const playlistAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then turn my own Spotify playlists into life chapters fast. Fastest path: if you are a connected AI / MCP agent, or a browser agent where I log in to Spotify myself (never ask for or type my Spotify password), list only the playlists I created — exclude every playlist I merely follow and all Spotify editorial playlists. For each of my own playlists, read its public metadata where it is public (title, description, and any date range in the description) via Firecrawl/scrape of the public playlist page; for private playlists, use only the links/titles/dates I paste to you. Never invent tracks, descriptions, or dates. Preview the eras/chapters with me in chronological order first, then ingest only the ones I approve via LoreBook MCP (or /api/import/lore) with import:spotify-playlist provenance, one dated story per playlist chapter; duplicates merge and the Memory Review Queue guards canon.';
   const copyPlaylistPrompt = async () => { try { await navigator.clipboard.writeText(playlistAgentPrompt); setCopiedPlaylists(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
-  const agentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my email history: guide me to export Gmail (Google Takeout, Mail only) or Yahoo (.mbox via Thunderbird/Apple Mail), parse headers only, preview the dated stories with me, and ingest the ones I approve via LoreBook MCP. Never import codes, password resets, or secrets.';
+  const agentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my email history: guide me to export Gmail (Google Takeout, Mail only) or Yahoo (.mbox via Thunderbird/Apple Mail), then drop the whole .zip or .mbox into LoreBook Import Lore as-is — even if it is gigabytes, never unzip, split, or recompress it, and never ask for my password. LoreBook streams it in my browser, headers only; bodies and attachments are never decoded or uploaded. Preview the dated stories with me and ingest only the ones I approve via LoreBook MCP with import:email provenance. Never import codes, password resets, or secrets; duplicates merge and the Memory Review Queue guards canon.';
   const copyAgentPrompt = async () => { try { await navigator.clipboard.writeText(agentPrompt); setCopied(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
 
   const parsed = useMemo(() => (raw.trim() ? parseImportLoreInput(raw) : null), [raw]);
@@ -100,12 +100,55 @@ export function ImportLorePanel() {
       setRaw('');
       if (stories.length === 0) setError('No dated conversations found in that ChatGPT export — only your own messages are read, codes and secrets are dropped, and the file never leaves your browser.');
     };
+    const showEmail = (count: number, stories: ReturnType<typeof parseEmailHistory>['entries']) => {
+      setEmailCount(count);
+      setEmailEntries(stories);
+      setSocialEntries(null);
+      setMapsEntries(null);
+      setChatgptEntries(null);
+      setRaw('');
+      if (stories.length === 0) setError('No dated life stories found in that mailbox — headers only are read, bodies never leave your browser.');
+    };
+    // Stream a mailbox (plain .mbox, or .mbox members inside a Takeout zip)
+    // headers-only: bodies/attachments are scanned past, never decoded,
+    // retained, or uploaded — so a multi-GB archive needs no unzipping,
+    // splitting, or recompressing first.
+    const streamMailbox = async (streams: Array<{ name: string; stream: ReadableStream<Uint8Array> }>) => {
+      const aggregator = createEmailStoryAggregator('import:email');
+      let messages = 0;
+      let lastShown = 0;
+      for (const { name, stream } of streams) {
+        const result = await parseMboxStream(stream, {
+          aggregator,
+          onProgress: ({ bytesScanned, messages: seen }) => {
+            const now = Date.now();
+            if (now - lastShown < 250) return;
+            lastShown = now;
+            setFileProgress(`Streaming ${name} — ${(bytesScanned / 1e6).toFixed(0)} MB scanned, ${(messages + seen).toLocaleString()} messages, headers only…`);
+          },
+        });
+        messages += result.messages;
+      }
+      setFileProgress(`Scanned ${messages.toLocaleString()} messages headers-only — bodies and attachments were never decoded or uploaded.`);
+      showEmail(aggregator.kept, aggregator.entries());
+    };
     try {
-      // Huge export zip: read only conversations*.json members via the zip
-      // directory (largeZip) — never file.text() the whole archive, and
-      // media members are skipped without being read at all.
+      // Huge export zip: read its directory first (largeZip) — never
+      // file.text() the whole archive. A Takeout mailbox streams
+      // headers-only; a ChatGPT export reads only conversations*.json and
+      // skips media without reading it at all.
       if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
         setFileProgress(`Reading the directory of ${file.name} (${(file.size / 1e9).toFixed(2)} GB)…`);
+        const members = await listZipMembers(file);
+        const mailboxMembers = members.filter((m) => isMboxMember(m.name));
+        if (mailboxMembers.length > 0) {
+          const streams = [];
+          for (const member of mailboxMembers) {
+            streams.push({ name: member.name.split('/').pop() ?? member.name, stream: await streamZipMember(file, member) });
+          }
+          await streamMailbox(streams);
+          return;
+        }
         const { texts, skippedMembers, totalMembers } = await extractConversationsFromZip(file, (progress) => {
           setFileProgress(progress.phase === 'directory'
             ? `Found ${progress.total} files in the zip — reading only conversations, skipping media…`
@@ -113,6 +156,10 @@ export function ImportLorePanel() {
         });
         setFileProgress(`Read ${texts.length} conversation file${texts.length === 1 ? '' : 's'}; skipped ${skippedMembers} of ${totalMembers} files (media etc.) without reading them.`);
         showChatGpt(texts, skippedMembers);
+        return;
+      }
+      if (/\.mbox$/i.test(file.name)) {
+        await streamMailbox([{ name: file.name, stream: file.stream() }]);
         return;
       }
       const text = await file.text();
@@ -144,13 +191,7 @@ export function ImportLorePanel() {
       }
       if (isEmailFile(file.name, text)) {
         const { headers, entries: stories } = parseEmailHistory(text, 'import:email');
-        setEmailCount(headers.length);
-        setEmailEntries(stories);
-        setSocialEntries(null);
-        setMapsEntries(null);
-        setChatgptEntries(null);
-        setRaw('');
-        if (stories.length === 0) setError('No dated life stories found in that mailbox file — headers only are read, bodies never leave your browser.');
+        showEmail(headers.length, stories);
         return;
       }
       setEmailEntries(null);
@@ -324,10 +365,10 @@ export function ImportLorePanel() {
         onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
         onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
         <div className="flex items-center gap-2"><Mail className="h-5 w-5 text-amber-300" /><h3 className="text-lg font-semibold">Your inbox is your life history</h3></div>
-        <p className="text-sm text-white/65">Fast, easy, private: headers only, bodies never leave your browser, no password. Preview every story before importing.</p>
+        <p className="text-sm text-white/65">Fast, easy, private — even if the export is gigabytes: drop the whole Takeout .zip as-is, no unzipping, splitting, or recompressing. It streams in your browser, headers only; bodies and attachments are never even decoded, and nothing raw is uploaded. No password. Preview every story before importing.</p>
         <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
           <li>Export: <a className="text-amber-300 underline" href="https://takeout.google.com/settings/takeout/custom/mail" target="_blank" rel="noreferrer">Gmail — Google Takeout (Mail only)</a> or Yahoo via Thunderbird/Apple Mail (.mbox).</li>
-          <li>Drop the .mbox/.eml file here{dragging ? ' — release to preview!' : ''} or <button type="button" className="text-amber-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button>.</li>
+          <li>Drop the .zip / .mbox / .eml here{dragging ? ' — release to preview!' : ''} or <button type="button" className="text-amber-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button> — a multi-GB Takeout archive works as-is.</li>
           <li>Review the dated stories below, then Import. Duplicates merge; review queue guards canon.</li>
         </ol>
         <div className="rounded-xl border border-white/10 bg-black/20 p-3">

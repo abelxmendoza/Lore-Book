@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   extractConversationsFromZip,
   isConversationsMember,
+  isMboxMember,
   listZipMembers,
+  streamZipMember,
   type ZipProgress,
 } from './largeZip';
 
@@ -12,9 +14,15 @@ import {
 type FixtureMember = { name: string; data: Uint8Array; method: 0 | 8 };
 
 async function deflateRaw(data: Uint8Array): Promise<Uint8Array> {
-  const stream = new Blob([data as BlobPart])
-    .stream()
-    .pipeThrough(new CompressionStream('deflate-raw'));
+  const source = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(data);
+      controller.close();
+    },
+  });
+  const stream = source.pipeThrough(
+    new CompressionStream('deflate-raw') as ReadableWritablePair<Uint8Array, Uint8Array>,
+  );
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
@@ -124,6 +132,22 @@ describe('largeZip', () => {
     await expect(extractConversationsFromZip(new Blob(['hello world, not a zip at all........']))).rejects.toThrow(/zip/);
     const noChats = buildZip([await member('user.json', '{}', 0)], [2]);
     await expect(extractConversationsFromZip(noChats)).rejects.toThrow(/No conversations\.json/);
+  });
+
+  it('streams a mailbox member chunk-by-chunk (deflate and stored)', async () => {
+    const mbox = 'From 1@xxx Tue Jun 16 10:00:00 2009\nSubject: Welcome\n\nbody\n';
+    for (const method of [8, 0] as const) {
+      const zip = buildZip(
+        [await member('Takeout/Mail/All mail Including Spam and Trash.mbox', mbox, method), await member('Takeout/Mail/User Settings/Filters.json', '{}', 0)],
+        [mbox.length, 2],
+      );
+      const members = await listZipMembers(zip);
+      const mailbox = members.filter((m) => isMboxMember(m.name));
+      expect(mailbox).toHaveLength(1);
+      const text = await new Response(await streamZipMember(zip, mailbox[0])).text();
+      expect(text).toBe(mbox);
+    }
+    expect(isMboxMember('Takeout/Mail/User Settings/Filters.json')).toBe(false);
   });
 
   it('matches conversations members at any depth, nothing else', () => {

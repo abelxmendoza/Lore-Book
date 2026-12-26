@@ -19,7 +19,10 @@
 /** Structural subset of Blob/File, so tests can pass a plain Blob. */
 export type ZipSource = {
   size: number;
-  slice(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> };
+  slice(
+    start: number,
+    end: number,
+  ): { arrayBuffer(): Promise<ArrayBuffer>; stream?: () => ReadableStream<Uint8Array> };
 };
 
 export type ZipMember = {
@@ -197,12 +200,23 @@ async function inflateRaw(bytes: ArrayBuffer): Promise<string> {
   if (typeof DecompressionStream === 'undefined') {
     fail('This browser cannot inflate zip members (no DecompressionStream). Try a current Chrome, Edge, Firefox, or Safari.');
   }
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  const source = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(bytes));
+      controller.close();
+    },
+  });
+  const stream = source.pipeThrough(
+    new DecompressionStream('deflate-raw') as ReadableWritablePair<Uint8Array, Uint8Array>,
+  );
   return new Response(stream).text();
 }
 
-/** Extract one member's text. Only this member's bytes are read. */
-export async function extractZipMemberText(source: ZipSource, member: ZipMember): Promise<string> {
+/** Byte range of a member's compressed data inside the archive. */
+async function memberDataRange(
+  source: ZipSource,
+  member: ZipMember,
+): Promise<{ start: number; end: number }> {
   if (member.encrypted) {
     fail(`"${member.name}" in that zip is encrypted — drop the original, unencrypted export .zip.`);
   }
@@ -216,8 +230,14 @@ export async function extractZipMemberText(source: ZipSource, member: ZipMember)
   }
   const nameLength = header.getUint16(26, true);
   const extraLength = header.getUint16(28, true);
-  const dataStart = member.localHeaderOffset + LOCAL_MIN_SIZE + nameLength + extraLength;
-  const data = await source.slice(dataStart, dataStart + member.compressedSize).arrayBuffer();
+  const start = member.localHeaderOffset + LOCAL_MIN_SIZE + nameLength + extraLength;
+  return { start, end: start + member.compressedSize };
+}
+
+/** Extract one member's text. Only this member's bytes are read. */
+export async function extractZipMemberText(source: ZipSource, member: ZipMember): Promise<string> {
+  const { start, end } = await memberDataRange(source, member);
+  const data = await source.slice(start, end).arrayBuffer();
 
   if (member.method === 0) return new TextDecoder().decode(data);
   if (member.method === 8) return inflateRaw(data);
@@ -225,6 +245,53 @@ export async function extractZipMemberText(source: ZipSource, member: ZipMember)
     `"${member.name}" uses zip compression method ${member.method}, which browsers cannot inflate. ` +
       'Unzip it yourself and drop conversations.json here instead.',
   );
+}
+
+/**
+ * Stream one member's decompressed bytes in chunks — the multi-GB path.
+ * A Google Takeout mailbox member can decompress to many gigabytes; this
+ * never materializes it (or its compressed form) in memory. The consumer
+ * scans chunk-by-chunk (e.g. headers-only mbox parsing) and discards as it
+ * goes, so peak memory is a few chunks regardless of archive size.
+ */
+export async function streamZipMember(
+  source: ZipSource,
+  member: ZipMember,
+): Promise<ReadableStream<Uint8Array>> {
+  const { start, end } = await memberDataRange(source, member);
+  const slice = source.slice(start, end);
+  // Prefer the native Blob stream; fall back to bounded slice reads so
+  // browsers without Blob.stream() still never load the member whole.
+  let at = start;
+  const compressed: ReadableStream<Uint8Array> =
+    typeof slice.stream === 'function'
+      ? slice.stream()
+      : new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            const next = Math.min(end, at + 8 * 1024 * 1024);
+            if (next <= at) return controller.close();
+            controller.enqueue(new Uint8Array(await source.slice(at, next).arrayBuffer()));
+            at = next;
+          },
+        });
+  if (member.method === 0) return compressed;
+  if (member.method === 8) {
+    if (typeof DecompressionStream === 'undefined') {
+      fail('This browser cannot inflate zip members (no DecompressionStream). Try a current Chrome, Edge, Firefox, or Safari.');
+    }
+    return compressed.pipeThrough(
+      new DecompressionStream('deflate-raw') as ReadableWritablePair<Uint8Array, Uint8Array>,
+    );
+  }
+  return fail(
+    `"${member.name}" uses zip compression method ${member.method}, which browsers cannot inflate. ` +
+      'Unzip it yourself and drop the .mbox file here instead.',
+  );
+}
+
+/** Mailbox members of a Google Takeout / Thunderbird export zip. */
+export function isMboxMember(name: string): boolean {
+  return /\.mbox$/i.test(name);
 }
 
 export type ExtractMembersResult = {
