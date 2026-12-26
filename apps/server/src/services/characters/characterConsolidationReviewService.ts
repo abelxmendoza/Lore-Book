@@ -211,6 +211,38 @@ function aliasWarningsFor(rows: ConsolidationCharacterRow[]): AliasWarning[] {
 }
 
 /**
+ * Pair warnings: form-polluted aliases plus a one-way alias that equals the
+ * other card's canonical name (valid-looking alias pollution). Reciprocal
+ * aliases are the confirmed same-person pattern and are not warned.
+ */
+function pairAliasWarningsFor(
+  left: ConsolidationCharacterRow,
+  right: ConsolidationCharacterRow,
+): AliasWarning[] {
+  const warnings = aliasWarningsFor([left, right]);
+  const carriesName = (row: ConsolidationCharacterRow, other: ConsolidationCharacterRow) =>
+    filterScoringAliases(row.alias ?? [], { canonicalName: row.name }).some(
+      (a) => normalizeNameKey(a) === normalizeNameKey(other.name),
+    );
+  const leftCarries = carriesName(left, right);
+  const rightCarries = carriesName(right, left);
+  if (leftCarries === rightCarries) return warnings;
+  const owner = leftCarries ? left : right;
+  const target = leftCarries ? right : left;
+  const existing = warnings.find((w) => w.character_id === owner.id);
+  if (existing) {
+    if (!existing.aliases.includes(target.name)) existing.aliases.push(target.name);
+  } else {
+    warnings.push({
+      character_id: owner.id,
+      character_name: owner.name,
+      aliases: [target.name],
+    });
+  }
+  return warnings;
+}
+
+/**
  * Score whether two cards represent the same real person.
  * Shared first names alone are weak/neutral, not merge evidence.
  */
@@ -602,7 +634,26 @@ export function scoreConsolidationPair(
     }
 
     evidence.confirmedUniqueAliasMatch = bestAlias.confidence;
-    const identityLikelihood = Math.min(0.9, bestAlias.confidence * 0.92);
+    // One-way canonical alias: one card carries the other card's exact
+    // canonical name as an alias, with no reciprocal alias back. That is
+    // also the shape of alias pollution (another person's real name leaked
+    // onto this card), so it must not score as a confirmed merge — queue
+    // it for identity review and name the pollution possibility. A
+    // reciprocal alias pair keeps the confirmed-merge scoring.
+    const leftAliases = filterScoringAliases(left.alias ?? [], { canonicalName: left.name });
+    const rightAliases = filterScoringAliases(right.alias ?? [], { canonicalName: right.name });
+    const leftAliasIsRightName = leftAliases.some(
+      (a) => normalizeNameKey(a) === normalizeNameKey(right.name),
+    );
+    const rightAliasIsLeftName = rightAliases.some(
+      (a) => normalizeNameKey(a) === normalizeNameKey(left.name),
+    );
+    const oneWayCanonicalAlias = leftAliasIsRightName !== rightAliasIsLeftName;
+    const identityLikelihood = oneWayCanonicalAlias
+      ? Math.min(0.74, bestAlias.confidence * 0.92)
+      : Math.min(0.9, bestAlias.confidence * 0.92);
+    const aliasOwner = leftAliasIsRightName ? left : right;
+    const aliasTarget = leftAliasIsRightName ? right : left;
     return {
       left,
       right,
@@ -611,9 +662,15 @@ export function scoreConsolidationPair(
       confidence: identityLikelihood,
       identityLikelihood,
       recommendation: identityLikelihood >= 0.88 ? 'merge' : 'needs_identity_review',
-      reason: 'confirmed unique alias overlap',
+      reason: oneWayCanonicalAlias
+        ? `“${aliasOwner.name}” carries “${aliasTarget.name}” as an alias, with no alias back — same person, or alias pollution?`
+        : 'confirmed unique alias overlap',
       reasonCode: 'CONFIRMED_UNIQUE_ALIAS',
-      explanation: ['A non-weak alias appears to refer to the same person.'],
+      explanation: oneWayCanonicalAlias
+        ? [
+            `A one-way alias equal to another card's name can be a leaked mention of a different person. Confirm identity before merging; nothing merges automatically.`,
+          ]
+        : ['A non-weak alias appears to refer to the same person.'],
       evidence,
       actions: ['merge', 'keep_separate', 'mark_distinct_people', 'link_alias'],
     };
@@ -714,7 +771,7 @@ export function buildDuplicateReviewGroups(
       groups.push({
         queue_kind: scored.queue_kind,
         suggested_target_id: scored.suggested_target_id,
-        alias_warnings: aliasWarningsFor([left, right]),
+        alias_warnings: pairAliasWarningsFor(left, right),
         match_type: scored.match_type,
         confidence: scored.identityLikelihood,
         recommendation: scored.recommendation,

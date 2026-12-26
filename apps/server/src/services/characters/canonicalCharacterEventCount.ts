@@ -37,9 +37,15 @@ export async function countCanonicalEventsForCharacter(
   return counts.get(characterId) ?? 0;
 }
 
+export type CanonicalEventCountPreload = {
+  /** Roster already read by the caller — skips a duplicate characters query. */
+  characters?: EvidenceCharacter[];
+};
+
 export async function countCanonicalEventsForCharacters(
   userId: string,
   characterIds: string[],
+  preloaded?: CanonicalEventCountPreload,
 ): Promise<Map<string, number>> {
   const counts = new Map<string, number>();
   for (const id of characterIds) counts.set(id, 0);
@@ -50,7 +56,9 @@ export async function countCanonicalEventsForCharacters(
       .from('resolved_events')
       .select('id, people, metadata')
       .eq('user_id', userId),
-    loadCharactersForResolution(userId, characterIds),
+    preloaded?.characters?.length
+      ? Promise.resolve(preloaded.characters)
+      : loadCharactersForResolution(userId, characterIds),
   ]);
 
   for (const row of data ?? []) {

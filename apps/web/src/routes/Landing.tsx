@@ -11,6 +11,7 @@ import { TrailerSection } from '../components/landing/TrailerSection';
 import { LorebookShowcaseSection } from '../components/landing/LorebookShowcaseSection';
 import { FeatureCard } from '../components/landing/FeatureCard';
 import { IntelligenceSection } from '../components/landing/IntelligenceSection';
+import { TrustPricingSection } from '../components/landing/TrustPricingSection';
 import { CTASection } from '../components/landing/CTASection';
 import { FounderContact } from '../components/landing/FounderContact';
 import { useShouldUseMockData } from '../hooks/useShouldUseMockData';
@@ -273,6 +274,8 @@ export default function Landing() {
         </section>
 
         <IntelligenceSection />
+
+        <TrustPricingSection />
 
         <CTASection
           title="Ready to stop starting over?"
