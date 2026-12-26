@@ -354,3 +354,30 @@ describe('dedupe queue — identity conflation regressions (synthetic)', () => {
     expect(groups[0].actions).toContain('mark_distinct_people');
   });
 });
+
+describe('dedupe queue — one-way canonical alias pollution (synthetic)', () => {
+  it('does not score a one-way alias equal to another card name as a confirmed merge', () => {
+    const groups = buildDuplicateReviewGroups([
+      { id: 'marcus-card', name: 'Marcus Vale', alias: ['Jamie Lee'], metadata: {} },
+      { id: 'jamie-card', name: 'Jamie Lee', alias: [], metadata: {} },
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].recommendation).toBe('needs_identity_review');
+    expect(groups[0].confidence).toBeLessThan(0.88);
+    expect(groups[0].reason).toMatch(/alias pollution/);
+    expect(groups[0].alias_warnings).toEqual([
+      { character_id: 'marcus-card', character_name: 'Marcus Vale', aliases: ['Jamie Lee'] },
+    ]);
+    expect(groups[0].actions).toContain('keep_separate');
+  });
+
+  it('keeps reciprocal aliases as a confirmed merge candidate with no pollution warning', () => {
+    const groups = buildDuplicateReviewGroups([
+      { id: 'stage-card', name: 'DJ Night', alias: ['Jamie Lee'], metadata: {} },
+      { id: 'jamie-card', name: 'Jamie Lee', alias: ['DJ Night'], metadata: {} },
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].recommendation).toBe('merge');
+    expect(groups[0].alias_warnings).toEqual([]);
+  });
+});
