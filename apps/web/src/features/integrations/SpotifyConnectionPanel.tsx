@@ -219,7 +219,9 @@ export function SpotifyConnectionPanel() {
             Connect Spotify to turn only the playlists you created into dated life chapters.
             Playlists you follow and Spotify editorial playlists are always excluded. Date
             ranges come from when you added each track. You preview and approve before
-            anything is imported.
+            anything is imported. Spotify connect is invite-only while LoreBook is on
+            Spotify's Personal tier (5 users) — if connect fails, paste your own
+            playlist links in Import Lore instead.
           </p>
 
           {error && (
