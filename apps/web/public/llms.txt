@@ -74,6 +74,56 @@ Write (`memory:write`):
   user's permanent authority; state the correction back and let them apply
   it, unless they explicitly instruct you in that moment.
 
+## Collect lore automatically (integrations an agent can run)
+
+Connected AIs do not just chat — they collect. LoreBook's importers turn
+the records a user already has into dated stories, eras, characters, and
+relationships. As the agent, your job is: guide the export, get the file
+into Import Lore (or ingest approved stories yourself), preview with the
+user, and file only what they approve. Never ask for a password; the user
+exports and logs in themselves.
+
+| Source | Export | What becomes lore | Provenance |
+|---|---|---|---|
+| ChatGPT | Settings -> Data controls -> Export data (.zip) | User's own messages only, clustered by year+theme; media skipped unread, even multi-GB | `import:chatgpt` |
+| Gmail / Yahoo | Google Takeout Mail only (.zip) or .mbox via Thunderbird/Apple Mail | Headers only (From/Date/Subject), streamed in-browser even at several GB — never unzip/split/recompress; bodies/attachments never decoded or uploaded | `import:email` |
+| Instagram / Facebook / Threads / X | Platform data download, or audit connected accounts read-only | Own dated posts only; DMs, comments, follower lists, precise locations dropped | `import:social` |
+| Spotify | Connect Spotify in LoreBook (OAuth) or paste own playlist links | Playlists the user created become dated era chapters; followed/editorial excluded | `import:spotify-playlist` |
+| Google Maps Timeline | Takeout Location History / Timeline.json | Places attached to eras by year; Home visits and coordinates always dropped | `import:google-maps-timeline` |
+| Any AI chat | Nothing to export | Notable life events the user shares, filed as story text via `ingest_story` | `dev_session:<tool>` |
+
+Automation playbook:
+1. Read first (`search_memories`, `search_entities`, `get_timeline`) so
+   collection fills gaps instead of duplicating lore.
+2. Pick the richest missing source, guide that one export, and have the
+   user drop the whole file into LoreBook Import Lore as-is.
+3. Preview dated stories/eras/characters with the user. Import only the
+   approved set, with the provenance tag above and real occurred dates.
+4. Read back what landed (timeline, entities, relationships) and report
+   counts. Duplicates merge; the Memory Review Queue guards canon.
+5. Keep collecting opportunistically: when the user shares a life event
+   in any connected AI, file it the same session without being asked
+   twice — story text only, never code, specs, or secrets.
+
+## Truth rules (confidence, provenance, contradictions)
+
+- Every entry carries provenance and a confidence level. First-hand
+  exports (email headers, ChatGPT own messages, Timeline, playlists)
+  are high-confidence and auto-accept when nothing contradicts them —
+  collection stays fast, no review friction.
+- Contradictions are batched, not blocking: both sides are preserved
+  exactly as collected and flagged for the Memory Review Queue, where
+  the user settles them later. Never silently overwrite, edit, or
+  delete existing lore to make a new claim fit.
+- Agent inference is low-confidence: label it as inferred, file it for
+  review, and never present it as fact. A user's own correction
+  outranks every import and every agent.
+- Stale public data (an old profile field, a years-old playlist) is
+  evidence about its date, not about today — date it, do not
+  present-tense it.
+- Verification codes, password resets, security alerts, and secrets
+  never become lore, from any source.
+
 ## Agent skills and plugins
 
 Skills are the behaviour layer on top of the MCP connection: read before
