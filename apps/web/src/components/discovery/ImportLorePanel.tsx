@@ -8,7 +8,7 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { Camera, CheckCircle2, Copy, FileUp, Import, Loader2, Mail, MessageSquare, Sparkles } from 'lucide-react';
+import { Camera, CheckCircle2, Copy, FileUp, Import, Loader2, Mail, MessageSquare, Music2, Sparkles } from 'lucide-react';
 
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
@@ -16,6 +16,10 @@ import { chatGptYearSummary, isChatGptFile, isChatGptFileName, parseChatGptHisto
 import { isEmailFile, parseEmailHistory } from './emailHistoryParse';
 import { extractConversationsFromZip } from './largeZip';
 import { isSocialFile, parseSocialHistory } from './socialHistoryParse';
+import {
+  parseSpotifyPlaylistChapters,
+  playlistChaptersToEntries,
+} from './spotifyPlaylistChaptersParse';
 import {
   chunkImportEntries,
   MAX_IMPORT_ENTRY_CHARS,
@@ -50,10 +54,26 @@ export function ImportLorePanel() {
   const socialAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then audit the social accounts I have already connected (Instagram, Facebook, Threads, X) read-only and turn my own posts and profile history into lore fast: preview dated stories with me first, ingest only the ones I approve via LoreBook MCP with import:social provenance, and let duplicates merge and the Memory Review Queue guard canon. Privacy: my own posts only — never DMs, never other people\'s private content, no precise locations, no codes, password resets, or secrets, and flag stale/public profile info instead of importing it as fact.';
   const copySocialPrompt = async () => { try { await navigator.clipboard.writeText(socialAgentPrompt); setCopiedSocial(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const [dragging, setDragging] = useState(false);
+  const [playlistRaw, setPlaylistRaw] = useState('');
+  const [playlistsMine, setPlaylistsMine] = useState(false);
+  const [copiedPlaylists, setCopiedPlaylists] = useState(false);
+  const playlistAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then turn my own Spotify playlists into life chapters fast. Fastest path: if you are a connected AI / MCP agent, or a browser agent where I log in to Spotify myself (never ask for or type my Spotify password), list only the playlists I created — exclude every playlist I merely follow and all Spotify editorial playlists. For each of my own playlists, read its public metadata where it is public (title, description, and any date range in the description) via Firecrawl/scrape of the public playlist page; for private playlists, use only the links/titles/dates I paste to you. Never invent tracks, descriptions, or dates. Preview the eras/chapters with me in chronological order first, then ingest only the ones I approve via LoreBook MCP (or /api/import/lore) with import:spotify-playlist provenance, one dated story per playlist chapter; duplicates merge and the Memory Review Queue guards canon.';
+  const copyPlaylistPrompt = async () => { try { await navigator.clipboard.writeText(playlistAgentPrompt); setCopiedPlaylists(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const agentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my email history: guide me to export Gmail (Google Takeout, Mail only) or Yahoo (.mbox via Thunderbird/Apple Mail), parse headers only, preview the dated stories with me, and ingest the ones I approve via LoreBook MCP. Never import codes, password resets, or secrets.';
   const copyAgentPrompt = async () => { try { await navigator.clipboard.writeText(agentPrompt); setCopied(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
 
   const parsed = useMemo(() => (raw.trim() ? parseImportLoreInput(raw) : null), [raw]);
+  const playlistPreview = useMemo(
+    () => (playlistRaw.trim() ? parseSpotifyPlaylistChapters(playlistRaw) : null),
+    [playlistRaw],
+  );
+  const playlistEntries = useMemo(
+    () =>
+      playlistPreview
+        ? playlistChaptersToEntries(playlistPreview.chapters, { createdByUser: playlistsMine })
+        : [],
+    [playlistPreview, playlistsMine],
+  );
   const entries = chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
   const tooLongCount = entries.filter((e) => e.text.length > MAX_IMPORT_ENTRY_CHARS).length;
 
@@ -124,14 +144,14 @@ export function ImportLorePanel() {
     }
   };
 
-  const runImport = async () => {
-    if (entries.length === 0) return;
+  const runImport = async (entriesToImport = entries) => {
+    if (entriesToImport.length === 0) return;
     setImporting(true);
     setError(null);
     setResult(null);
     const totals: ImportCounts = { created: 0, merged: 0, failed: 0, total: 0 };
     try {
-      const chunks = chunkImportEntries(entries);
+      const chunks = chunkImportEntries(entriesToImport);
       for (const [index, chunk] of chunks.entries()) {
         setImportProgress(`Importing chunk ${index + 1} of ${chunks.length} (${chunk.length} entries)…`);
         const data = await fetchJson<ImportResponse>('/api/import/lore', {
@@ -148,6 +168,8 @@ export function ImportLorePanel() {
       setEmailEntries(null);
       setSocialEntries(null);
       setChatgptEntries(null);
+      setPlaylistRaw('');
+      setPlaylistsMine(false);
       setFileProgress(null);
     } catch (err) {
       setError(
@@ -178,6 +200,86 @@ export function ImportLorePanel() {
         </p>
       </header>
 
+
+
+      <section aria-label="Import Spotify playlist chapters" className="space-y-4 rounded-2xl border border-green-400/40 bg-green-400/[0.07] p-5">
+        <div className="flex items-center gap-2"><Music2 className="h-5 w-5 text-green-300" /><h3 className="text-lg font-semibold">Your playlists are chapters</h3></div>
+        <p className="text-sm text-white/65">Made a playlist for every era — a year, a city, a job, a person? Each playlist <em>you created</em> is a dated chapter of your life. Three fast ways in; all of them preview your chapters in chronological order, import only what you approve, and merge duplicates. Followed and Spotify editorial playlists always stay out — only your own chapters become lore.</p>
+        <div className="rounded-xl border border-green-400/30 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-green-300" /> 1 · Fastest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Copy this prompt into your connected AI. It lists only playlists you created (you log in yourself if it uses a browser — never share your Spotify password), reads public playlist titles/descriptions/date ranges where they are public, previews your eras with you, and imports the approved chapters via LoreBook MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={() => void copyPlaylistPrompt()}><Copy className="h-4 w-4" />{copiedPlaylists ? 'Copied ✓' : 'Copy playlist chapters agent prompt'}</Button>
+        </div>
+        <p className="text-sm font-medium text-white/80">2 · Paste your playlist links</p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>In Spotify, open a playlist you made → Share → Copy link. Repeat for each era.</li>
+          <li>Paste one link per line below. Add the title and date range when you know them — check the playlist description, it often has the dates: <span className="text-green-200/90">2019–2021 | Night drives | https://open.spotify.com/playlist/…</span></li>
+          <li>Preview your chapters in order, tick that you created them, then Import.</li>
+        </ol>
+        <label htmlFor="import-playlist-chapters" className="block text-sm font-medium text-white/80">Your playlist links, one per line</label>
+        <textarea
+          id="import-playlist-chapters"
+          value={playlistRaw}
+          onChange={(event) => { setPlaylistRaw(event.target.value); setResult(null); }}
+          rows={5}
+          placeholder={'2019–2021 | Night drives | https://open.spotify.com/playlist/…\n2023 | Blue Screen | https://open.spotify.com/playlist/…'}
+          className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm leading-relaxed text-white placeholder:text-white/30 focus:border-green-400/50 focus:outline-none"
+        />
+        {playlistPreview && playlistPreview.chapters.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-black/20 px-4 py-3">
+            <p className="text-xs text-white/60">
+              {playlistPreview.chapters.length} {playlistPreview.chapters.length === 1 ? 'chapter' : 'chapters'} previewed in chronological order
+              {playlistPreview.duplicateCount > 0 ? `; ${playlistPreview.duplicateCount} duplicate ${playlistPreview.duplicateCount === 1 ? 'link' : 'links'} merged` : ''}.
+              Review, then import; the review queue guards canon.
+            </p>
+            <ul className="max-h-48 space-y-1 overflow-auto text-xs text-white/60">
+              {playlistPreview.chapters.map((chapter) => (
+                <li key={chapter.id}>
+                  <span className="text-green-200/90">{chapter.rangeLabel}</span> — {chapter.title}{' '}
+                  <a className="text-white/40 underline" href={chapter.url} target="_blank" rel="noreferrer">playlist</a>
+                  {!chapter.start && <span className="text-white/40"> (add a year or range to date this chapter)</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {playlistPreview && playlistPreview.rejected.length > 0 && (
+          <ul className="space-y-1 text-xs text-red-300/90">
+            {playlistPreview.rejected.map((rejected, index) => (
+              <li key={`${index}-${rejected.line}`}>Skipped “{rejected.line}” — {rejected.reason}</li>
+            ))}
+          </ul>
+        )}
+        <label className="flex items-start gap-2 text-sm text-white/75">
+          <input
+            type="checkbox"
+            checked={playlistsMine}
+            onChange={(event) => setPlaylistsMine(event.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-green-400"
+          />
+          <span>I created these playlists. They are my own chapters — not playlists I follow and not Spotify editorial playlists.</span>
+        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            onClick={() => void runImport(playlistEntries)}
+            disabled={importing || playlistEntries.length === 0}
+            className="gap-2"
+          >
+            {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Music2 className="h-4 w-4" />}
+            {importing
+              ? 'Importing…'
+              : playlistPreview && playlistPreview.chapters.length > 0 && !playlistsMine
+                ? 'Tick “I created these” to import'
+                : playlistEntries.length > 0
+                  ? `Import ${playlistEntries.length} ${playlistEntries.length === 1 ? 'chapter' : 'chapters'}`
+                  : 'Import chapters'}
+          </Button>
+        </div>
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="text-sm font-medium">3 · Manual, one chapter at a time</p>
+          <p className="mt-1 text-xs text-white/55">No links handy? Type each era yourself in the box above as you remember it (date range, title, link), or attach a playlist to an existing era/story from its card in Life Eras / Story Chapters. One honest chapter beats a guessed timeline — you can always add more later, and duplicates merge.</p>
+        </div>
+      </section>
 
       <section aria-label="Import ChatGPT history" className="space-y-4 rounded-2xl border border-emerald-400/30 bg-emerald-400/[0.06] p-5"
         onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
