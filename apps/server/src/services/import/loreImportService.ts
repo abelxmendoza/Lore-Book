@@ -100,14 +100,6 @@ async function defaultDeps(): Promise<LoreImportDeps> {
   };
 }
 
-/** Normalize a user-supplied occurrence date; invalid/future dates drop. */
-export function normalizeOccurredAt(value?: string): string | undefined {
-  if (!value) return undefined;
-  const t = Date.parse(value);
-  if (!Number.isFinite(t) || t > Date.now()) return undefined;
-  return new Date(t).toISOString();
-}
-
 function sanitizeSource(source?: string): string {
   const cleaned = (source ?? '').replace(/[^a-z0-9_-]/gi, '_').slice(0, 60);
   return cleaned ? `import:${cleaned}` : 'import';
@@ -173,9 +165,8 @@ export async function importLoreEntries(
       continue;
     }
 
-    const occurredAt = normalizeOccurredAt(entry.occurredAt);
-    const finalText = occurredAt
-      ? `${text}\n\n(This happened on ${occurredAt.slice(0, 10)}.)`
+    const finalText = entry.occurredAt
+      ? `${text}\n\n(This happened on ${entry.occurredAt}.)`
       : text;
 
     try {
@@ -196,7 +187,10 @@ export async function importLoreEntries(
       }
       const messageId = await deps.ingestText(userId, finalText, {
         source: sanitizeSource(entry.source),
-        ...(occurredAt ? { occurredAt } : {}),
+        // Structured occurrence, not just the text suffix: timeline and
+        // swimlanes bucket by occurred_at, so imports land in their own
+        // year instead of import day.
+        occurredAt: entry.occurredAt,
       });
       if (!messageId) {
         results.push({ index, status: 'failed', reason: 'persist_failed' });

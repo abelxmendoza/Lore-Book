@@ -74,13 +74,13 @@ describe('importLoreEntries — per-entry results', () => {
       1,
       USER_ID,
       'Marcus started at Vanguard Robotics.',
-      { source: 'import:chatgpt_export' },
+      { source: 'import:chatgpt_export', occurredAt: undefined },
     );
     expect(deps.ingestText).toHaveBeenNthCalledWith(
       2,
       USER_ID,
       'Jamie and Marcus adopted a cat named Memo.\n\n(This happened on 2025-06-01.)',
-      { source: 'import', occurredAt: '2025-06-01T00:00:00.000Z' },
+      { source: 'import', occurredAt: '2025-06-01' },
     );
   });
 
@@ -150,14 +150,5 @@ describe('importLoreEntries — per-entry results', () => {
       ['failed', 'too_long'],
       ['created', undefined],
     ]);
-  });
-});
-
-describe('normalizeOccurredAt', () => {
-  it('drops invalid and future dates, normalizes valid ones', async () => {
-    const { normalizeOccurredAt } = await import('./loreImportService');
-    expect(normalizeOccurredAt('not-a-date')).toBeUndefined();
-    expect(normalizeOccurredAt('2999-01-01')).toBeUndefined();
-    expect(normalizeOccurredAt('2022-03-04')).toBe('2022-03-04T00:00:00.000Z');
   });
 });
