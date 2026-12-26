@@ -74,7 +74,7 @@ describe('importLoreEntries — per-entry results', () => {
       1,
       USER_ID,
       'Marcus started at Vanguard Robotics.',
-      { source: 'import:chatgpt_export', occurredAt: undefined },
+      { source: 'import:chatgpt_export' },
     );
     expect(deps.ingestText).toHaveBeenNthCalledWith(
       2,
@@ -150,5 +150,14 @@ describe('importLoreEntries — per-entry results', () => {
       ['failed', 'too_long'],
       ['created', undefined],
     ]);
+  });
+});
+
+describe('normalizeOccurredAt', () => {
+  it('drops invalid and future dates, normalizes valid ones', async () => {
+    const { normalizeOccurredAt } = await import('./loreImportService');
+    expect(normalizeOccurredAt('not-a-date')).toBeUndefined();
+    expect(normalizeOccurredAt('2999-01-01')).toBeUndefined();
+    expect(normalizeOccurredAt('2022-03-04')).toBe('2022-03-04T00:00:00.000Z');
   });
 });

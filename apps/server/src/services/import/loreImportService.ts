@@ -100,12 +100,12 @@ async function defaultDeps(): Promise<LoreImportDeps> {
   };
 }
 
-/** Valid past/present occurrence date as ISO, else undefined (invalid/future dropped). */
-export function normalizeOccurredAt(value?: string | null): string | undefined {
+/** Normalize a user-supplied occurrence date; invalid/future dates drop. */
+export function normalizeOccurredAt(value?: string): string | undefined {
   if (!value) return undefined;
-  const parsed = Date.parse(value);
-  if (!Number.isFinite(parsed) || parsed > Date.now() + 24 * 60 * 60 * 1000) return undefined;
-  return new Date(parsed).toISOString();
+  const t = Date.parse(value);
+  if (!Number.isFinite(t) || t > Date.now()) return undefined;
+  return new Date(t).toISOString();
 }
 
 function sanitizeSource(source?: string): string {
@@ -173,8 +173,9 @@ export async function importLoreEntries(
       continue;
     }
 
-    const finalText = entry.occurredAt
-      ? `${text}\n\n(This happened on ${entry.occurredAt}.)`
+    const occurredAt = normalizeOccurredAt(entry.occurredAt);
+    const finalText = occurredAt
+      ? `${text}\n\n(This happened on ${occurredAt.slice(0, 10)}.)`
       : text;
 
     try {
@@ -195,10 +196,7 @@ export async function importLoreEntries(
       }
       const messageId = await deps.ingestText(userId, finalText, {
         source: sanitizeSource(entry.source),
-        // Structured occurrence, not just the text suffix: timeline and
-        // swimlanes bucket by occurred_at, so imports land in their own
-        // year instead of import day.
-        occurredAt: normalizeOccurredAt(entry.occurredAt),
+        ...(occurredAt ? { occurredAt } : {}),
       });
       if (!messageId) {
         results.push({ index, status: 'failed', reason: 'persist_failed' });
