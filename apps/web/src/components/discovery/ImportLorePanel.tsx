@@ -8,11 +8,12 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Copy, FileUp, Import, Loader2, Mail, Sparkles } from 'lucide-react';
+import { Camera, CheckCircle2, Copy, FileUp, Import, Loader2, Mail, Sparkles } from 'lucide-react';
 
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
 import { isEmailFile, parseEmailHistory } from './emailHistoryParse';
+import { isSocialFile, parseSocialHistory } from './socialHistoryParse';
 import {
   chunkImportEntries,
   MAX_IMPORT_ENTRY_CHARS,
@@ -31,12 +32,18 @@ export function ImportLorePanel() {
   const [result, setResult] = useState<ImportCounts | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState(false);
+  const [socialEntries, setSocialEntries] = useState<ReturnType<typeof parseSocialHistory>['entries'] | null>(null);
+  const [socialCount, setSocialCount] = useState(0);
+  const [socialPlatform, setSocialPlatform] = useState('');
+  const [copiedSocial, setCopiedSocial] = useState(false);
+  const socialAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then audit the social accounts I have already connected (Instagram, Facebook, Threads, X) read-only and turn my own posts and profile history into lore fast: preview dated stories with me first, ingest only the ones I approve via LoreBook MCP with import:social provenance, and let duplicates merge and the Memory Review Queue guard canon. Privacy: my own posts only — never DMs, never other people\'s private content, no precise locations, no codes, password resets, or secrets, and flag stale/public profile info instead of importing it as fact.';
+  const copySocialPrompt = async () => { try { await navigator.clipboard.writeText(socialAgentPrompt); setCopiedSocial(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const [dragging, setDragging] = useState(false);
   const agentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my email history: guide me to export Gmail (Google Takeout, Mail only) or Yahoo (.mbox via Thunderbird/Apple Mail), parse headers only, preview the dated stories with me, and ingest the ones I approve via LoreBook MCP. Never import codes, password resets, or secrets.';
   const copyAgentPrompt = async () => { try { await navigator.clipboard.writeText(agentPrompt); setCopied(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
 
   const parsed = useMemo(() => (raw.trim() ? parseImportLoreInput(raw) : null), [raw]);
-  const entries = emailEntries ?? (parsed?.ok ? parsed.entries : []);
+  const entries = socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
   const tooLongCount = entries.filter((e) => e.text.length > MAX_IMPORT_ENTRY_CHARS).length;
 
   const onFile = async (file: File | undefined) => {
@@ -45,15 +52,27 @@ export function ImportLorePanel() {
     setResult(null);
     try {
       const text = await file.text();
+      if (isSocialFile(file.name, text)) {
+        const { platform, posts, entries: stories } = parseSocialHistory(file.name, text);
+        setSocialPlatform(platform);
+        setSocialCount(posts.length);
+        setSocialEntries(stories);
+        setEmailEntries(null);
+        setRaw('');
+        if (stories.length === 0) setError('No dated posts found in that social export — your own posts only are read, DMs and locations are dropped, and the file never leaves your browser.');
+        return;
+      }
       if (isEmailFile(file.name, text)) {
         const { headers, entries: stories } = parseEmailHistory(text, 'import:email');
         setEmailCount(headers.length);
         setEmailEntries(stories);
+        setSocialEntries(null);
         setRaw('');
         if (stories.length === 0) setError('No dated life stories found in that mailbox file — headers only are read, bodies never leave your browser.');
         return;
       }
       setEmailEntries(null);
+      setSocialEntries(null);
       setRaw(text);
     } catch {
       setError('Could not read that file. Try pasting its contents instead.');
@@ -80,6 +99,7 @@ export function ImportLorePanel() {
       }
       setRaw('');
       setEmailEntries(null);
+      setSocialEntries(null);
     } catch (err) {
       setError(
         err instanceof Error
@@ -123,6 +143,23 @@ export function ImportLorePanel() {
           <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-amber-300" /> Easiest: let your AI do it</p>
           <p className="mt-1 text-xs text-white/55">Connect your AI once, paste this prompt, and your agent guides the export and imports approved stories via MCP.</p>
           <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyAgentPrompt()}><Copy className="h-4 w-4" />{copied ? 'Copied ✓' : 'Copy agent prompt'}</Button>
+        </div>
+      </section>
+
+      <section aria-label="Import social history" className="space-y-4 rounded-2xl border border-violet-400/30 bg-violet-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><Camera className="h-5 w-5 text-violet-300" /><h3 className="text-lg font-semibold">Your socials are your life history too</h3></div>
+        <p className="text-sm text-white/65">Fast, easy, private: your own posts only — no DMs, no other people's private content, no precise locations, no password. Preview every story before importing; duplicates merge and the review queue guards canon.</p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>Fastest: let your connected AI audit Instagram / Facebook / Threads / X read-only (prompt below) — no export wait.</li>
+          <li>Or export: <a className="text-violet-300 underline" href="https://accountscenter.meta.com/info_and_permissions/dyi/" target="_blank" rel="noreferrer">Instagram/Facebook/Threads — Download your information</a> or your X archive, then drop the posts .json here{dragging ? ' — release to preview!' : ''} or <button type="button" className="text-violet-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button>.</li>
+          <li>Review the dated stories below, then Import. Stale or public profile info gets flagged, not imported as fact.</li>
+        </ol>
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-violet-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Connect your AI and socials once, paste this prompt, and your agent audits read-only, previews stories with you, and imports approved ones via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copySocialPrompt()}><Copy className="h-4 w-4" />{copiedSocial ? 'Copied ✓' : 'Copy social agent prompt'}</Button>
         </div>
       </section>
 
@@ -213,6 +250,21 @@ export function ImportLorePanel() {
             </p>
             <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
               {emailEntries.map((e) => (
+                <li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {socialEntries && socialEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              Your socials are your life history: {socialCount} {socialPlatform} posts became {socialEntries.length} dated
+              stories below. Own posts only — DMs, locations, codes and secrets were dropped, and the
+              export never left your browser. Review, then import; the review queue guards canon.
+            </p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {socialEntries.map((e) => (
                 <li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>
               ))}
             </ul>
