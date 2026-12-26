@@ -8,7 +8,7 @@ export default defineConfig({
     exclude: [
       '**/node_modules/**',
       '**/dist/**',
-      'tests/integration/**','tests/middleware/**','tests/lib/**','tests/utils/**','tests/mcp/**','tests/scripts/**','tests/architecture/**','tests/db/**','tests/hivemind/**','tests/config/**','tests/jobs/**','tests/contracts/**','tests/fixtures/**','tests/invariants/**'
+      'tests/mcp/**','tests/scripts/**','tests/architecture/**','tests/db/**','tests/hivemind/**','tests/config/**','tests/jobs/**','tests/contracts/**','tests/fixtures/**','tests/invariants/**'
     ],
     coverage: {
       provider: 'v8',
