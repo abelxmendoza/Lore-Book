@@ -8,11 +8,13 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { Camera, CheckCircle2, Copy, FileUp, Import, Loader2, Mail, Sparkles } from 'lucide-react';
+import { Camera, CheckCircle2, Copy, FileUp, Import, Loader2, Mail, MessageSquare, Sparkles } from 'lucide-react';
 
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
+import { chatGptYearSummary, isChatGptFile, isChatGptFileName, parseChatGptHistory } from './chatgptHistoryParse';
 import { isEmailFile, parseEmailHistory } from './emailHistoryParse';
+import { extractConversationsFromZip } from './largeZip';
 import { isSocialFile, parseSocialHistory } from './socialHistoryParse';
 import {
   chunkImportEntries,
@@ -36,6 +38,15 @@ export function ImportLorePanel() {
   const [socialCount, setSocialCount] = useState(0);
   const [socialPlatform, setSocialPlatform] = useState('');
   const [copiedSocial, setCopiedSocial] = useState(false);
+  const [chatgptEntries, setChatgptEntries] = useState<ReturnType<typeof parseChatGptHistory>['entries'] | null>(null);
+  const [chatgptCount, setChatgptCount] = useState(0);
+  const [chatgptYears, setChatgptYears] = useState<ReturnType<typeof chatGptYearSummary>>([]);
+  const [chatgptSkipped, setChatgptSkipped] = useState(0);
+  const [fileProgress, setFileProgress] = useState<string | null>(null);
+  const [importProgress, setImportProgress] = useState<string | null>(null);
+  const [copiedChatgpt, setCopiedChatgpt] = useState(false);
+  const chatgptAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my ChatGPT history: guide me to export my data (ChatGPT Settings, Data controls, Export data), read only the conversations*.json files from the export zip (skip all media), use only my own messages, preview the dated stories grouped by year with me first, and ingest only the ones I approve via LoreBook MCP with import:chatgpt provenance. Never import codes, password resets, API keys, or secrets; duplicates merge and the Memory Review Queue guards canon.';
+  const copyChatgptPrompt = async () => { try { await navigator.clipboard.writeText(chatgptAgentPrompt); setCopiedChatgpt(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const socialAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then audit the social accounts I have already connected (Instagram, Facebook, Threads, X) read-only and turn my own posts and profile history into lore fast: preview dated stories with me first, ingest only the ones I approve via LoreBook MCP with import:social provenance, and let duplicates merge and the Memory Review Queue guard canon. Privacy: my own posts only — never DMs, never other people\'s private content, no precise locations, no codes, password resets, or secrets, and flag stale/public profile info instead of importing it as fact.';
   const copySocialPrompt = async () => { try { await navigator.clipboard.writeText(socialAgentPrompt); setCopiedSocial(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const [dragging, setDragging] = useState(false);
@@ -43,21 +54,52 @@ export function ImportLorePanel() {
   const copyAgentPrompt = async () => { try { await navigator.clipboard.writeText(agentPrompt); setCopied(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
 
   const parsed = useMemo(() => (raw.trim() ? parseImportLoreInput(raw) : null), [raw]);
-  const entries = socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
+  const entries = chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
   const tooLongCount = entries.filter((e) => e.text.length > MAX_IMPORT_ENTRY_CHARS).length;
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     setError(null);
     setResult(null);
+    setFileProgress(null);
+    const showChatGpt = (texts: string[], skippedMembers: number) => {
+      const { conversations, entries: stories } = parseChatGptHistory(texts);
+      setChatgptCount(conversations.length);
+      setChatgptYears(chatGptYearSummary(conversations));
+      setChatgptEntries(stories);
+      setChatgptSkipped(skippedMembers);
+      setEmailEntries(null);
+      setSocialEntries(null);
+      setRaw('');
+      if (stories.length === 0) setError('No dated conversations found in that ChatGPT export — only your own messages are read, codes and secrets are dropped, and the file never leaves your browser.');
+    };
     try {
+      // Huge export zip: read only conversations*.json members via the zip
+      // directory (largeZip) — never file.text() the whole archive, and
+      // media members are skipped without being read at all.
+      if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
+        setFileProgress(`Reading the directory of ${file.name} (${(file.size / 1e9).toFixed(2)} GB)…`);
+        const { texts, skippedMembers, totalMembers } = await extractConversationsFromZip(file, (progress) => {
+          setFileProgress(progress.phase === 'directory'
+            ? `Found ${progress.total} files in the zip — reading only conversations, skipping media…`
+            : `Reading ${progress.member} (${progress.done + 1} of ${progress.total} conversation files)…`);
+        });
+        setFileProgress(`Read ${texts.length} conversation file${texts.length === 1 ? '' : 's'}; skipped ${skippedMembers} of ${totalMembers} files (media etc.) without reading them.`);
+        showChatGpt(texts, skippedMembers);
+        return;
+      }
       const text = await file.text();
+      if (isChatGptFileName(file.name) || isChatGptFile(file.name, text)) {
+        showChatGpt([text], 0);
+        return;
+      }
       if (isSocialFile(file.name, text)) {
         const { platform, posts, entries: stories } = parseSocialHistory(file.name, text);
         setSocialPlatform(platform);
         setSocialCount(posts.length);
         setSocialEntries(stories);
         setEmailEntries(null);
+        setChatgptEntries(null);
         setRaw('');
         if (stories.length === 0) setError('No dated posts found in that social export — your own posts only are read, DMs and locations are dropped, and the file never leaves your browser.');
         return;
@@ -67,15 +109,18 @@ export function ImportLorePanel() {
         setEmailCount(headers.length);
         setEmailEntries(stories);
         setSocialEntries(null);
+        setChatgptEntries(null);
         setRaw('');
         if (stories.length === 0) setError('No dated life stories found in that mailbox file — headers only are read, bodies never leave your browser.');
         return;
       }
       setEmailEntries(null);
       setSocialEntries(null);
+      setChatgptEntries(null);
       setRaw(text);
-    } catch {
-      setError('Could not read that file. Try pasting its contents instead.');
+    } catch (err) {
+      setFileProgress(null);
+      setError(err instanceof Error ? err.message : 'Could not read that file. Try pasting its contents instead.');
     }
   };
 
@@ -86,7 +131,9 @@ export function ImportLorePanel() {
     setResult(null);
     const totals: ImportCounts = { created: 0, merged: 0, failed: 0, total: 0 };
     try {
-      for (const chunk of chunkImportEntries(entries)) {
+      const chunks = chunkImportEntries(entries);
+      for (const [index, chunk] of chunks.entries()) {
+        setImportProgress(`Importing chunk ${index + 1} of ${chunks.length} (${chunk.length} entries)…`);
         const data = await fetchJson<ImportResponse>('/api/import/lore', {
           method: 'POST',
           body: JSON.stringify({ entries: chunk }),
@@ -100,6 +147,8 @@ export function ImportLorePanel() {
       setRaw('');
       setEmailEntries(null);
       setSocialEntries(null);
+      setChatgptEntries(null);
+      setFileProgress(null);
     } catch (err) {
       setError(
         err instanceof Error
@@ -109,6 +158,7 @@ export function ImportLorePanel() {
       if (totals.total > 0) setResult({ ...totals });
     } finally {
       setImporting(false);
+      setImportProgress(null);
     }
   };
 
@@ -128,6 +178,24 @@ export function ImportLorePanel() {
         </p>
       </header>
 
+
+      <section aria-label="Import ChatGPT history" className="space-y-4 rounded-2xl border border-emerald-400/30 bg-emerald-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><MessageSquare className="h-5 w-5 text-emerald-300" /><h3 className="text-lg font-semibold">Your ChatGPT history is your life history</h3></div>
+        <p className="text-sm text-white/65">Fast, easy, private — even if the export is gigabytes: drop the whole .zip as-is and only the conversations files are read, right in your browser. Images and other media are skipped without being read, only your own messages become lore, and codes/secrets are dropped. Preview every story before importing.</p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>Export: in ChatGPT, Settings → Data controls → Export data, then download the .zip from the email it sends you.</li>
+          <li>Drop the huge .zip here{dragging ? ' — release to preview!' : ''} (no need to unzip) or <button type="button" className="text-emerald-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button> — a conversations.json works too.</li>
+          <li>Review the dated stories by year below, then Import. Duplicates merge; review queue guards canon.</li>
+        </ol>
+        {fileProgress && <p aria-live="polite" className="flex items-center gap-2 text-xs text-emerald-200/90"><Loader2 className="h-3.5 w-3.5 animate-spin" />{fileProgress}</p>}
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-emerald-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Connect your AI once, paste this prompt, and your agent guides the export and imports approved stories via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyChatgptPrompt()}><Copy className="h-4 w-4" />{copiedChatgpt ? 'Copied ✓' : 'Copy ChatGPT agent prompt'}</Button>
+        </div>
+      </section>
 
       <section aria-label="Import email history" className="space-y-4 rounded-2xl border border-amber-400/30 bg-amber-400/[0.06] p-5"
         onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
@@ -190,6 +258,9 @@ export function ImportLorePanel() {
           value={raw}
           onChange={(event) => {
             setRaw(event.target.value);
+            setChatgptEntries(null);
+            setEmailEntries(null);
+            setSocialEntries(null);
             setResult(null);
           }}
           rows={12}
@@ -219,18 +290,19 @@ export function ImportLorePanel() {
             disabled={importing}
           >
             <FileUp className="h-4 w-4 text-amber-300" />
-            Upload .txt / .md / .json / .mbox
+            Upload .zip / .json / .txt / .md / .mbox
           </Button>
           <input
             ref={fileInputRef}
             type="file"
-            accept=".txt,.md,.json,.mbox,.eml,text/plain,text/markdown,application/json"
+            accept=".zip,.txt,.md,.json,.mbox,.eml,application/zip,text/plain,text/markdown,application/json"
             className="hidden"
             aria-label="Upload a lore file"
             onChange={(event) => void onFile(event.target.files?.[0])}
           />
         </div>
 
+        {importProgress && <p aria-live="polite" className="text-xs text-white/60">{importProgress}</p>}
         {parsed && !parsed.ok && <p className="text-xs text-red-300/90">{parsed.error}</p>}
         {parsed?.ok && (
           <p className="text-xs text-white/45">
@@ -239,6 +311,28 @@ export function ImportLorePanel() {
             {tooLongCount > 0 &&
               ` ${tooLongCount} ${tooLongCount === 1 ? 'entry is' : 'entries are'} over the ${MAX_IMPORT_ENTRY_CHARS.toLocaleString()}-character limit and will be skipped — split ${tooLongCount === 1 ? 'it' : 'them'} into smaller memories.`}
           </p>
+        )}
+        {chatgptEntries && chatgptEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              Your ChatGPT history is your life history: {chatgptCount} conversations became {chatgptEntries.length} dated
+              stories below{chatgptSkipped > 0 ? `, and ${chatgptSkipped} media/other files in the zip were skipped unread` : ''}.
+              Only your own messages were read — codes, secrets, and assistant replies were dropped, and the
+              export never left your browser. Review, then import; the review queue guards canon.
+            </p>
+            <ul className="flex flex-wrap gap-2 text-xs text-white/60">
+              {chatgptYears.map((y) => (
+                <li key={y.year} className="rounded-full border border-emerald-400/30 bg-emerald-400/[0.08] px-2.5 py-1">
+                  {y.year}: {y.conversations} chats → {y.stories} {y.stories === 1 ? 'story' : 'stories'}
+                </li>
+              ))}
+            </ul>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {chatgptEntries.map((e) => (
+                <li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>
+              ))}
+            </ul>
+          </div>
         )}
         {emailEntries && emailEntries.length > 0 && (
           <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
