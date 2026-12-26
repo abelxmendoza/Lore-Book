@@ -8,13 +8,15 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { Briefcase, Camera, CheckCircle2, Copy, FileUp, Import, Loader2, Mail, MessageSquare, MapPin, Music2, Sparkles } from 'lucide-react';
+import { Briefcase, Camera, CheckCircle2, Copy, FileText, FileUp, Import, Loader2, Mail, MessageSquare, MapPin, Music2, Sparkles } from 'lucide-react';
 
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
 import { chatGptYearSummary, isChatGptFile, isChatGptFileName, parseChatGptHistory } from './chatgptHistoryParse';
 import { createEmailStoryAggregator, isEmailFile, parseEmailHistory, parseMboxStream } from './emailHistoryParse';
-import { extractConversationsFromZip, extractZipMembers, isMboxMember, listZipMembers, streamZipMember } from './largeZip';
+import { extractConversationsFromZip, extractZipMembers, isConversationsMember, isMboxMember, listZipMembers, streamZipMember } from './largeZip';
+import { isMemMarkdownMember, parseMemMarkdownNotes } from './memMarkdownParse';
+import { trackActivation } from '../../lib/activationMetrics';
 import { isLinkedInFile, isLinkedInZipMember, parseLinkedInHistory } from './linkedinHistoryParse';
 import { isSocialFile, parseSocialHistory } from './socialHistoryParse';
 import { isMapsTimelineFile, parseMapsTimeline } from './mapsTimelineParse';
@@ -50,6 +52,11 @@ export function ImportLorePanel() {
   const [linkedinEntries, setLinkedinEntries] = useState<ReturnType<typeof parseLinkedInHistory>['entries'] | null>(null);
   const [linkedinCount, setLinkedinCount] = useState(0);
   const [linkedinSections, setLinkedinSections] = useState<string[]>([]);
+  const [memEntries, setMemEntries] = useState<ReturnType<typeof parseMemMarkdownNotes>['entries'] | null>(null);
+  const [memCount, setMemCount] = useState(0);
+  const [copiedMem, setCopiedMem] = useState(false);
+  const memAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me rescue my Mem notes before Mem shuts down on January 15, 2027: guide me to export my notes from Mem myself (never ask for or type my Mem password), then drop the export .zip of Markdown notes into LoreBook Import Lore as-is. Each note becomes a dated story with import:mem provenance — titles and note dates preserved, undated notes stay undated, nothing invented. Preview the stories with me first and ingest only the ones I approve via LoreBook MCP. Never import codes, password resets, API keys, or secrets; duplicates merge and the Memory Review Queue guards canon.';
+  const copyMemPrompt = async () => { try { await navigator.clipboard.writeText(memAgentPrompt); setCopiedMem(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const [copiedLinkedin, setCopiedLinkedin] = useState(false);
   const linkedinAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my LinkedIn profile as career lore: guide me to export my own data myself (LinkedIn Settings & Privacy, Data privacy, Get a copy of your data — never ask for or type my LinkedIn password), then drop the export .zip into LoreBook Import Lore as-is. Only my own profile becomes lore: positions, education, projects, certifications, honors, volunteering, organizations, publications, my own posts, skills, languages, and courses, as dated career stories. Never import connections, messages, invitations, recommendations about other people, email addresses, phone numbers, my street address, birth date, or license numbers, and flag stale profile info instead of importing it as fact. Preview the dated stories with me first and ingest only the ones I approve via LoreBook MCP with import:linkedin provenance. Duplicates merge and the Memory Review Queue guards canon.';
   const copyLinkedinPrompt = async () => { try { await navigator.clipboard.writeText(linkedinAgentPrompt); setCopiedLinkedin(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
@@ -87,11 +94,14 @@ export function ImportLorePanel() {
         : [],
     [playlistPreview, playlistsMine],
   );
-  const entries = linkedinEntries ?? mapsEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
+  const entries = memEntries ?? linkedinEntries ?? mapsEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
   const tooLongCount = entries.filter((e) => e.text.length > MAX_IMPORT_ENTRY_CHARS).length;
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
+    trackActivation('activation_import_started', {
+      source: /\.zip$/i.test(file.name) ? 'zip' : /\.(md|markdown)$/i.test(file.name) ? 'markdown' : /\.json$/i.test(file.name) ? 'json' : /\.csv$/i.test(file.name) ? 'csv' : /\.mbox$/i.test(file.name) ? 'mbox' : /\.txt$/i.test(file.name) ? 'txt' : 'other',
+    });
     setError(null);
     setResult(null);
     setFileProgress(null);
@@ -105,6 +115,7 @@ export function ImportLorePanel() {
       setSocialEntries(null);
       setMapsEntries(null);
       setLinkedinEntries(null);
+      setMemEntries(null);
       setRaw('');
       if (stories.length === 0) setError('No dated conversations found in that ChatGPT export — only your own messages are read, codes and secrets are dropped, and the file never leaves your browser.');
     };
@@ -114,8 +125,10 @@ export function ImportLorePanel() {
       setSocialEntries(null);
       setMapsEntries(null);
       setLinkedinEntries(null);
+      setMemEntries(null);
       setChatgptEntries(null);
       setLinkedinEntries(null);
+      setMemEntries(null);
       setRaw('');
       if (stories.length === 0) setError('No dated life stories found in that mailbox — headers only are read, bodies never leave your browser.');
     };
@@ -130,6 +143,19 @@ export function ImportLorePanel() {
       setChatgptEntries(null);
       setRaw('');
       if (stories.length === 0) setError('No career stories found in that LinkedIn export — only your own profile sections (positions, education, projects, skills…) are read; connections, messages, and contact info are never touched, and the file never leaves your browser.');
+    };
+    const showMem = (files: Array<{ name: string; text: string }>) => {
+      const { entries: stories, notes } = parseMemMarkdownNotes(files);
+      setMemCount(notes);
+      setMemEntries(stories);
+      setEmailEntries(null);
+      setSocialEntries(null);
+      setMapsEntries(null);
+      setLinkedinEntries(null);
+      setChatgptEntries(null);
+      setRaw('');
+      trackActivation('activation_import_preview_ready', { source: 'mem', entryCount: stories.length, noteCount: notes });
+      if (stories.length === 0) setError('No readable Markdown notes found in that export — drop the .zip of .md notes from your Mem export, or a single .md note; the file never leaves your browser.');
     };
     // Stream a mailbox (plain .mbox, or .mbox members inside a Takeout zip)
     // headers-only: bodies/attachments are scanned past, never decoded,
@@ -179,6 +205,15 @@ export function ImportLorePanel() {
           await streamMailbox(streams);
           return;
         }
+        // Mem / Markdown-notes export zip: one .md note per file. Extract
+        // only the notes; anything else in the archive is skipped unread.
+        // A ChatGPT zip (conversations*.json present) keeps its own path.
+        if (members.some((m) => isMemMarkdownMember(m.name)) && !members.some((m) => isConversationsMember(m.name))) {
+          const { texts, extracted, skippedMembers } = await extractZipMembers(file, (m) => isMemMarkdownMember(m.name));
+          setFileProgress(`Read ${extracted.length} Markdown note${extracted.length === 1 ? '' : 's'}; skipped ${skippedMembers} other files unread.`);
+          showMem(extracted.map((name, i) => ({ name, text: texts[i] })));
+          return;
+        }
         const { texts, skippedMembers, totalMembers } = await extractConversationsFromZip(file, (progress) => {
           setFileProgress(progress.phase === 'directory'
             ? `Found ${progress.total} files in the zip — reading only conversations, skipping media…`
@@ -193,6 +228,10 @@ export function ImportLorePanel() {
         return;
       }
       const text = await file.text();
+      if (/\.(md|markdown)$/i.test(file.name) && (/^---\r?\n/.test(text) || /^\s*#\s+/.test(text))) {
+        showMem([{ name: file.name, text }]);
+        return;
+      }
       if (isLinkedInFile(file.name, text)) {
         showLinkedin([{ name: file.name, text }]);
         return;
@@ -206,6 +245,7 @@ export function ImportLorePanel() {
         setMapsCount(visits.length);
         setMapsEntries(stories);
         setLinkedinEntries(null);
+        setMemEntries(null);
         setEmailEntries(null);
         setSocialEntries(null);
         setChatgptEntries(null);
@@ -220,6 +260,7 @@ export function ImportLorePanel() {
         setSocialEntries(stories);
         setMapsEntries(null);
         setLinkedinEntries(null);
+        setMemEntries(null);
         setEmailEntries(null);
         setChatgptEntries(null);
         setRaw('');
@@ -235,6 +276,7 @@ export function ImportLorePanel() {
       setSocialEntries(null);
       setMapsEntries(null);
       setLinkedinEntries(null);
+      setMemEntries(null);
       setChatgptEntries(null);
       setRaw(text);
     } catch (err) {
@@ -263,16 +305,19 @@ export function ImportLorePanel() {
         totals.total += data.counts.total;
         setResult({ ...totals });
       }
+      trackActivation('activation_import_completed', { entryCount: totals.total, createdCount: totals.created, mergedCount: totals.merged, failedCount: totals.failed });
       setRaw('');
       setEmailEntries(null);
       setSocialEntries(null);
       setMapsEntries(null);
       setLinkedinEntries(null);
+      setMemEntries(null);
       setChatgptEntries(null);
       setPlaylistRaw('');
       setPlaylistsMine(false);
       setFileProgress(null);
     } catch (err) {
+      trackActivation('activation_import_failed', { entryCount: entriesToImport.length });
       setError(
         err instanceof Error
           ? err.message
@@ -475,6 +520,21 @@ export function ImportLorePanel() {
         </div>
       </section>
 
+      <section aria-label="Import Mem markdown notes" className="space-y-4 rounded-2xl border border-rose-400/30 bg-rose-400/[0.06] p-5">
+        <div className="flex items-center gap-2"><FileText className="h-5 w-5 text-rose-300" /><h3 className="text-lg font-semibold">Coming from Mem? Rescue your notes before January 15, 2027</h3></div>
+        <p className="text-sm text-white/65">Mem shuts down January 15, 2027, and its export is Markdown notes — the notes leave, the learned layer does not. Export your notes from Mem while you still can, then drop the .zip of .md files (or a single note) below as-is. Each note becomes a dated story with <strong className="text-white/85">import:mem</strong> provenance — titles and note dates preserved, undated notes stay undated, nothing invented — parsed right in your browser and previewed before anything is filed. No password is ever typed into LoreBook.</p>
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-white/65">
+          <li>Export: in Mem, export/download your notes as Markdown before January 15, 2027.</li>
+          <li>Drop the whole .zip below — do not unzip it first; non-note files are skipped unread.</li>
+          <li>Review the dated stories, then import. Duplicates merge; the review queue guards canon.</li>
+        </ol>
+        <div className="rounded-xl border border-rose-400/25 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-rose-300" /> Or let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Copy this prompt into your connected AI. It guides your Mem export, previews the dated stories with you, and imports only what you approve.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyMemPrompt()}><Copy className="h-4 w-4" />{copiedMem ? 'Copied ✓' : 'Copy Mem rescue agent prompt'}</Button>
+        </div>
+      </section>
+
       {error && (
         <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
           {error}
@@ -507,6 +567,7 @@ export function ImportLorePanel() {
             setSocialEntries(null);
             setMapsEntries(null);
             setLinkedinEntries(null);
+      setMemEntries(null);
             setResult(null);
           }}
           rows={12}
@@ -596,6 +657,20 @@ export function ImportLorePanel() {
           </div>
         )}
 
+        {memEntries && memEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              Your Mem notes are chapters too: {memCount} note{memCount === 1 ? '' : 's'} became {memEntries.length} dated
+              {memEntries.length === 1 ? ' story' : ' stories'} below, titles and note dates preserved, undated notes left
+              undated. Parsed in your browser — the export never left it. Review, then import; the review queue guards canon.
+            </p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {memEntries.map((e) => (
+                <li key={`${e.occurredAt ?? 'undated'}-${e.text}`}>{e.occurredAt ?? 'undated'} — {e.text.split('\n')[0]}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {linkedinEntries && linkedinEntries.length > 0 && (
           <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
             <p className="text-xs text-white/60">

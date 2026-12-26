@@ -96,6 +96,11 @@ user.
 - Skill sources: `skills/lorebook/SKILL.md` and
   `skills/lorebook-session-handoff/SKILL.md` in the repository.
 
+## Trust and pricing (honest state)
+
+- Checkable in-product: per-AI revocable connections, a "Who touched your lore" audit log, export/delete in Account -> Memory & data, preview-before-import, and provenance on every entry. LoreBook does not claim SOC 2 or end-to-end encryption. What a user shares with a connected AI is then covered by that AI's privacy settings; the app includes a training opt-out checklist per AI.
+- Pricing is planned, not yet charging on the landing page: Free starter (import preview, one read-only AI), Founding Lorekeeper planned $79/yr or $10/mo for the first 100 paying users, Pro planned $99-119/yr later. Paywall comes after the magic moment (import, connect, chapters answer), with plain usage caps published before checkout opens. Export/delete/disconnect are never paywalled, and canceling never deletes the account.
+
 ## Documentation
 
 - [Connect / approve a connection](https://lorebookai.com/connect)
@@ -326,6 +331,7 @@ exports and logs in themselves.
 | Gmail / Yahoo | Google Takeout Mail only (.zip) or .mbox via Thunderbird/Apple Mail | Headers only (From/Date/Subject), streamed in-browser even at several GB — never unzip/split/recompress; bodies/attachments never decoded or uploaded | `import:email` |
 | Instagram / Facebook / Threads / X | Platform data download, or audit connected accounts read-only | Own dated posts only; DMs, comments, follower lists, precise locations dropped | `import:social` |
 | LinkedIn | Settings & Privacy -> Data privacy -> Get a copy of your data (.zip), or a single export .csv | Own profile only: positions/education/projects/certifications/honors/volunteering/organizations/publications/own posts become dated career stories, skills/languages/courses cluster undated; connections, messages, invitations, recommendations about others, email/phone/address/birth date/license numbers never read | `import:linkedin` |
+| Mem / Markdown notes | Export notes from Mem before it shuts down Jan 15, 2027 (.zip of .md files, or a single .md note); any Markdown-notes export works the same way | Each note becomes a dated story — title and note date (frontmatter/filename/heading) preserved, undated notes stay undated, long notes split under the import cap; parsed in-browser, previewed before filing | `import:mem` |
 | Spotify | Connect Spotify in LoreBook (OAuth, invite-only Personal tier — 5 users) or paste own playlist links | Playlists the user created become dated era chapters; followed/editorial excluded | `import:spotify-playlist` |
 | User's own website/blog | User pastes a public URL they own; agent maps it (Firecrawl `/v2/map`, 1 credit), previews the URL list with a hard page cap, user confirms, then batch-scrapes markdown only (1 credit/page) | Dated posts/pages become stories with source URL + date provenance; hash-dedupe against existing lore | `import:website` |
 | Google Maps Timeline | Takeout Location History / Timeline.json | Places attached to eras by year; Home visits and coordinates always dropped | `import:google-maps-timeline` |
