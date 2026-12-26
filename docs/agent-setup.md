@@ -42,7 +42,7 @@ ask the user for a password or a raw token.
   permanent authority; agents do not call it on the user's behalf). A
   read-only connection sees only the read tools, by design.
 
-Per-client recipes (Claude, Claude Code, ChatGPT, Muse, Grok, Codex and
+Per-client recipes (Claude, Claude Code, Gemini CLI, ChatGPT, Muse, Grok, Codex and
 other MCP clients), the generic `mcpServers` JSON shape, OAuth endpoints
 for custom integrations, and troubleshooting are in
 `apps/web/public/llms-full.txt` and

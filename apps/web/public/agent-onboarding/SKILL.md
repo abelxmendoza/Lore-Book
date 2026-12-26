@@ -35,6 +35,7 @@ store, and no keyless tier. The credential step is human approval:
 |---|---|
 | Claude | Customize -> Connectors (https://claude.ai/customize/connectors) -> Add custom connector -> name it LoreBook, paste the MCP endpoint -> Add -> Connect -> approve -> turn LoreBook on under + -> Connectors in a chat. Team/Enterprise: an owner adds it under Organization settings -> Connectors first. |
 | Claude Code | `claude mcp add --transport http lorebook https://lore-book-production.up.railway.app/mcp`, then `/mcp` to sign in. For skills too: `/plugin marketplace add abelxmendoza/Lore-Book` then `/plugin install lorebook@lorebook`. |
+| Gemini CLI | `gemini mcp add --transport http -s user lorebook https://lore-book-production.up.railway.app/mcp`, then start Gemini, `/mcp auth lorebook`, approve. Manual: `mcpServers.lorebook.httpUrl` in `~/.gemini/settings.json`. Verify `gemini mcp list`. Consumer Gemini app custom MCP varies by plan/region. |
 | ChatGPT | Add a custom MCP server / connector with the endpoint, choose OAuth sign-in, approve. If unavailable, the plan/workspace may not allow custom connectors yet. |
 | Muse | Add LoreBook as a custom MCP connector and approve, or install `plugins/muse/` from the repository: hand the folder to a Muse and say "Install the LoreBook plugin from this folder and connect my LoreBook." |
 | Grok | Connectors -> New Connector -> Custom (Bring Your Own MCP) -> paste the endpoint -> sign in. |

@@ -79,6 +79,17 @@ const RECIPES: Recipe[] = [
     command: (url) => `claude mcp add --transport http lorebook ${url}`,
   },
   {
+    id: 'gemini',
+    label: 'Gemini',
+    steps: [
+      <>Run this command in your terminal (Gemini CLI, user scope so it works in every folder):</>,
+      <>Start Gemini, type <strong>/mcp auth lorebook</strong>, and approve LoreBook's sign-in screen.</>,
+      <>Check it with <strong>gemini mcp list</strong>, then ask Gemini to search your lore.</>,
+    ],
+    command: (url) => `gemini mcp add --transport http -s user lorebook ${url}`,
+    note: 'Manual alternative: add lorebook under mcpServers in ~/.gemini/settings.json with "httpUrl" set to the address above. Consumer Gemini app custom MCP availability varies by plan/region; Gemini CLI is the reliable path today.',
+  },
+  {
     id: 'chatgpt',
     label: 'ChatGPT',
     steps: [
@@ -187,7 +198,7 @@ export function ConnectAiGuide() {
                       <code className="min-w-0 flex-1 truncate text-xs text-white/85">
                         {recipe.command(url)}
                       </code>
-                      <CopyButton value={recipe.command(url)} label="Copy Claude Code command" />
+                      <CopyButton value={recipe.command(url)} label={`Copy ${recipe.label} command`} />
                     </div>
                   ) : null}
                 </li>
