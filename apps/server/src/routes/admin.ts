@@ -604,4 +604,31 @@ router.post('/agent/skills/run', async (req: AuthenticatedRequest, res) => {
   }
 });
 
+/**
+ * POST /admin/import/backfill-occurred-at
+ * Re-date the CALLER's suffix-dated imported lore (see
+ * services/import/backfillImportOccurredAt). Caller-scoped only — there is
+ * deliberately no target-user parameter. Dry-run unless { apply: true }.
+ */
+router.post('/import/backfill-occurred-at', async (req: AuthenticatedRequest, res) => {
+  try {
+    const body = z.object({ apply: z.boolean().optional() }).parse(req.body ?? {});
+    logAdminAction(req.user!.id, 'backfill_import_occurred_at', { apply: body.apply === true });
+    const { runBackfillImportOccurredAt } = await import(
+      '../services/import/backfillImportOccurredAt'
+    );
+    const result = await runBackfillImportOccurredAt({
+      userId: req.user!.id,
+      apply: body.apply === true,
+    });
+    res.json({ success: true, ...result });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ error: error.flatten() });
+    }
+    logger.error({ error }, 'Backfill import occurredAt failed');
+    res.status(500).json({ error: 'Backfill failed' });
+  }
+});
+
 export const adminRouter = router;
