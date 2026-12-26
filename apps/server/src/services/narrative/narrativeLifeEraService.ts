@@ -5,6 +5,7 @@
 import { logger } from '../../logger';
 import { supabaseAdmin } from '../supabaseClient';
 import type { AssembledEra } from './eraAssembler';
+import { preserveCuration, sortCurated } from './eraStoryCuration';
 
 export type NarrativeLifeEraRow = {
   id: string;
@@ -48,7 +49,7 @@ export class NarrativeLifeEraService {
         logger.warn({ error, userId }, 'narrative_life_eras list failed');
         return [];
       }
-      return (data ?? []) as NarrativeLifeEraRow[];
+      return sortCurated((data ?? []) as NarrativeLifeEraRow[]);
     } catch (error) {
       logger.warn({ error, userId }, 'narrative_life_eras list error');
       return [];
@@ -145,7 +146,8 @@ export class NarrativeLifeEraService {
         const { data, error } = await supabaseAdmin
           .from('narrative_life_eras')
           .update({
-            ...payload,
+            // User playlists/corrections/order survive rebuilds.
+            ...preserveCuration(payload, existing as { metadata?: Record<string, unknown> }),
           })
           .eq('id', existing.id)
           .eq('user_id', userId)

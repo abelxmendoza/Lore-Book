@@ -14,6 +14,11 @@ import { storyChapterReprocessService } from '../services/narrative/storyChapter
 import { lifeSagaService } from '../services/narrative/lifeSagaService';
 import { answerGoldenQuestions } from '../services/narrative/storyGoldenQuestions';
 import { computeStoryHealth } from '../services/narrative/storyHealthService';
+import {
+  reorderCuration,
+  updateCuration,
+  type CurationKind,
+} from '../services/narrative/eraStoryCuration';
 import type { BookOutline } from '../services/narrative/types';
 
 const router = Router();
@@ -115,6 +120,60 @@ router.get(
       eras,
       eraCount: eras.length,
     });
+  }),
+);
+
+/**
+ * PATCH /api/story/life-eras/:id/curation and
+ * PATCH /api/story/story-chapters/:id/curation — review/correct an era or
+ * story and attach the user's own Spotify playlists (followed/editorial
+ * excluded; validated in eraStoryCuration). Body: {title?, summary?,
+ * playlists?}. Stored in metadata.curation; survives rebuilds.
+ */
+function curationPatchHandler(kind: CurationKind) {
+  return asyncHandler(async (req: AuthenticatedRequest, res) => {
+    try {
+      const item = await updateCuration(req.user!.id, kind, req.params.id, {
+        title: typeof req.body?.title === 'string' ? req.body.title : undefined,
+        summary: typeof req.body?.summary === 'string' ? req.body.summary : undefined,
+        playlists: req.body?.playlists,
+      });
+      if (!item) {
+        res.status(404).json({ success: false, error: 'era/story not found' });
+        return;
+      }
+      res.json({ success: true, item });
+    } catch (error) {
+      res.status(400).json({
+        success: false,
+        error: error instanceof Error ? error.message : 'could not save',
+      });
+    }
+  });
+}
+
+router.patch('/life-eras/:id/curation', requireAuth, curationPatchHandler('era'));
+router.patch('/story-chapters/:id/curation', requireAuth, curationPatchHandler('story'));
+
+/** POST /api/story/curation/reorder — {kind: 'era'|'story', orderedIds: string[]} */
+router.post(
+  '/curation/reorder',
+  requireAuth,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const kind = req.body?.kind;
+    if (kind !== 'era' && kind !== 'story') {
+      res.status(400).json({ success: false, error: "kind must be 'era' or 'story'" });
+      return;
+    }
+    try {
+      const moved = await reorderCuration(req.user!.id, kind, req.body?.orderedIds);
+      res.json({ success: true, moved });
+    } catch (error) {
+      res.status(400).json({
+        success: false,
+        error: error instanceof Error ? error.message : 'could not reorder',
+      });
+    }
   }),
 );
 
