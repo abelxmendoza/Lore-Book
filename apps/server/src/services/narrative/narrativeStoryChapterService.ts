@@ -7,6 +7,7 @@
 import { logger } from '../../logger';
 import { supabaseAdmin } from '../supabaseClient';
 import type { AssembledChapter } from './chapterAssembler';
+import { preserveCuration, sortCurated } from './eraStoryCuration';
 
 export type NarrativeStoryChapterRow = {
   id: string;
@@ -57,7 +58,7 @@ export class NarrativeStoryChapterService {
         logger.warn({ error, userId }, 'narrative_story_chapters list failed');
         return [];
       }
-      return (data ?? []) as NarrativeStoryChapterRow[];
+      return sortCurated((data ?? []) as NarrativeStoryChapterRow[]);
     } catch (error) {
       logger.warn({ error, userId }, 'narrative_story_chapters list error');
       return [];
@@ -168,7 +169,8 @@ export class NarrativeStoryChapterService {
         }
         const { data, error } = await supabaseAdmin
           .from('narrative_story_chapters')
-          .update(payload)
+          // User playlists/corrections/order survive rebuilds.
+          .update(preserveCuration(payload, existing as { metadata?: Record<string, unknown> }))
           .eq('id', existing.id)
           .eq('user_id', userId)
           .select('*')
