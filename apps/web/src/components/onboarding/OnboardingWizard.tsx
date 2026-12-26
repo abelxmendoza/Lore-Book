@@ -1,4 +1,4 @@
-import { ChevronRight, ChevronLeft, CheckCircle2, Sparkles, BookOpen, MessageSquare, Calendar, Search, Users, Zap, Loader2, Heart, FileArchive, BellRing } from 'lucide-react';
+import { ChevronRight, ChevronLeft, CheckCircle2, Sparkles, BookOpen, MessageSquare, Calendar, Search, Users, Zap, Loader2, Heart, FileArchive, BellRing, Copy, PlugZap, UploadCloud } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -40,6 +40,7 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
   const [exportSaving, setExportSaving] = useState(false);
   const [chatGPTExportChoice, setChatGPTExportChoice] = useState<'requested' | 'later' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [testPromptCopied, setTestPromptCopied] = useState(false);
   const savedFirstMemoryRef = useRef<string | null>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
@@ -78,7 +79,7 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
     }
   };
 
-  const steps: Step[] = [
+  const baseSteps: Step[] = [
     {
       id: 'welcome',
       title: 'Welcome to LoreBook',
@@ -99,7 +100,8 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
               AI you connect can actually know.
             </p>
             <p className="text-sm text-primary/80 max-w-xl mx-auto mt-2">
-              Setup takes about two minutes, every step is skippable, and
+              Golden path: start your export first, connect an AI while it
+              brews, then drop the file in. Every step is skippable, and
               nothing is imported without your preview and approval.
             </p>
           </div>
@@ -152,18 +154,22 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
     },
     {
       id: 'chatgpt-export',
-      title: 'Bring Your ChatGPT History Later',
-      description: 'The export can take days, so it never blocks setup',
+      title: '1. Start your export first',
+      description: 'Exports can take hours or days — start the clock now',
       icon: FileArchive,
       content: (
         <div className="space-y-6">
           <div className="text-center">
             <p className="text-lg text-white/75">
-              OpenAI may take several days to prepare your export. You can finish setting up Lore Book now.
+              Start this first. ChatGPT and Gmail exports are the slowest part, so get them brewing now and connect your AI while you wait.
             </p>
             <p className="mx-auto mt-2 max-w-2xl text-sm text-white/45">
-              When the ZIP arrives, drop it on Import Lore — even the whole multi-GB file. It is read locally in your browser, you preview what it found, and nothing is added without your approval. The same goes for Gmail, Spotify playlists, and Google Maps places.
+              Pick one to start: ChatGPT if you live there, Gmail if your inbox is your history. When the ZIP arrives, drop it on Import Lore — even the whole multi-GB file. It is read locally in your browser, you preview what it found, and nothing is added without your approval.
             </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-3 text-sm">
+            <a className="rounded-full border border-primary/50 px-4 py-2 text-primary hover:bg-primary/10" href="https://chatgpt.com/#settings/DataControls" target="_blank" rel="noreferrer">Request ChatGPT export</a>
+            <a className="rounded-full border border-white/20 px-4 py-2 text-white/80 hover:bg-white/10" href="https://takeout.google.com/" target="_blank" rel="noreferrer">Start Gmail Takeout</a>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <button
@@ -200,7 +206,7 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
           </div>
           {chatGPTExportChoice === 'requested' && !exportSaving && (
             <p className="text-center text-sm text-emerald-300">
-              Reminder saved. You can continue without the file.
+              Reminder saved. Next: connect your AI while it brews.
             </p>
           )}
         </div>
@@ -408,6 +414,109 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
       ),
     },
   ];
+
+  const readyTestPrompt = 'What chapters of my life do you know? Use my LoreBook lore, name the eras you can see, and tell me one thing you learned about me.';
+  const copyReadyTestPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(readyTestPrompt);
+      setTestPromptCopied(true);
+    } catch {
+      setTestPromptCopied(false);
+      setError('Copy did not work here — select the prompt text and copy it manually.');
+    }
+  };
+
+  const goldenSteps: Step[] = [
+    {
+      id: 'connect-while-waiting',
+      title: '2. Connect an AI while you wait',
+      description: 'Do not stare at an export progress bar',
+      icon: PlugZap,
+      content: (
+        <div className="space-y-6">
+          <p className="text-center text-lg text-white/75">
+            While your export brews, connect the AI you actually use. Claude is usually the fastest first connection; ChatGPT, Gemini, and other MCP-capable AIs work too.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {[
+              ['Claude', 'Recommended first — connector flow, then approve LoreBook.'],
+              ['ChatGPT', 'Use the connector / developer-mode path your plan allows.'],
+              ['Gemini & agents', 'CLI or agent prompt — copy, paste, approve, verify.'],
+            ].map(([name, desc]) => (
+              <div key={name} className="onboarding-lift rounded-xl border border-border/60 bg-white/5 p-5">
+                <h3 className="font-semibold text-white">{name}</h3>
+                <p className="mt-1 text-sm text-white/55">{desc}</p>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Button onClick={() => void handleComplete('/account?tab=connected')}>Connect an AI now</Button>
+            <p className="w-full text-center text-sm text-white/45">That finishes setup and opens Connected AIs. Or press Next and connect later — your export reminder still stands.</p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'import-when-ready',
+      title: '3. Drop the file when it lands',
+      description: 'Scanning → preview → importing → weaving → ready',
+      icon: UploadCloud,
+      content: (
+        <div className="space-y-6">
+          <p className="text-center text-lg text-white/75">
+            Already have the ZIP? Drop the whole thing on Import Lore — do not unzip, split, or shrink it. Big is normal.
+          </p>
+          <ol className="mx-auto grid max-w-3xl gap-2 text-sm text-white/65 sm:grid-cols-5">
+            {['Scanning locally', 'Preview', 'Importing', 'Wisp weaving', 'Ready for AI'].map((label, i) => (
+              <li key={label} className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-center"><span className="text-primary">{i + 1}.</span> {label}</li>
+            ))}
+          </ol>
+          <p className="mx-auto max-w-2xl text-center text-sm text-white/45">
+            Imported is not the same as ready: give Wisp a few minutes to weave, then run the test prompt on the next step. Review is optional and batched — high-confidence lore flows in, contradictions wait for your call.
+          </p>
+          <div className="flex justify-center">
+            <Button onClick={() => void handleComplete('/discovery/import-lore')}>Open Import Lore</Button>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'ready-test',
+      title: 'Ready? Prove it',
+      description: 'One question that shows the magic — or shows what is missing',
+      icon: CheckCircle2,
+      content: (
+        <div className="space-y-6 text-center">
+          <p className="text-lg text-white/75">Ask your connected AI this exact question:</p>
+          <blockquote className="mx-auto max-w-2xl rounded-xl border border-primary/40 bg-primary/10 p-5 text-left text-white/90">{readyTestPrompt}</blockquote>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Button onClick={() => void copyReadyTestPrompt()} className="flex items-center gap-2">
+              <Copy className="h-4 w-4" /> {testPromptCopied ? 'Copied — paste it to your AI' : 'Copy test prompt'}
+            </Button>
+            <Button variant="outline" onClick={() => void handleComplete('/account?tab=connected')}>Check connected AIs & audit log</Button>
+          </div>
+          <p className="mx-auto max-w-2xl text-sm text-white/45">
+            If it names your chapters, you are done. If it cannot see lore yet, check the audit log in Connected AIs: no read means the connection or weaving is not finished — not that your story is gone.
+          </p>
+        </div>
+      ),
+    },
+  ];
+
+  // Golden path first (export -> connect while waiting -> import -> ready
+  // test), then the optional personalization steps. baseSteps order:
+  // welcome, why-here, chatgpt-export, features, first-memory, personas, complete.
+  const steps: Step[] = [
+    baseSteps[0],
+    baseSteps[2],
+    ...goldenSteps,
+    baseSteps[1],
+    baseSteps[3],
+    baseSteps[4],
+    baseSteps[5],
+    baseSteps[6],
+  ];
+
 
   const handleNext = async () => {
     const activeStepId = steps[currentStep]?.id;
