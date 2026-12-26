@@ -18,6 +18,7 @@ import {
   runHivemindTool,
 } from './mcpHivemind';
 import { correctLoreInputSchema, mcpCorrectLore } from './mcpLoreCorrect';
+import { attachSocialAccountInputSchema, mcpAttachSocialAccount } from './mcpAttachSocialAccount';
 import { ingestStoryInputSchema, mcpIngestStory } from './mcpLoreIngest';
 import { ingestStoriesInputSchema, mcpIngestStories } from './mcpLoreImport';
 import { mcpListSessionSummaries, mcpSaveSessionSummary, sessionSummaryInput } from './mcpSessionSummaries';
@@ -185,6 +186,19 @@ export function createMcpServerForUser(
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       },
       async (args) => jsonText(await mcpCorrectLore(ctx, args))
+    );
+  }
+
+  if (hasToolScopes(ctx, 'attach_social_account')) {
+    server.registerTool(
+      'attach_social_account',
+      {
+        description:
+          "Attach a social account/handle to a character or person (character_id from search_entities, platform, handle as @handle or profile URL; empty handle detaches). Use only when the user explicitly confirms the account belongs to that person — never guess ownership from a similar name. Handles are canonicalized so imports and other AIs recognize the same account.",
+        inputSchema: attachSocialAccountInputSchema,
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      },
+      async (args) => jsonText(await mcpAttachSocialAccount(ctx, args))
     );
   }
 

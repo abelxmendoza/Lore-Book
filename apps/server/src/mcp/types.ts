@@ -37,7 +37,7 @@ const HIVEMIND_INSTRUCTIONS =
   'Hivemind tools (hivemind_*) appear only for accounts with Hivemind enabled and tokens carrying hivemind:read / hivemind:write: call hivemind_where_i_left_off at the start of a coding session and hivemind_checkpoint at the end. Secrets may be written to Hivemind at the user\'s direction; it is shared with every connected agent, so anything stored there is readable by them.';
 
 const SCOPE_INSTRUCTIONS =
-  'Write tools are only available when the access token carries the required scopes (ingest_story and ingest_stories: memory:write; correct_lore: memory:write + entity:write).';
+  'Write tools are only available when the access token carries the required scopes (ingest_story and ingest_stories: memory:write; correct_lore and attach_social_account: memory:write + entity:write).';
 
 const BULK_IMPORT_INSTRUCTIONS =
   'When the user asks you to transfer their existing lore in bulk (memories from another assistant, notes, a life-story document), use ingest_stories with one memory or life event per entry instead of many ingest_story calls.';
@@ -63,7 +63,7 @@ export function buildMcpServerInstructions(
       `${BULK_IMPORT_INSTRUCTIONS} ` +
       `${SCOPE_INSTRUCTIONS} correct_lore still requires explicit user intent.`;
   } else {
-    writeInstructions = `Write tools require explicit user intent and are only available when the access token carries the required scopes (ingest_story and ingest_stories: memory:write; correct_lore: memory:write + entity:write). ${BULK_IMPORT_INSTRUCTIONS}`;
+    writeInstructions = `Write tools require explicit user intent and are only available when the access token carries the required scopes (ingest_story and ingest_stories: memory:write; correct_lore and attach_social_account: memory:write + entity:write). Attach a social handle to a person only when the user explicitly confirms that account is theirs. ${BULK_IMPORT_INSTRUCTIONS}`;
     if (prefs?.writeLivingMemory === false) {
       writeInstructions +=
         ' The user has turned off Living Memory writes, so do not call ingest_story or ingest_stories.';
