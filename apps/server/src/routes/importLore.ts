@@ -64,20 +64,29 @@ router.post('/lore', requireAuth, async (req: AuthenticatedRequest, res) => {
  * "Fix import dates" — re-date the CALLER's older imports that were bucketed
  * at import day instead of their original date. Caller-scoped only (no
  * target-user parameter, no admin role needed: it can only touch your own
- * lore). Dry-run unless { apply: true }.
+ * lore). Dry-run unless { apply: true }. Apply is capped per request
+ * (default BACKFILL_APPLY_BATCH_LIMIT) so a large repair finishes
+ * inside the client timeout; callers loop until `remaining` is 0.
  */
 router.post('/backfill-occurred-at', requireAuth, async (req: AuthenticatedRequest, res) => {
-  const parsed = z.object({ apply: z.boolean().optional() }).safeParse(req.body ?? {});
+  const parsed = z
+    .object({
+      apply: z.boolean().optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    })
+    .safeParse(req.body ?? {});
   if (!parsed.success) {
     return res.status(400).json({ error: 'invalid_request', message: 'Send {} to check, or { apply: true } to fix.' });
   }
   try {
-    const { runBackfillImportOccurredAt } = await import(
+    const { runBackfillImportOccurredAt, BACKFILL_APPLY_BATCH_LIMIT } = await import(
       '../services/import/backfillImportOccurredAt'
     );
+    const apply = parsed.data.apply === true;
     const result = await runBackfillImportOccurredAt({
       userId: req.user!.id,
-      apply: parsed.data.apply === true,
+      apply,
+      limit: apply ? (parsed.data.limit ?? BACKFILL_APPLY_BATCH_LIMIT) : undefined,
     });
     if (result.failures.length > 0) {
       // Counts by table + sanitized reason only — no ids or content —
@@ -86,6 +95,7 @@ router.post('/backfill-occurred-at', requireAuth, async (req: AuthenticatedReque
         {
           candidates: result.candidates.length,
           updated: result.updated,
+          remaining: result.remaining,
           failureSummary: result.failureSummary,
         },
         'Fix import dates: some entries could not be updated',

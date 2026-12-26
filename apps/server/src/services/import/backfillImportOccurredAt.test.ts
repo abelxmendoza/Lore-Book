@@ -331,4 +331,50 @@ describe('runBackfillImportOccurredAt', () => {
       'row_level_security',
     );
   });
+
+  // Regression (live, Dec 26): ~232 candidates applied sequentially in
+  // one request exceeded the web client's 30s timeout — the UI timed
+  // out twice while the server partially applied each time (232 → 142
+  // → fewer). Apply must cap per request and report `remaining` so
+  // the panel can auto-continue in batches.
+  it('apply with a limit attempts one batch and reports remaining', async () => {
+    const rows = Array.from({ length: 120 }, (_, i) => row({ id: `msg-${i}` }));
+    const deps = makeDeps(rows);
+    const result = await runBackfillImportOccurredAt(
+      { userId: CALLER, apply: true, limit: 50 },
+      deps,
+    );
+    expect(result.candidates).toHaveLength(120);
+    expect(result).toMatchObject({ updated: 50, enqueued: 50, remaining: 70, failures: [] });
+    expect(deps.updateMetadata).toHaveBeenCalledTimes(50);
+
+    const preview = await runBackfillImportOccurredAt({ userId: CALLER }, deps);
+    expect(preview).toMatchObject({ dryRun: true, updated: 0, remaining: 120 });
+  });
+
+  it('updates run in parallel with bounded concurrency, failures keep order', async () => {
+    const rows = Array.from({ length: 40 }, (_, i) => row({ id: `msg-${i}` }));
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const deps = makeDeps(rows, {
+      updateMetadata: vi.fn(async (id: string) => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        inFlight -= 1;
+        return id === 'msg-3' || id === 'msg-30' ? 'synthetic update error' : null;
+      }),
+    });
+    const result = await runBackfillImportOccurredAt(
+      { userId: CALLER, apply: true, limit: 50, concurrency: 8 },
+      deps,
+    );
+    expect(maxInFlight).toBeGreaterThan(1);
+    expect(maxInFlight).toBeLessThanOrEqual(8);
+    expect(result).toMatchObject({ updated: 38, enqueued: 38, remaining: 0 });
+    expect(result.failures.map((f) => f.id)).toEqual(['msg-3', 'msg-30']);
+    expect(result.failureSummary).toEqual([
+      { table: 'chat_messages', reason: 'update_failed', count: 2 },
+    ]);
+  });
 });
