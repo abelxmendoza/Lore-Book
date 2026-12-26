@@ -23,6 +23,13 @@
  * importOccurredAtInference). Shared by the CLI script
  * (scripts/backfillImportOccurredAt.ts, any user) and the caller-scoped
  * endpoints. Dry-run unless apply=true.
+ *
+ * Apply is batched + parallel: HTTP callers cap each request
+ * (BACKFILL_APPLY_BATCH_LIMIT) and loop until `remaining` is 0, and
+ * updates inside a batch run with bounded concurrency. Sequential
+ * per-row updates for ~200 candidates exceeded the web client's 30s
+ * timeout (live Dec 26: fix timed out in the UI twice, partially
+ * applied each time) even though the server kept going.
  */
 import { ingestionQueue } from '../ingestion/ingestionQueue';
 import { supabaseAdmin } from '../supabaseClient';
@@ -95,7 +102,19 @@ export interface BackfillResult {
   failures: BackfillFailure[];
   /** Failure counts by table + sanitized reason. No ids, no content. */
   failureSummary: BackfillFailureSummary[];
+  /**
+   * Candidates found but NOT attempted this call because of the batch
+   * limit (dry-run: every candidate). HTTP apply callers loop with the
+   * same limit until this is 0; repaired rows drop out of the next
+   * scan, so each loop makes progress unless a batch updates nothing.
+   */
+  remaining: number;
 }
+
+/** Max candidates one HTTP apply request attempts; panel loops. */
+export const BACKFILL_APPLY_BATCH_LIMIT = 50;
+/** Parallel row updates inside a batch (bounded: DB triggers/reweave). */
+export const BACKFILL_APPLY_CONCURRENCY = 10;
 
 /**
  * Map a raw PostgREST/Postgres error message to a stable, PII-free
@@ -148,6 +167,32 @@ const CONTENT_PATTERNS = [
 
 const PAGE_SIZE = 1000;
 
+/**
+ * Run `fn` over items with at most `concurrency` in flight. Results
+ * keep input order regardless of completion order, so failure lists
+ * stay deterministic under parallel updates.
+ */
+async function runWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from(
+    { length: Math.max(1, Math.min(concurrency, items.length)) },
+    async () => {
+      while (next < items.length) {
+        const index = next;
+        next += 1;
+        results[index] = await fn(items[index], index);
+      }
+    },
+  );
+  await Promise.all(workers);
+  return results;
+}
+
 export function defaultBackfillDeps(): BackfillDeps {
   return {
     fetchRows: async (userId) => {
@@ -185,17 +230,24 @@ export function defaultBackfillDeps(): BackfillDeps {
           if (rows.length < PAGE_SIZE) break;
         }
       };
+      // The pattern scans are independent; run a few at a time instead
+      // of nine sequential LIKE scans eating the client's timeout
+      // budget before any update starts. byKey dedupes overlaps.
+      const scans: Array<() => Promise<void>> = [];
       for (const pattern of CONTENT_PATTERNS) {
-        await collect('chat_messages', (query) => query.like('content', pattern));
+        scans.push(() => collect('chat_messages', (query) => query.like('content', pattern)));
         // Journal rows match on content alone — their source is 'chat'
         // (extraction provenance), never an import marker.
-        await collect('journal_entries', (query) => query.like('content', pattern));
+        scans.push(() => collect('journal_entries', (query) => query.like('content', pattern)));
       }
-      await collect('chat_messages', (query) =>
-        query
-          .like('content', '%In ____,%')
-          .filter('metadata->>source', 'like', 'import%'),
+      scans.push(() =>
+        collect('chat_messages', (query) =>
+          query
+            .like('content', '%In ____,%')
+            .filter('metadata->>source', 'like', 'import%'),
+        ),
       );
+      await runWithConcurrency(scans, 3, (scan) => scan());
       return [...byKey.values()];
     },
     // .select('id') so a silent zero-row update (RLS, stale id) counts
@@ -267,7 +319,14 @@ export function backfillCandidateFor(row: BackfillRow): string | null {
 }
 
 export async function runBackfillImportOccurredAt(
-  opts: { userId?: string; apply?: boolean },
+  opts: {
+    userId?: string;
+    apply?: boolean;
+    /** Cap candidates attempted this call (HTTP batching); omit = all. */
+    limit?: number;
+    /** Parallel updates inside the batch; clamped to 1..25. */
+    concurrency?: number;
+  },
   deps: BackfillDeps = defaultBackfillDeps(),
 ): Promise<BackfillResult> {
   const apply = opts.apply === true;
@@ -276,6 +335,12 @@ export async function runBackfillImportOccurredAt(
     const occurredAt = backfillCandidateFor(row);
     return occurredAt ? [{ row, occurredAt }] : [];
   });
+
+  const limit =
+    opts.limit === undefined
+      ? candidates.length
+      : Math.max(0, Math.min(Math.floor(opts.limit), candidates.length));
+  const batch = apply ? candidates.slice(0, limit) : [];
 
   const result: BackfillResult = {
     dryRun: !apply,
@@ -289,10 +354,20 @@ export async function runBackfillImportOccurredAt(
     enqueued: 0,
     failures: [],
     failureSummary: [],
+    remaining: candidates.length - batch.length,
   };
   if (!apply) return result;
 
-  for (const { row, occurredAt } of candidates) {
+  const concurrency = Math.max(
+    1,
+    Math.min(25, Math.floor(opts.concurrency ?? BACKFILL_APPLY_CONCURRENCY)),
+  );
+  // Outcomes land in batch order even though updates run in parallel.
+  const outcomes = await runWithConcurrency(batch, concurrency, async ({ row, occurredAt }) => {
+    const outcome: { updated: boolean; enqueued: boolean; failure?: BackfillFailure } = {
+      updated: false,
+      enqueued: false,
+    };
     if (row.kind === 'journal') {
       // Year-prefix inference lands on Jan 1 with year precision; an
       // explicit suffix date is precise even when it is Jan 1.
@@ -316,16 +391,16 @@ export async function runBackfillImportOccurredAt(
         },
       });
       if (updateError) {
-        result.failures.push({
+        outcome.failure = {
           id: row.id,
           table: 'journal_entries',
           reason: classifyFailureReason(updateError),
           error: updateError,
-        });
-        continue;
+        };
+        return outcome;
       }
-      result.updated += 1;
-      continue;
+      outcome.updated = true;
+      return outcome;
     }
 
     const updateError = await deps.updateMetadata(row.id, {
@@ -333,27 +408,34 @@ export async function runBackfillImportOccurredAt(
       occurredAt,
     });
     if (updateError) {
-      result.failures.push({
+      outcome.failure = {
         id: row.id,
         table: 'chat_messages',
         reason: classifyFailureReason(updateError),
         error: updateError,
-      });
-      continue;
+      };
+      return outcome;
     }
-    result.updated += 1;
+    outcome.updated = true;
     try {
       await deps.enqueueForce(row);
-      result.enqueued += 1;
+      outcome.enqueued = true;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'enqueue failed';
-      result.failures.push({
+      outcome.failure = {
         id: row.id,
         table: 'chat_messages',
         reason: 'enqueue_failed',
         error: message,
-      });
+      };
     }
+    return outcome;
+  });
+
+  for (const outcome of outcomes) {
+    if (outcome.updated) result.updated += 1;
+    if (outcome.enqueued) result.enqueued += 1;
+    if (outcome.failure) result.failures.push(outcome.failure);
   }
   result.failureSummary = summarizeFailures(result.failures);
   return result;

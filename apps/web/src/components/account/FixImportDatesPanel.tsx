@@ -11,7 +11,19 @@ export type FixImportDatesResult = {
   failures: Array<{ id: string; table?: string; reason?: string; error: string }>;
   /** Failure counts by table + sanitized reason (no content). */
   failureSummary?: Array<{ table: string; reason: string; count: number }>;
+  /** Candidates not attempted this request (batch cap); loop until 0. */
+  remaining?: number;
 };
+
+/**
+ * Candidates per apply request. One request repairing ~200 rows
+ * sequentially blew the 30s client timeout (live Dec 26: timed out
+ * twice, partially applied); capped batches + auto-continue keep
+ * every request well inside it.
+ */
+export const FIX_IMPORT_DATES_BATCH_LIMIT = 50;
+/** Safety stop for the auto-continue loop (50 × 200 = 10,000 rows). */
+const MAX_FIX_BATCHES = 200;
 
 function failureSummaryText(result: FixImportDatesResult): string | null {
   if (!result.failureSummary || result.failureSummary.length === 0) return null;
@@ -25,12 +37,49 @@ type Phase = 'idle' | 'checking' | 'confirm' | 'fixing' | 'done' | 'error';
 async function runFix(apply: boolean): Promise<FixImportDatesResult> {
   const data = await fetchJson<{ success: boolean } & FixImportDatesResult>(
     '/api/import/backfill-occurred-at',
-    { method: 'POST', body: JSON.stringify(apply ? { apply: true } : {}) },
+    {
+      method: 'POST',
+      body: JSON.stringify(
+        apply ? { apply: true, limit: FIX_IMPORT_DATES_BATCH_LIMIT } : {},
+      ),
+    },
+    // The scan alone is heavy on a large import; batches keep apply
+    // fast, this is headroom, not the fix.
+    { timeoutMs: 60_000 },
   );
   if (!data || !Array.isArray(data.candidates)) {
     throw new Error('Fix import dates returned no result. Nothing was changed.');
   }
   return data;
+}
+
+function mergeBatch(
+  total: FixImportDatesResult | null,
+  batch: FixImportDatesResult,
+): FixImportDatesResult {
+  if (!total) return batch;
+  // A row that fails stays a candidate and may be retried by a later
+  // batch; count it once (latest outcome wins).
+  const failuresById = new Map(total.failures.map((f) => [f.id, f]));
+  for (const failure of batch.failures) failuresById.set(failure.id, failure);
+  const failures = [...failuresById.values()];
+  const summary = new Map<string, { table: string; reason: string; count: number }>();
+  for (const failure of failures) {
+    const table = failure.table ?? 'unknown';
+    const reason = failure.reason ?? 'update_failed';
+    const key = `${table}:${reason}`;
+    const existing = summary.get(key);
+    if (existing) existing.count += 1;
+    else summary.set(key, { table, reason, count: 1 });
+  }
+  return {
+    ...batch,
+    candidates: total.candidates,
+    updated: total.updated + batch.updated,
+    enqueued: total.enqueued + batch.enqueued,
+    failures,
+    failureSummary: [...summary.values()].sort((a, b) => b.count - a.count),
+  };
 }
 
 function yearRange(result: FixImportDatesResult): string | null {
@@ -56,6 +105,7 @@ export function FixImportDatesPanel() {
   const [preview, setPreview] = useState<FixImportDatesResult | null>(null);
   const [result, setResult] = useState<FixImportDatesResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ updated: number; total: number } | null>(null);
 
   const check = async () => {
     setPhase('checking');
@@ -74,13 +124,33 @@ export function FixImportDatesPanel() {
   const fix = async () => {
     setPhase('fixing');
     setError(null);
+    const total = preview?.candidates.length ?? 0;
+    setProgress({ updated: 0, total });
+    let aggregate: FixImportDatesResult | null = null;
     try {
-      const done = await runFix(true);
-      setResult(done);
+      // Auto-continue capped batches until the server reports nothing
+      // left. Stop early if a batch updates nothing while rows remain:
+      // the same failing rows head the next batch, so looping would
+      // retry them forever instead of reaching the rest.
+      for (let batchIndex = 0; batchIndex < MAX_FIX_BATCHES; batchIndex += 1) {
+        const batch = await runFix(true);
+        aggregate = mergeBatch(aggregate, batch);
+        setProgress({ updated: aggregate.updated, total: Math.max(total, aggregate.updated) });
+        const remaining = batch.remaining ?? 0;
+        if (remaining <= 0 || batch.updated === 0) break;
+      }
+      setResult(aggregate);
       setPhase('done');
     } catch (e: any) {
-      setError(e?.message || 'Fixing import dates failed. Nothing was deleted; try again.');
+      const base = e?.message || 'Fixing import dates failed. Nothing was deleted; try again.';
+      setError(
+        aggregate && aggregate.updated > 0
+          ? `${base} ${aggregate.updated} entr${aggregate.updated === 1 ? 'y was' : 'ies were'} re-dated before it stopped — run check again to continue.`
+          : base,
+      );
       setPhase('error');
+    } finally {
+      setProgress(null);
     }
   };
 
@@ -123,6 +193,15 @@ export function FixImportDatesPanel() {
         </div>
       )}
 
+      {phase === 'fixing' && progress && (
+        <p className="flex items-center gap-2 text-sm text-white/70" role="status">
+          <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+          Fixing import dates in batches — {progress.updated}
+          {progress.total > 0 ? ` of ${progress.total}` : ''} re-dated so far. Keep this
+          page open.
+        </p>
+      )}
+
       {phase === 'done' && (
         <div className="flex items-start gap-2 text-sm text-white/70">
           <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-emerald-400" />
@@ -132,8 +211,13 @@ export function FixImportDatesPanel() {
               {result.failures.length > 0
                 ? `, ${result.failures.length} could not be updated${
                     failureSummaryText(result) ? ` (${failureSummaryText(result)})` : ''
-                  } — run check again to retry.`
-                : '.'}{' '}
+                  }`
+                : ''}
+              {(result.remaining ?? 0) > 0
+                ? `, ${result.remaining} still to fix — run check again to continue.`
+                : result.failures.length > 0
+                  ? ' — run check again to retry.'
+                  : '.'}{' '}
               Give your timeline a few minutes to re-weave them into the right years.
             </p>
           ) : (
