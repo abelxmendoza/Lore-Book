@@ -25,6 +25,14 @@ ask a user for a password or a raw token.
 - **In Claude Code:** run
   `claude mcp add --transport http lorebook https://lore-book-production.up.railway.app/mcp`,
   then `/mcp` to sign in. Or install the Claude plugin (see Agent skills).
+- **In Gemini CLI:** run
+  `gemini mcp add --transport http -s user lorebook https://lore-book-production.up.railway.app/mcp`,
+  then start Gemini, type `/mcp auth lorebook`, and approve LoreBook's
+  sign-in screen. Check with `gemini mcp list`. Manual alternative: add
+  `lorebook` under `mcpServers` in `~/.gemini/settings.json` with
+  `"httpUrl": "https://lore-book-production.up.railway.app/mcp"`.
+  Consumer Gemini app custom MCP availability varies by plan/region;
+  Gemini CLI is the reliable path today.
 - **From ChatGPT:** add a custom MCP server / connector with the endpoint
   above and choose OAuth sign-in, then approve LoreBook's sign-in screen.
   If the option is missing, the plan or workspace may not allow custom
