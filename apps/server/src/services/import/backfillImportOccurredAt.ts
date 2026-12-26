@@ -2,15 +2,27 @@
  * Backfill: re-date imported lore whose occurrence date only exists in
  * the entry text — either the "(This happened on YYYY-MM-DD.)" suffix or
  * a year-prefixed import story ("In 2009, my email history shows …",
- * "In 2022, my ChatGPT conversations show …") ingested without an
- * occurredAt. Those entries bucketed at import day on timeline/swimlanes
- * and the suffix-only check reported "no mis-dated imports" while they
- * sat in the import year. Sets metadata.occurredAt and force re-enqueues
- * through ingestion, which now honors it.
+ * "In 2022, my ChatGPT conversations show …").
  *
- * Shared by the CLI script (scripts/backfillImportOccurredAt.ts, any user)
- * and the admin endpoint (POST /api/admin/import/backfill-occurred-at,
- * caller-scoped only). Dry-run unless apply=true.
+ * Two row shapes can be mis-dated, and the checker must scan BOTH:
+ * 1. chat_messages ingested without metadata.occurredAt (or with an
+ *    occurredAt in the wrong year, e.g. stamped at import day). Fix:
+ *    set metadata.occurredAt and force re-enqueue through ingestion.
+ * 2. journal_entries derived from those imports. The importer often DID
+ *    supply occurredAt on the chat message, so shape 1 looks clean,
+ *    while the journal entry extraction produced still carries
+ *    source='chat' and date=import day (the sentence-initial "In 2009,"
+ *    never grounded). search_memories / timeline read journal_entries,
+ *    so a chat-only checker reported "no mis-dated imports" while the
+ *    journal sat in the import year. Fix: re-date the journal row
+ *    directly — re-enqueue alone would leave the mis-dated entry in
+ *    place next to a corrected duplicate.
+ *
+ * Known importer templates match regardless of the row's source field;
+ * ordinary chat that merely starts with a year never matches (see
+ * importOccurredAtInference). Shared by the CLI script
+ * (scripts/backfillImportOccurredAt.ts, any user) and the caller-scoped
+ * endpoints. Dry-run unless apply=true.
  */
 import { ingestionQueue } from '../ingestion/ingestionQueue';
 import { supabaseAdmin } from '../supabaseClient';
@@ -26,11 +38,27 @@ export interface BackfillRow {
   content: string | null;
   metadata: Record<string, unknown> | null;
   created_at?: string | null;
+  /** 'journal' rows are journal_entries; absent means chat_messages. */
+  kind?: 'chat' | 'journal';
+  /** journal_entries.date (current occurrence date), journal rows only. */
+  date?: string | null;
+  /** journal_entries.source (e.g. 'chat'), journal rows only. */
+  source?: string | null;
+}
+
+export interface JournalDatePatch {
+  date: string;
+  timestamp: string;
+  end_time: string | null;
+  time_precision: string;
+  time_confidence: number;
+  metadata: Record<string, unknown>;
 }
 
 export interface BackfillDeps {
   fetchRows: (userId?: string) => Promise<BackfillRow[]>;
   updateMetadata: (id: string, metadata: Record<string, unknown>) => Promise<string | null>;
+  updateJournalDate: (id: string, patch: JournalDatePatch) => Promise<string | null>;
   enqueueForce: (row: BackfillRow) => Promise<string>;
 }
 
@@ -43,46 +71,82 @@ export interface BackfillResult {
   failures: Array<{ id: string; error: string }>;
 }
 
+/**
+ * SQL LIKE supersets of the inference patterns. The leading % tolerates
+ * leading whitespace/titles in stored content; the pure inference
+ * re-checks every fetched row (anchored template match) before it can
+ * become a candidate, so a broader fetch cannot create false positives.
+ */
+const CONTENT_PATTERNS = [
+  '%(This happened on %',
+  '%In %, my email history shows%',
+  '%In %, my ChatGPT%',
+  '%In %, my % posts show%',
+];
+
+const PAGE_SIZE = 1000;
+
 export function defaultBackfillDeps(): BackfillDeps {
   return {
     fetchRows: async (userId) => {
-      // Candidate shapes (see importOccurredAtInference): the explicit
-      // suffix, known year-prefixed import stories, and any year-prefixed
-      // entry carrying email/ChatGPT/social import provenance. Each query
-      // is caller-scoped when userId is set; results dedupe by id and the
-      // pure inference re-checks every row before it becomes a candidate.
-      const contentPatterns = [
-        '%(This happened on %',
-        'In %, my email history shows%',
-        'In %, my ChatGPT%',
-        'In %, my % posts show%',
-      ];
-      const byId = new Map<string, BackfillRow>();
-      const collect = async (build: (query: any) => any) => {
-        let query = supabaseAdmin
-          .from('chat_messages')
-          .select('id, user_id, session_id, content, metadata, created_at')
-          .eq('role', 'user')
-          .limit(1000);
-        if (userId) query = query.eq('user_id', userId);
-        const { data, error } = await build(query);
-        if (error) throw error;
-        for (const row of (data ?? []) as BackfillRow[]) byId.set(row.id, row);
+      const byKey = new Map<string, BackfillRow>();
+      // Paginate every pattern query: a bare .limit(1000) silently drops
+      // rows past the first page (PostgREST also caps page size), which
+      // is exactly how a large import can hide its mis-dated tail.
+      const collect = async (
+        table: 'chat_messages' | 'journal_entries',
+        build: (query: any) => any,
+      ) => {
+        for (let from = 0; ; from += PAGE_SIZE) {
+          let query =
+            table === 'chat_messages'
+              ? supabaseAdmin
+                  .from('chat_messages')
+                  .select('id, user_id, session_id, content, metadata, created_at')
+                  .eq('role', 'user')
+              : supabaseAdmin
+                  .from('journal_entries')
+                  .select('id, user_id, content, metadata, created_at, date, source');
+          if (userId) query = query.eq('user_id', userId);
+          const { data, error } = await build(query)
+            .order('id', { ascending: true })
+            .range(from, from + PAGE_SIZE - 1);
+          if (error) throw error;
+          const rows = (data ?? []) as BackfillRow[];
+          for (const row of rows) {
+            byKey.set(`${table}:${row.id}`, {
+              ...row,
+              kind: table === 'journal_entries' ? 'journal' : 'chat',
+              session_id: row.session_id ?? null,
+            });
+          }
+          if (rows.length < PAGE_SIZE) break;
+        }
       };
-      for (const pattern of contentPatterns) {
-        await collect((query) => query.like('content', pattern));
+      for (const pattern of CONTENT_PATTERNS) {
+        await collect('chat_messages', (query) => query.like('content', pattern));
+        // Journal rows match on content alone — their source is 'chat'
+        // (extraction provenance), never an import marker.
+        await collect('journal_entries', (query) => query.like('content', pattern));
       }
-      await collect((query) =>
+      await collect('chat_messages', (query) =>
         query
-          .like('content', 'In ____,%')
+          .like('content', '%In ____,%')
           .filter('metadata->>source', 'like', 'import%'),
       );
-      return [...byId.values()];
+      return [...byKey.values()];
     },
     updateMetadata: async (id, metadata) => {
       const { error } = await supabaseAdmin
         .from('chat_messages')
         .update({ metadata })
+        .eq('id', id);
+      return error ? error.message : null;
+    },
+    updateJournalDate: async (id, patch) => {
+      const { error } = await supabaseAdmin
+        .from('journal_entries')
+        .update(patch)
         .eq('id', id);
       return error ? error.message : null;
     },
@@ -102,6 +166,38 @@ export function defaultBackfillDeps(): BackfillDeps {
   };
 }
 
+function yearOf(value: unknown): string | null {
+  return typeof value === 'string' && /^\d{4}-/.test(value) ? value.slice(0, 4) : null;
+}
+
+/**
+ * Decide whether a fetched row is mis-dated, and to what. Exported for
+ * tests. Returns the occurredAt to write, or null when the row is fine.
+ */
+export function backfillCandidateFor(row: BackfillRow): string | null {
+  const occurredAt = inferImportOccurredAt(row.content, row.metadata);
+  if (!occurredAt) return null;
+  // Never move an entry forward past the day it was actually recorded.
+  if (row.created_at && occurredAt > row.created_at) return null;
+
+  if (row.kind === 'journal') {
+    // Already sitting in the story's year: correctly dated (a precise
+    // in-year date beats the inferred Jan 1). Null/wrong-year date —
+    // including import-day stamps — is the mis-dated shape.
+    if (yearOf(row.date) === occurredAt.slice(0, 4)) return null;
+    return occurredAt;
+  }
+
+  const existing = row.metadata?.occurredAt;
+  if (existing) {
+    // A same-year occurredAt is the importer's precise date; keep it
+    // (the journal scan repairs any derived entry separately). A
+    // wrong-year occurredAt (e.g. import day) is itself the bug.
+    if (yearOf(existing) === occurredAt.slice(0, 4)) return null;
+  }
+  return occurredAt;
+}
+
 export async function runBackfillImportOccurredAt(
   opts: { userId?: string; apply?: boolean },
   deps: BackfillDeps = defaultBackfillDeps(),
@@ -109,12 +205,8 @@ export async function runBackfillImportOccurredAt(
   const apply = opts.apply === true;
   const rows = await deps.fetchRows(opts.userId);
   const candidates = rows.flatMap((row) => {
-    if (row.metadata?.occurredAt) return [];
-    const occurredAt = inferImportOccurredAt(row.content, row.metadata);
-    if (!occurredAt) return [];
-    // Never move an entry forward past the day it was actually recorded.
-    if (row.created_at && occurredAt > row.created_at) return [];
-    return [{ row, occurredAt }];
+    const occurredAt = backfillCandidateFor(row);
+    return occurredAt ? [{ row, occurredAt }] : [];
   });
 
   const result: BackfillResult = {
@@ -128,6 +220,34 @@ export async function runBackfillImportOccurredAt(
   if (!apply) return result;
 
   for (const { row, occurredAt } of candidates) {
+    if (row.kind === 'journal') {
+      // Year-prefix inference lands on Jan 1 with year precision; an
+      // explicit suffix date is precise even when it is Jan 1.
+      const yearPrecision = !IMPORT_OCCURRED_SUFFIX.test((row.content ?? '').trim());
+      const updateError = await deps.updateJournalDate(row.id, {
+        date: occurredAt,
+        timestamp: occurredAt,
+        end_time: yearPrecision ? `${occurredAt.slice(0, 4)}-12-31T00:00:00.000Z` : null,
+        time_precision: yearPrecision ? 'year' : 'date',
+        time_confidence: 0.95,
+        metadata: {
+          ...(row.metadata ?? {}),
+          occurredAt,
+          temporal_source: 'user_stated',
+          time_precision: yearPrecision ? 'year' : 'date',
+          time_confidence: 0.95,
+          occurrenceStatus: 'confirmed',
+          unresolvedReason: null,
+        },
+      });
+      if (updateError) {
+        result.failures.push({ id: row.id, error: updateError });
+        continue;
+      }
+      result.updated += 1;
+      continue;
+    }
+
     const updateError = await deps.updateMetadata(row.id, {
       ...(row.metadata ?? {}),
       occurredAt,

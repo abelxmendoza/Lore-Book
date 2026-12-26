@@ -202,8 +202,11 @@ function groundedDateFromContent(content: string): GroundedExperienceDate | null
   );
   if (hit) return hit;
 
-  // in 2019 — year precision
-  match = /\b(?:in|during)\s+((?:19|20)\d{2})\b/.exec(text);
+  // in 2019 — year precision. Case-insensitive: importer stories open
+  // with sentence-initial "In 2009, my email history shows …", which a
+  // lowercase-only pattern never grounded (journal date fell back to
+  // import day).
+  match = /\b(?:in|during)\s+((?:19|20)\d{2})\b/i.exec(text);
   hit = found(match, match && isoCalendarDate(+match[1], 1, 1), 'year');
   if (hit) return hit;
 
