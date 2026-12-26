@@ -8,7 +8,7 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { Camera, CheckCircle2, Copy, FileUp, Import, Loader2, Mail, MessageSquare, Music2, Sparkles } from 'lucide-react';
+import { Camera, CheckCircle2, Copy, FileUp, Import, Loader2, Mail, MessageSquare, MapPin, Music2, Sparkles } from 'lucide-react';
 
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
@@ -16,6 +16,7 @@ import { chatGptYearSummary, isChatGptFile, isChatGptFileName, parseChatGptHisto
 import { isEmailFile, parseEmailHistory } from './emailHistoryParse';
 import { extractConversationsFromZip } from './largeZip';
 import { isSocialFile, parseSocialHistory } from './socialHistoryParse';
+import { isMapsTimelineFile, parseMapsTimeline } from './mapsTimelineParse';
 import {
   parseSpotifyPlaylistChapters,
   playlistChaptersToEntries,
@@ -42,6 +43,11 @@ export function ImportLorePanel() {
   const [socialCount, setSocialCount] = useState(0);
   const [socialPlatform, setSocialPlatform] = useState('');
   const [copiedSocial, setCopiedSocial] = useState(false);
+  const [mapsEntries, setMapsEntries] = useState<ReturnType<typeof parseMapsTimeline>['entries'] | null>(null);
+  const [mapsCount, setMapsCount] = useState(0);
+  const [copiedMaps, setCopiedMaps] = useState(false);
+  const mapsAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my Google Maps Timeline as places attached to my eras: guide me to export it myself (Google Takeout Location History, or Maps Timeline export on my phone — never ask for my Google password, no live tracking), parse it locally, drop every Home visit and all coordinates/precise addresses, cluster the remaining places by year/era, preview the dated era stories with me first, and ingest only the ones I approve via LoreBook MCP with import:google-maps-timeline provenance. Duplicates merge and the Memory Review Queue guards canon.';
+  const copyMapsPrompt = async () => { try { await navigator.clipboard.writeText(mapsAgentPrompt); setCopiedMaps(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const [chatgptEntries, setChatgptEntries] = useState<ReturnType<typeof parseChatGptHistory>['entries'] | null>(null);
   const [chatgptCount, setChatgptCount] = useState(0);
   const [chatgptYears, setChatgptYears] = useState<ReturnType<typeof chatGptYearSummary>>([]);
@@ -74,7 +80,7 @@ export function ImportLorePanel() {
         : [],
     [playlistPreview, playlistsMine],
   );
-  const entries = chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
+  const entries = mapsEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
   const tooLongCount = entries.filter((e) => e.text.length > MAX_IMPORT_ENTRY_CHARS).length;
 
   const onFile = async (file: File | undefined) => {
@@ -90,6 +96,7 @@ export function ImportLorePanel() {
       setChatgptSkipped(skippedMembers);
       setEmailEntries(null);
       setSocialEntries(null);
+      setMapsEntries(null);
       setRaw('');
       if (stories.length === 0) setError('No dated conversations found in that ChatGPT export — only your own messages are read, codes and secrets are dropped, and the file never leaves your browser.');
     };
@@ -113,6 +120,17 @@ export function ImportLorePanel() {
         showChatGpt([text], 0);
         return;
       }
+      if (isMapsTimelineFile(file.name, text)) {
+        const { visits, entries: stories } = parseMapsTimeline(text);
+        setMapsCount(visits.length);
+        setMapsEntries(stories);
+        setEmailEntries(null);
+        setSocialEntries(null);
+        setChatgptEntries(null);
+        setRaw('');
+        if (stories.length === 0) setError('No named places found in that Timeline file — Home visits and coordinates are always dropped, and the file never leaves your browser.');
+        return;
+      }
       if (isSocialFile(file.name, text)) {
         const { platform, posts, entries: stories } = parseSocialHistory(file.name, text);
         setSocialPlatform(platform);
@@ -129,6 +147,7 @@ export function ImportLorePanel() {
         setEmailCount(headers.length);
         setEmailEntries(stories);
         setSocialEntries(null);
+        setMapsEntries(null);
         setChatgptEntries(null);
         setRaw('');
         if (stories.length === 0) setError('No dated life stories found in that mailbox file — headers only are read, bodies never leave your browser.');
@@ -136,6 +155,7 @@ export function ImportLorePanel() {
       }
       setEmailEntries(null);
       setSocialEntries(null);
+      setMapsEntries(null);
       setChatgptEntries(null);
       setRaw(text);
     } catch (err) {
@@ -167,6 +187,7 @@ export function ImportLorePanel() {
       setRaw('');
       setEmailEntries(null);
       setSocialEntries(null);
+      setMapsEntries(null);
       setChatgptEntries(null);
       setPlaylistRaw('');
       setPlaylistsMine(false);
@@ -316,6 +337,23 @@ export function ImportLorePanel() {
         </div>
       </section>
 
+      <section aria-label="Import Google Maps Timeline places" className="space-y-4 rounded-2xl border border-sky-400/30 bg-sky-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><MapPin className="h-5 w-5 text-sky-300" /><h3 className="text-lg font-semibold">Places belong to eras too</h3></div>
+        <p className="text-sm text-white/65">Your Google Maps Timeline knows where each era happened. Drop the export file and LoreBook attaches the places to your years — parsed right in your browser, no Google sign-in, no live tracking. <strong className="text-white/85">No precise home, ever:</strong> Home visits are dropped, coordinates are never read into lore, and addresses are generalized to city/region before preview.</p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>Export: <a className="text-sky-300 underline" href="https://takeout.google.com/settings/takeout/custom/location_history" target="_blank" rel="noreferrer">Google Takeout — Location History</a>, or export Timeline from Google Maps on your phone (Timeline.json).</li>
+          <li>Drop the Timeline .json here{dragging ? ' — release to preview!' : ''} or <button type="button" className="text-sky-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button>. The raw file never leaves your browser.</li>
+          <li>Review the places-by-era stories below, then Import. Duplicates merge; review queue guards canon.</li>
+        </ol>
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-sky-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Copy this prompt into your connected AI — it guides the export, drops Home/coordinates, previews places by era, and imports only what you approve via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyMapsPrompt()}><Copy className="h-4 w-4" />{copiedMaps ? 'Copied ✓' : 'Copy Maps Timeline agent prompt'}</Button>
+        </div>
+      </section>
+
       <section aria-label="Import social history" className="space-y-4 rounded-2xl border border-violet-400/30 bg-violet-400/[0.06] p-5"
         onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
         onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
@@ -363,6 +401,7 @@ export function ImportLorePanel() {
             setChatgptEntries(null);
             setEmailEntries(null);
             setSocialEntries(null);
+            setMapsEntries(null);
             setResult(null);
           }}
           rows={12}
@@ -452,6 +491,21 @@ export function ImportLorePanel() {
           </div>
         )}
 
+        {mapsEntries && mapsEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              Places by era: {mapsCount} place visits became {mapsEntries.length} dated era
+              {mapsEntries.length === 1 ? ' story' : ' stories'} below. Home visits, coordinates,
+              and precise addresses were dropped in your browser — review, then import; the
+              review queue guards canon.
+            </p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {mapsEntries.map((e) => (
+                <li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {socialEntries && socialEntries.length > 0 && (
           <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
             <p className="text-xs text-white/60">
