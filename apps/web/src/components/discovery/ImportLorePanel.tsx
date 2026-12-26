@@ -12,6 +12,7 @@ import { CheckCircle2, FileUp, Import, Loader2 } from 'lucide-react';
 
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
+import { isEmailFile, parseEmailHistory } from './emailHistoryParse';
 import {
   chunkImportEntries,
   MAX_IMPORT_ENTRY_CHARS,
@@ -23,13 +24,15 @@ type ImportResponse = { counts: ImportCounts };
 
 export function ImportLorePanel() {
   const [raw, setRaw] = useState('');
+  const [emailEntries, setEmailEntries] = useState<ReturnType<typeof parseEmailHistory>['entries'] | null>(null);
+  const [emailCount, setEmailCount] = useState(0);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportCounts | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const parsed = useMemo(() => (raw.trim() ? parseImportLoreInput(raw) : null), [raw]);
-  const entries = parsed?.ok ? parsed.entries : [];
+  const entries = emailEntries ?? (parsed?.ok ? parsed.entries : []);
   const tooLongCount = entries.filter((e) => e.text.length > MAX_IMPORT_ENTRY_CHARS).length;
 
   const onFile = async (file: File | undefined) => {
@@ -37,7 +40,17 @@ export function ImportLorePanel() {
     setError(null);
     setResult(null);
     try {
-      setRaw(await file.text());
+      const text = await file.text();
+      if (isEmailFile(file.name, text)) {
+        const { headers, entries: stories } = parseEmailHistory(text, 'import:email');
+        setEmailCount(headers.length);
+        setEmailEntries(stories);
+        setRaw('');
+        if (stories.length === 0) setError('No dated life stories found in that mailbox file — headers only are read, bodies never leave your browser.');
+        return;
+      }
+      setEmailEntries(null);
+      setRaw(text);
     } catch {
       setError('Could not read that file. Try pasting its contents instead.');
     }
@@ -62,6 +75,7 @@ export function ImportLorePanel() {
         setResult({ ...totals });
       }
       setRaw('');
+      setEmailEntries(null);
     } catch (err) {
       setError(
         err instanceof Error
@@ -146,12 +160,12 @@ export function ImportLorePanel() {
             disabled={importing}
           >
             <FileUp className="h-4 w-4 text-amber-300" />
-            Upload .txt / .md / .json
+            Upload .txt / .md / .json / .mbox
           </Button>
           <input
             ref={fileInputRef}
             type="file"
-            accept=".txt,.md,.json,text/plain,text/markdown,application/json"
+            accept=".txt,.md,.json,.mbox,.eml,text/plain,text/markdown,application/json"
             className="hidden"
             aria-label="Upload a lore file"
             onChange={(event) => void onFile(event.target.files?.[0])}
@@ -166,6 +180,21 @@ export function ImportLorePanel() {
             {tooLongCount > 0 &&
               ` ${tooLongCount} ${tooLongCount === 1 ? 'entry is' : 'entries are'} over the ${MAX_IMPORT_ENTRY_CHARS.toLocaleString()}-character limit and will be skipped — split ${tooLongCount === 1 ? 'it' : 'them'} into smaller memories.`}
           </p>
+        )}
+        {emailEntries && emailEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              Your inbox is your life history: {emailCount} messages became {emailEntries.length} dated
+              stories below. Headers only — bodies never left your browser, codes and password resets
+              were dropped. Review, then import. Yahoo/Gmail: export a mailbox (.mbox) from Thunderbird,
+              Apple Mail, or Google Takeout and drop it here — no password needed.
+            </p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {emailEntries.map((e) => (
+                <li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>
+              ))}
+            </ul>
+          </div>
         )}
         <p className="text-xs text-white/45">
           Tip: ask your other AI to list everything it remembers about you, then paste the list
