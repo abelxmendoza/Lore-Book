@@ -1,8 +1,12 @@
 /**
- * Backfill: re-date imported lore whose occurrence date only exists as
- * "(This happened on YYYY-MM-DD.)" text (pre-fix imports bucketed at
- * import day on timeline/swimlanes). Sets metadata.occurredAt and force
- * re-enqueues through ingestion, which now honors it.
+ * Backfill: re-date imported lore whose occurrence date only exists in
+ * the entry text — either the "(This happened on YYYY-MM-DD.)" suffix or
+ * a year-prefixed import story ("In 2009, my email history shows …",
+ * "In 2022, my ChatGPT conversations show …") ingested without an
+ * occurredAt. Those entries bucketed at import day on timeline/swimlanes
+ * and the suffix-only check reported "no mis-dated imports" while they
+ * sat in the import year. Sets metadata.occurredAt and force re-enqueues
+ * through ingestion, which now honors it.
  *
  * Shared by the CLI script (scripts/backfillImportOccurredAt.ts, any user)
  * and the admin endpoint (POST /api/admin/import/backfill-occurred-at,
@@ -11,7 +15,9 @@
 import { ingestionQueue } from '../ingestion/ingestionQueue';
 import { supabaseAdmin } from '../supabaseClient';
 
-export const IMPORT_OCCURRED_SUFFIX = /\(This happened on (\d{4}-\d{2}-\d{2})\.\)\s*$/;
+import { IMPORT_OCCURRED_SUFFIX, inferImportOccurredAt } from './importOccurredAtInference';
+
+export { IMPORT_OCCURRED_SUFFIX };
 
 export interface BackfillRow {
   id: string;
@@ -19,6 +25,7 @@ export interface BackfillRow {
   session_id: string | null;
   content: string | null;
   metadata: Record<string, unknown> | null;
+  created_at?: string | null;
 }
 
 export interface BackfillDeps {
@@ -39,16 +46,38 @@ export interface BackfillResult {
 export function defaultBackfillDeps(): BackfillDeps {
   return {
     fetchRows: async (userId) => {
-      let query = supabaseAdmin
-        .from('chat_messages')
-        .select('id, user_id, session_id, content, metadata')
-        .eq('role', 'user')
-        .like('content', '%(This happened on %')
-        .limit(1000);
-      if (userId) query = query.eq('user_id', userId);
-      const { data, error } = await query;
-      if (error) throw error;
-      return (data ?? []) as BackfillRow[];
+      // Candidate shapes (see importOccurredAtInference): the explicit
+      // suffix, known year-prefixed import stories, and any year-prefixed
+      // entry carrying email/ChatGPT/social import provenance. Each query
+      // is caller-scoped when userId is set; results dedupe by id and the
+      // pure inference re-checks every row before it becomes a candidate.
+      const contentPatterns = [
+        '%(This happened on %',
+        'In %, my email history shows%',
+        'In %, my ChatGPT%',
+        'In %, my % posts show%',
+      ];
+      const byId = new Map<string, BackfillRow>();
+      const collect = async (build: (query: any) => any) => {
+        let query = supabaseAdmin
+          .from('chat_messages')
+          .select('id, user_id, session_id, content, metadata, created_at')
+          .eq('role', 'user')
+          .limit(1000);
+        if (userId) query = query.eq('user_id', userId);
+        const { data, error } = await build(query);
+        if (error) throw error;
+        for (const row of (data ?? []) as BackfillRow[]) byId.set(row.id, row);
+      };
+      for (const pattern of contentPatterns) {
+        await collect((query) => query.like('content', pattern));
+      }
+      await collect((query) =>
+        query
+          .like('content', 'In ____,%')
+          .filter('metadata->>source', 'like', 'import%'),
+      );
+      return [...byId.values()];
     },
     updateMetadata: async (id, metadata) => {
       const { error } = await supabaseAdmin
@@ -80,9 +109,12 @@ export async function runBackfillImportOccurredAt(
   const apply = opts.apply === true;
   const rows = await deps.fetchRows(opts.userId);
   const candidates = rows.flatMap((row) => {
-    const match = IMPORT_OCCURRED_SUFFIX.exec(row.content ?? '');
-    if (!match || row.metadata?.occurredAt) return [];
-    return [{ row, occurredAt: `${match[1]}T00:00:00.000Z` }];
+    if (row.metadata?.occurredAt) return [];
+    const occurredAt = inferImportOccurredAt(row.content, row.metadata);
+    if (!occurredAt) return [];
+    // Never move an entry forward past the day it was actually recorded.
+    if (row.created_at && occurredAt > row.created_at) return [];
+    return [{ row, occurredAt }];
   });
 
   const result: BackfillResult = {

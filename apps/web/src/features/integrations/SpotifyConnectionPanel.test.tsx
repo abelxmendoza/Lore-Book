@@ -82,4 +82,62 @@ describe('SpotifyConnectionPanel', () => {
       expect.anything(),
     );
   });
+  it('shows a preview failure next to the button instead of silently returning', async () => {
+    fetchJson.mockImplementation(async (url: string) => {
+      if (url === '/api/integrations/spotify/status') {
+        return { configured: true, connected: true, username: 'Marcus', status: 'connected' };
+      }
+      if (url === '/api/integrations/spotify/playlists') {
+        return { playlists: [ownPlaylist], excludedCount: 0, libraryTotal: 1 };
+      }
+      if (url === '/api/integrations/spotify/preview') {
+        throw new Error('Spotify API failed: 403');
+      }
+      return {};
+    });
+
+    render(<SpotifyConnectionPanel />);
+    await userEvent.click(await screen.findByLabelText(/select blue screen/i));
+    await userEvent.click(screen.getByRole('button', { name: /preview 1 selected/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Spotify API failed: 403');
+    // Selection and button survive so the user can retry.
+    expect(screen.getByRole('button', { name: /preview 1 selected/i })).toBeInTheDocument();
+  });
+
+  it('shows the metadata-only warning when Spotify refuses the track list', async () => {
+    fetchJson.mockImplementation(async (url: string) => {
+      if (url === '/api/integrations/spotify/status') {
+        return { configured: true, connected: true, username: 'Marcus', status: 'connected' };
+      }
+      if (url === '/api/integrations/spotify/playlists') {
+        return { playlists: [ownPlaylist], excludedCount: 0, libraryTotal: 1 };
+      }
+      if (url === '/api/integrations/spotify/preview') {
+        return {
+          previews: [
+            {
+              playlist: ownPlaylist,
+              trackCount: 12,
+              start: null,
+              end: null,
+              rangeLabel: 'Undated',
+              sampleTracks: [],
+              entryText: 'chapter',
+              trackFetchWarning:
+                'Spotify would not return the track list. Previewing from playlist metadata only — date range unavailable.',
+            },
+          ],
+        };
+      }
+      return {};
+    });
+
+    render(<SpotifyConnectionPanel />);
+    await userEvent.click(await screen.findByLabelText(/select blue screen/i));
+    await userEvent.click(screen.getByRole('button', { name: /preview 1 selected/i }));
+    expect(
+      await screen.findByText(/Previewing from playlist metadata only/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/12 tracks/)).toBeInTheDocument();
+  });
 });

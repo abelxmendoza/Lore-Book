@@ -9,6 +9,11 @@
  *
  * Date ranges come from track `added_at` values (earliest = chapter
  * start, latest = chapter end), not from titles or guesses.
+ *
+ * Spotify's Feb 2026 Web API changes renamed playlist `tracks` to
+ * `items` (summary `items.total`, entries `items[].item`) and removed
+ * GET /playlists/{id}/tracks in favour of /items for new apps. Both
+ * shapes are mapped here so older apps keep working too.
  */
 
 export type SpotifyPlaylistSummary = {
@@ -45,6 +50,12 @@ export type PlaylistPreview = {
   end: string | null;
   rangeLabel: string;
   sampleTracks: Array<{ name: string; artists: string; addedAt: string | null }>;
+  /**
+   * Set when Spotify would not return the track list: the preview is
+   * built from playlist metadata only and the date range is unavailable.
+   * Never silently dropped — the UI shows it next to the chapter.
+   */
+  trackFetchWarning: string | null;
   /** Deterministic lore entry text; invents nothing beyond Spotify data. */
   entryText: string;
   /** ISO timestamp for import occurredAt (earliest added_at). */
@@ -179,7 +190,7 @@ function cleanDescription(raw: string): string {
 export function buildPlaylistPreview(
   playlist: SpotifyPlaylistSummary,
   tracks: SpotifyTrackAdd[],
-  options?: { correctedTitle?: string },
+  options?: { correctedTitle?: string; trackFetchWarning?: string },
 ): PlaylistPreview {
   const { start, end, earliestIso } = dateRangeFromAddedAt(tracks);
   const label = rangeLabel(start, end);
@@ -196,9 +207,16 @@ export function buildPlaylistPreview(
     addedAt: t.addedAt,
   }));
 
+  const trackFetchWarning = options?.trackFetchWarning ?? null;
+  // Metadata-only preview: Spotify's own count beats claiming 0 tracks.
+  const trackCount = tracks.length > 0 ? tracks.length : playlist.trackTotal;
   const lines = [
     `Spotify playlist chapter: "${title}" (${label}).`,
-    `I created this playlist on Spotify${start ? ` and added tracks to it from ${start} to ${end}` : ''}. It has ${tracks.length} track${tracks.length === 1 ? '' : 's'}.`,
+    trackFetchWarning
+      ? `I created this playlist on Spotify. Spotify would not return its track list, so the date range is unavailable.${
+          trackCount > 0 ? ` Spotify lists ${trackCount} track${trackCount === 1 ? '' : 's'} in it.` : ''
+        }`
+      : `I created this playlist on Spotify${start ? ` and added tracks to it from ${start} to ${end}` : ''}. It has ${tracks.length} track${tracks.length === 1 ? '' : 's'}.`,
   ];
   if (description) lines.push(`Playlist description: ${description}`);
   if (sampleTracks.length) {
@@ -212,7 +230,8 @@ export function buildPlaylistPreview(
 
   return {
     playlist,
-    trackCount: tracks.length,
+    trackCount,
+    trackFetchWarning,
     start,
     end,
     rangeLabel: label,
@@ -220,6 +239,20 @@ export function buildPlaylistPreview(
     entryText: lines.join('\n'),
     occurredAt: earliestIso,
   };
+}
+
+/**
+ * Track count across API shapes. Feb 2026+: `items.total` is current and
+ * legacy `tracks.total` may be null or stale (0); older apps only send
+ * `tracks.total`. Prefer items, fall back to tracks / track_count.
+ */
+export function playlistTrackTotal(raw: any): number {
+  if (typeof raw?.items?.total === 'number') return raw.items.total;
+  if (typeof raw?.tracks?.total === 'number') return raw.tracks.total;
+  if (typeof raw?.track_count === 'number') return raw.track_count;
+  if (Array.isArray(raw?.items?.items)) return raw.items.items.length;
+  if (Array.isArray(raw?.tracks?.items)) return raw.tracks.items.length;
+  return 0;
 }
 
 /** Map a raw Spotify API playlist object to a summary; null when unusable. */
@@ -234,7 +267,7 @@ export function toPlaylistSummary(raw: any): SpotifyPlaylistSummary | null {
     ownerDisplayName: typeof raw.owner?.display_name === 'string' ? raw.owner.display_name : '',
     collaborative: raw.collaborative === true,
     isPublic: typeof raw.public === 'boolean' ? raw.public : null,
-    trackTotal: typeof raw.tracks?.total === 'number' ? raw.tracks.total : 0,
+    trackTotal: playlistTrackTotal(raw),
     url:
       typeof raw.external_urls?.spotify === 'string'
         ? raw.external_urls.spotify
@@ -244,7 +277,8 @@ export function toPlaylistSummary(raw: any): SpotifyPlaylistSummary | null {
 }
 
 export function toTrackAdd(raw: any): SpotifyTrackAdd | null {
-  const track = raw?.track;
+  // Feb 2026+: entries carry `item`; older shape carries `track`.
+  const track = raw?.item ?? raw?.track;
   if (!track || typeof track.name !== 'string') return null;
   return {
     addedAt: typeof raw.added_at === 'string' ? raw.added_at : null,

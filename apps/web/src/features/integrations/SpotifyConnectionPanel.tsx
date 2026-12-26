@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, CheckCircle2, Link2, Loader2, Music2, Unlink } from 'lucide-react';
 
 import { fetchJson } from '../../lib/api';
@@ -30,6 +30,8 @@ type Preview = {
   rangeLabel: string;
   sampleTracks: Array<{ name: string; artists: string }>;
   entryText: string;
+  /** Metadata-only preview: Spotify refused the track list. */
+  trackFetchWarning?: string | null;
 };
 
 // Preview/import fetch track lists server-side; give them minutes, not 30s.
@@ -41,6 +43,11 @@ export function SpotifyConnectionPanel() {
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Preview/import errors render next to their button (and scroll into
+  // view) — the panel-top error slot is off-screen after selecting from
+  // a long playlist list, which read as "Preview silently did nothing".
+  const [actionError, setActionError] = useState<string | null>(null);
+  const actionErrorRef = useRef<HTMLDivElement | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [playlists, setPlaylists] = useState<OwnPlaylist[]>([]);
   const [excludedCount, setExcludedCount] = useState(0);
@@ -48,6 +55,12 @@ export function SpotifyConnectionPanel() {
   const [previews, setPreviews] = useState<Preview[]>([]);
   const [approved, setApproved] = useState<Set<string>>(new Set());
   const [correctedTitles, setCorrectedTitles] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (actionError) {
+      actionErrorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    }
+  }, [actionError]);
 
   const loadPlaylists = useCallback(async () => {
     const data = await fetchJson<{ playlists: OwnPlaylist[]; excludedCount: number }>(
@@ -144,6 +157,7 @@ export function SpotifyConnectionPanel() {
   const preview = async () => {
     setWorking(true);
     setError(null);
+    setActionError(null);
     setMessage(null);
     try {
       const data = await fetchJson<{ previews: Preview[] }>(
@@ -154,7 +168,9 @@ export function SpotifyConnectionPanel() {
       setPreviews(data.previews);
       setApproved(new Set(data.previews.map((p) => p.playlist.id)));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not preview playlists.');
+      setActionError(
+        err instanceof Error ? err.message : 'Could not preview playlists. Nothing was imported.',
+      );
     } finally {
       setWorking(false);
     }
@@ -163,6 +179,7 @@ export function SpotifyConnectionPanel() {
   const importApproved = async () => {
     setWorking(true);
     setError(null);
+    setActionError(null);
     try {
       const items = previews
         .filter((p) => approved.has(p.playlist.id))
@@ -184,7 +201,7 @@ export function SpotifyConnectionPanel() {
       setPreviews([]);
       setSelected(new Set());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not import playlists.');
+      setActionError(err instanceof Error ? err.message : 'Could not import playlists.');
     } finally {
       setWorking(false);
     }
@@ -279,7 +296,9 @@ export function SpotifyConnectionPanel() {
                       className="inline-flex items-center gap-2 rounded-lg bg-emerald-500/90 px-3 py-1.5 text-sm font-medium text-black disabled:opacity-50"
                     >
                       {working && <Loader2 className="h-4 w-4 animate-spin" />}
-                      Preview {selected.size > 0 ? `${selected.size} ` : ''}selected
+                      {working
+                        ? 'Previewing…'
+                        : `Preview ${selected.size > 0 ? `${selected.size} ` : ''}selected`}
                     </button>
                     <button
                       type="button"
@@ -290,6 +309,15 @@ export function SpotifyConnectionPanel() {
                       <Unlink className="h-4 w-4" /> Disconnect
                     </button>
                   </div>
+                  {actionError && (
+                    <div
+                      ref={actionErrorRef}
+                      role="alert"
+                      className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-sm text-red-300"
+                    >
+                      {actionError}
+                    </div>
+                  )}
                 </>
               ) : (
                 <>
@@ -318,11 +346,20 @@ export function SpotifyConnectionPanel() {
                         </label>
                         <p className="mt-1 text-white/50">
                           {item.trackCount} tracks
-                          {item.start ? ` · added ${item.start} to ${item.end}` : ' · no track dates'}
+                          {item.start
+                            ? ` · added ${item.start} to ${item.end}`
+                            : item.trackFetchWarning
+                              ? ' · date range unavailable'
+                              : ' · no track dates'}
                           {item.sampleTracks.length
                             ? ` · starts with ${item.sampleTracks[0].name}${item.sampleTracks[0].artists ? ` by ${item.sampleTracks[0].artists}` : ''}`
                             : ''}
                         </p>
+                        {item.trackFetchWarning && (
+                          <p role="alert" className="mt-1 text-amber-300/90">
+                            {item.trackFetchWarning}
+                          </p>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -345,6 +382,15 @@ export function SpotifyConnectionPanel() {
                       Back to playlists
                     </button>
                   </div>
+                  {actionError && (
+                    <div
+                      ref={actionErrorRef}
+                      role="alert"
+                      className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-sm text-red-300"
+                    >
+                      {actionError}
+                    </div>
+                  )}
                 </>
               )}
             </div>

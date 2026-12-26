@@ -20,6 +20,7 @@
  * Partial failure never fails the batch: each entry reports its own status.
  */
 
+import { inferImportOccurredAt } from './importOccurredAtInference';
 import { assessTruthBatch, type TruthAssessment } from './truthGate';
 
 export const MAX_IMPORT_ENTRIES = 200;
@@ -196,7 +197,13 @@ export async function importLoreEntries(
       continue;
     }
 
-    const occurredAt = normalizeOccurredAt(entry.occurredAt);
+    // Agents ingesting importer stories via MCP sometimes omit occurredAt;
+    // a year-prefixed import story ("In 2009, my email history shows …")
+    // still carries its year, so infer Jan 1 of that year instead of
+    // bucketing the entry at import day.
+    const occurredAt =
+      normalizeOccurredAt(entry.occurredAt) ??
+      inferImportOccurredAt(text, { source: entry.source ?? '' });
     const finalText = occurredAt
       ? `${text}\n\n(This happened on ${occurredAt.slice(0, 10)}.)`
       : text;
