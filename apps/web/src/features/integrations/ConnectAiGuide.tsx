@@ -44,6 +44,13 @@ export function lorebookAgentSetupPrompt(url: string = lorebookMcpUrl()): string
     'then verify by searching my lore and showing me one thing you found.',
     'Follow https://lorebookai.com/agent-onboarding/SKILL.md for the setup steps',
     'and the read-before-you-write ritual. Never ask me for a password or token.',
+    'Then help me collect my lore automatically: check what is missing, guide me',
+    'through one export at a time (ChatGPT, Gmail Takeout, socials, Spotify',
+    'playlists, Maps Timeline), have me drop the whole file into Import Lore',
+    'as-is even if it is gigabytes, preview the dated stories with me, and',
+    'import only what I approve with its provenance tag. High-confidence lore',
+    'auto-accepts; contradictions keep both sides and go to my review queue —',
+    'never overwrite my lore or present a guess as fact.',
   ].join(' ');
 }
 
@@ -227,8 +234,10 @@ export function ConnectAiGuide() {
             </p>
             <p className="mt-1 text-xs leading-relaxed text-white/50">
               For an AI that can set itself up. It fetches LoreBook's agent
-              onboarding skill, adds the connector, and walks you through
-              approving access — there is no API key to paste.
+              onboarding skill, adds the connector, walks you through
+              approving access — there is no API key to paste — then helps
+              collect your lore from ChatGPT, Gmail, socials, Spotify, and
+              Maps Timeline, previewing everything with you first.
             </p>
             <div className="mt-2 flex items-start gap-2 rounded-lg border border-white/10 bg-black/30 px-3 py-2">
               <code className="min-w-0 flex-1 text-xs leading-relaxed text-white/85">

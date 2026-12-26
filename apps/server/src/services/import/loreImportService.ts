@@ -20,6 +20,8 @@
  * Partial failure never fails the batch: each entry reports its own status.
  */
 
+import { assessTruthBatch, type TruthAssessment } from './truthGate';
+
 export const MAX_IMPORT_ENTRIES = 200;
 export const MAX_IMPORT_ENTRY_CHARS = 20_000;
 
@@ -39,11 +41,17 @@ export type LoreImportEntryResult = {
   /** Machine-readable detail: 'empty' | 'too_long' | 'duplicate' | 'persist_failed'. */
   reason?: string;
   messageId?: string;
+  /**
+   * Truth gate verdict: high-confidence lore auto-accepts; contradictions
+   * and low-confidence inference are preserved as-is and flagged
+   * review_later for the Memory Review Queue. Never an overwrite.
+   */
+  truth?: TruthAssessment;
 };
 
 export type LoreImportResult = {
   results: LoreImportEntryResult[];
-  counts: { created: number; merged: number; failed: number; total: number };
+  counts: { created: number; merged: number; failed: number; total: number; review: number };
 };
 
 export class LoreImportGateError extends Error {
@@ -169,6 +177,11 @@ export async function importLoreEntries(
     throw new LoreImportGateError();
   }
 
+  // Batch truth check up front: contradictions flag each other for later
+  // review without blocking or rewriting anything in the batch.
+  const truth = assessTruthBatch(
+    entries.map((e) => ({ text: e.text, source: sanitizeSource(e.source) })),
+  );
   const results: LoreImportEntryResult[] = [];
   const seenInBatch = new Map<string, string | undefined>();
 
@@ -201,7 +214,7 @@ export async function importLoreEntries(
       const existingId = await deps.findExistingMessageId(userId, finalText);
       if (existingId) {
         seenInBatch.set(finalText, existingId);
-        results.push({ index, status: 'merged', reason: 'duplicate', messageId: existingId });
+        results.push({ index, status: 'merged', reason: 'duplicate', messageId: existingId, truth: truth[index] });
         continue;
       }
       const messageId = await deps.ingestText(userId, finalText, {
@@ -213,14 +226,17 @@ export async function importLoreEntries(
         continue;
       }
       seenInBatch.set(finalText, messageId);
-      results.push({ index, status: 'created', messageId });
+      results.push({ index, status: 'created', messageId, truth: truth[index] });
     } catch {
       // One bad entry must not fail the batch.
       results.push({ index, status: 'failed', reason: 'persist_failed' });
     }
   }
 
-  const counts = { created: 0, merged: 0, failed: 0, total: results.length };
-  for (const r of results) counts[r.status] += 1;
+  const counts = { created: 0, merged: 0, failed: 0, total: results.length, review: 0 };
+  for (const r of results) {
+    counts[r.status] += 1;
+    if (r.truth?.decision === 'review_later') counts.review += 1;
+  }
   return { results, counts };
 }
