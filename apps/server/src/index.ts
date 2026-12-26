@@ -25,6 +25,7 @@ import { registerRoutes, getDisabledRoutePaths } from './routes/routeRegistry';
 import { runtimeRouter } from './routes/runtime';
 import { handleStripeWebhook } from './routes/subscription';
 import { handleOpenAiWebhook } from './routes/openaiWebhooks';
+import { handleSupabaseNewUserWebhook } from './routes/supabaseNewUserWebhook';
 import { setupSwagger } from './swagger';
 import { requestIdMiddleware } from './utils/requestId';
 import { performSecurityCheck } from './utils/securityCheck';
@@ -171,6 +172,16 @@ app.post(
   tieredRateLimit,
   express.raw({ type: 'application/json' }),
   handleOpenAiWebhook
+);
+
+// Supabase new-user webhook: auth.users INSERT -> founder alert email via Resend
+// (opt-in via SUPABASE_NEW_USER_WEBHOOK_SECRET + RESEND_API_KEY + NEW_USER_ALERT_EMAIL;
+// setup in docs/new-user-alert.md)
+app.post(
+  '/api/webhooks/supabase/new-user',
+  tieredRateLimit,
+  express.raw({ type: 'application/json' }),
+  handleSupabaseNewUserWebhook
 );
 
 // Request size limits — larger in development, and a dedicated large limit for

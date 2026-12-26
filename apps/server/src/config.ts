@@ -86,6 +86,14 @@ type EnvConfig = {
   openAiUseInputTokenCountApi: boolean;
   /** Webhook signing secret from OpenAI dashboard (for background response events). */
   openAiWebhookSecret?: string;
+  /** Shared secret for the Supabase auth.users INSERT webhook (new-user alert). */
+  supabaseNewUserWebhookSecret?: string;
+  /** Resend API key for transactional alert email (new-user alert). */
+  resendApiKey?: string;
+  /** Inbox that receives a new-user alert email on every signup. */
+  newUserAlertEmail?: string;
+  /** From header for new-user alerts; defaults to noreply@lorebookai.com. */
+  newUserAlertFrom?: string;
   /** Admin-only OpenAI shell + skills agent (Responses API). */
   openAiSkillsAgentEnabled: boolean;
   /** Model for hosted shell + skills agent runs. */
@@ -231,6 +239,10 @@ export const config: EnvConfig = {
         : undefined,
   openAiUseInputTokenCountApi: process.env.OPENAI_USE_INPUT_TOKEN_COUNT !== 'false',
   openAiWebhookSecret: process.env.OPENAI_WEBHOOK_SECRET,
+  supabaseNewUserWebhookSecret: process.env.SUPABASE_NEW_USER_WEBHOOK_SECRET,
+  resendApiKey: process.env.RESEND_API_KEY,
+  newUserAlertEmail: process.env.NEW_USER_ALERT_EMAIL,
+  newUserAlertFrom: process.env.NEW_USER_ALERT_FROM,
   openAiSkillsAgentEnabled: process.env.OPENAI_SKILLS_AGENT_ENABLED === 'true',
   openAiAgentModel:
     process.env.OPENAI_AGENT_MODEL ??
