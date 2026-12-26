@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>LoreBook trailer versions</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+ body{margin:0;background:#07040d;color:#f4eefc;font:16px/1.5 system-ui,sans-serif;padding:32px}
+ h1{margin:0 0 4px} .sub{color:#b9a6d6;margin-bottom:24px}
+ .bar{display:flex;gap:12px;margin-bottom:20px;align-items:center;flex-wrap:wrap}
+ button{background:#8f3dff;color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:600;cursor:pointer}
+ .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(520px,1fr));gap:24px}
+ .card{background:#140c22;border:1px solid #3b2a5a;border-radius:16px;padding:16px}
+ video{width:100%;border-radius:10px;background:#000} .meta{color:#b9a6d6;font-size:14px}
+ .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid #6b4fa0;margin-left:6px}
+ ul{margin:6px 0 0 18px;padding:0} table{width:100%;font-size:13px;border-collapse:collapse;margin-top:8px} td{padding:3px 6px;border-top:1px solid #2a1d40;vertical-align:top}
+</style></head><body>
+<h1>LoreBook trailer versions</h1>
+<div class="sub">Every iteration, side by side. Open this file from a local clone (or the project files) to replay them.</div>
+<div class="bar"><button id="playAll">▶ Play all in sync</button><button id="pauseAll">❚❚ Pause all</button><button id="restart">⟲ Restart all</button></div>
+<div class="grid" id="grid"></div>
+<script>
+fetch('versions.json').then(r=>r.json()).then(vs=>{
+  const g=document.getElementById('grid');
+  for(const v of vs){
+    const c=document.createElement('div');c.className='card';
+    c.innerHTML=`<h2 style="margin:0 0 4px">${v.title}<span class="tag">${v.status}</span></h2>
+      <div class="meta">${v.date} · ${v.length}</div>
+      <video controls preload="metadata" poster="${v.id}/poster.jpg" src="${v.id}/lorebook-trailer.mp4"></video>
+      <p>${v.summary}</p>
+      ${v.keep.length?`<b>Keep</b><ul>${v.keep.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}
+      ${v.drop.length?`<b>Weak spots</b><ul>${v.drop.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}
+      ${v.scenes?`<table>${v.scenes.map(s=>`<tr><td>${s[0]}</td><td><b>${s[1]}</b></td><td>${s[2]}</td></tr>`).join('')}</table>`:''}
+      <p class="meta"><a style="color:#c9a7ff" href="${v.id}/contact-sheet.jpg">contact sheet</a></p>`;
+    g.appendChild(c);
+  }
+});
+const all=()=>[...document.querySelectorAll('video')];
+playAll.onclick=()=>all().forEach(v=>v.play());
+pauseAll.onclick=()=>all().forEach(v=>v.pause());
+restart.onclick=()=>all().forEach(v=>{v.currentTime=0;v.play()});
+</script></body></html>
