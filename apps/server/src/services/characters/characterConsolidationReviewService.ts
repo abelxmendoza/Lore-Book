@@ -154,8 +154,13 @@ export function isFlaggedSelf(row: ConsolidationCharacterRow): boolean {
 /** Card named like a pronoun ("You", "Me") — a likely duplicate of the user. */
 export function isSelfNamed(row: ConsolidationCharacterRow): boolean {
   if (isFlaggedSelf(row)) return false;
-  const name = normalizeForMatching(row.name ?? '');
-  return SELF_NAMES.has(name) || /^(?:also|and|but|so|then|well|just|or|plus)\s+you$/.test(name);
+  const raw = (row.name ?? '').trim();
+  const name = normalizeForMatching(raw);
+  if (SELF_NAMES.has(name)) return true;
+  if (/^(?:also|and|but|so|then|well|just|or|plus)\s+you$/.test(name)) return true;
+  // "You (Sam)" / "Me - Sam": pronoun head with a parenthetical or
+  // dash suffix is still a self card, not a distinct person named Sam.
+  return /^(?:you|me|myself|self)\s*(?:\([^)]*\)|[-\u2013\u2014:]\s*.+)$/i.test(raw);
 }
 
 function metaString(value: unknown): string | null {
@@ -277,18 +282,29 @@ export function scoreConsolidationPair(
     const namedRow = leftTitleRole ? right : left;
     const titleRole = (leftTitleRole ?? rightTitleRole)!;
     const namedRole = kinshipRoleKey(namedRow.name ?? '') ?? kinshipRoleEvidence(namedRow);
-    if (namedRole !== titleRole) return null;
+    // "Mom" carrying alias "Ana Ortiz" vs the Ana Ortiz card: the title
+    // card itself names the person, even when the named card has no
+    // recorded kinship role. That is stronger than role evidence alone
+    // and must not fall through to generic alias scoring (which
+    // downgrades kinship-context alias overlap to keep-separate).
+    const titleAliasNamesPerson = (titleRow.alias ?? []).some(
+      (a) => a && normalizeNameKey(a) === normalizeNameKey(namedRow.name),
+    );
+    const namedAliasIsTitle = (namedRow.alias ?? []).some(
+      (a) => a && kinshipRoleKey(a) === titleRole,
+    );
+    if (namedRole !== titleRole && !titleAliasNamesPerson && !namedAliasIsTitle) return null;
     const bothTitles = Boolean(leftTitleRole && rightTitleRole);
     const evidence = emptyEvidence();
-    evidence.explicitSamePersonAssertion = 0.7;
+    evidence.explicitSamePersonAssertion = titleAliasNamesPerson ? 0.92 : 0.7;
     return {
       left,
       right,
       queue_kind: 'kinship_title',
       suggested_target_id: bothTitles ? undefined : namedRow.id,
       match_type: 'descriptor',
-      confidence: 0.78,
-      identityLikelihood: 0.78,
+      confidence: titleAliasNamesPerson ? 0.9 : 0.78,
+      identityLikelihood: titleAliasNamesPerson ? 0.9 : 0.78,
       recommendation: 'needs_identity_review',
       reason: bothTitles
         ? `Both cards are kinship titles for the same role (${titleRole}).`
@@ -302,6 +318,38 @@ export function scoreConsolidationPair(
       evidence,
       actions: ['merge', 'keep_separate', 'mark_distinct_people'],
     };
+  }
+
+  // ── Same given name, conflicting kinship roles ───────────────────────
+  // Cousin Ana and mother Ana Ortiz share a first name but are different
+  // people. Queue as keep-separate with the conflict named, never as a
+  // merge candidate from alias/given-name overlap.
+  const leftRole = kinshipRoleEvidence(left);
+  const rightRole = kinshipRoleEvidence(right);
+  if (leftRole && rightRole && leftRole !== rightRole) {
+    const shared = [...identityTokens(left)].filter((t) => identityTokens(right).has(t));
+    if (shared.length > 0) {
+      const evidence = emptyEvidence();
+      evidence.sharedGivenNameOnly = 0.85;
+      evidence.conflictingRolePenalty = 0.95;
+      return {
+        left,
+        right,
+        queue_kind: 'standard' as const,
+        match_type: 'shared_given_name',
+        confidence: 0.15,
+        identityLikelihood: 0.08,
+        recommendation: 'keep_separate',
+        reason: `Shared name (${shared.join(', ')}), but recorded as different kinship roles (${leftRole} vs ${rightRole}) — likely different people.`,
+        reasonCode: 'SHARED_GIVEN_NAME_DISTINCT_IDENTITIES',
+        explanation: [
+          `“${left.name}” is recorded as your ${leftRole}; “${right.name}” as your ${rightRole}.`,
+          'Confirm they are distinct so relationships stop conflating them. Nothing merges automatically.',
+        ],
+        evidence,
+        actions: ['keep_separate', 'mark_distinct_people', 'needs_identity_review'],
+      };
+    }
   }
 
   const evidence = emptyEvidence();

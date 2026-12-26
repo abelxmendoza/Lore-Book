@@ -42,6 +42,9 @@ export type EraStoryCuration = {
   sortOrder: number | null;
   correctedTitle: string | null;
   correctedSummary: string | null;
+  /** Names the user confirmed are NOT theirs (e.g. a followed playlist);
+   * stripped from canonical era/chapter titles and summaries. */
+  excludedTitles: string[];
   updatedAt: string | null;
 };
 
@@ -50,6 +53,7 @@ export const EMPTY_CURATION: EraStoryCuration = {
   sortOrder: null,
   correctedTitle: null,
   correctedSummary: null,
+  excludedTitles: [],
   updatedAt: null,
 };
 
@@ -156,6 +160,21 @@ export function normalizePlaylists(
   return out;
 }
 
+export function normalizeExcludedTitles(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const title = cleanText(item, 120);
+    const key = title.toLowerCase();
+    if (!title || seen.has(key)) continue;
+    seen.add(key);
+    out.push(title);
+    if (out.length >= 24) break;
+  }
+  return out;
+}
+
 export function readCuration(metadata: Record<string, unknown> | null | undefined): EraStoryCuration {
   const raw = metadata?.curation;
   if (!raw || typeof raw !== 'object') return { ...EMPTY_CURATION, playlists: [] };
@@ -171,6 +190,7 @@ export function readCuration(metadata: Record<string, unknown> | null | undefine
     sortOrder: typeof c.sortOrder === 'number' && Number.isFinite(c.sortOrder) ? c.sortOrder : null,
     correctedTitle: cleanText(c.correctedTitle, 200) || null,
     correctedSummary: cleanText(c.correctedSummary, 4000) || null,
+    excludedTitles: normalizeExcludedTitles(c.excludedTitles),
     updatedAt: cleanText(c.updatedAt, 40) || null,
   };
 }
@@ -185,7 +205,7 @@ export function preserveCuration<T extends { title: string; summary: string; met
   existing: { metadata?: Record<string, unknown> | null } | null | undefined,
 ): T {
   const curation = readCuration(existing?.metadata ?? null);
-  if (!curation.updatedAt && curation.playlists.length === 0) return payload;
+  if (!curation.updatedAt && curation.playlists.length === 0 && curation.excludedTitles.length === 0) return payload;
   return {
     ...payload,
     title: curation.correctedTitle ?? payload.title,
@@ -220,6 +240,7 @@ export type CurationPatch = {
   title?: string;
   summary?: string;
   playlists?: unknown;
+  excludedTitles?: unknown;
 };
 
 async function loadRow(userId: string, kind: CurationKind, id: string) {
@@ -250,6 +271,9 @@ export async function updateCuration(
   const now = new Date().toISOString();
 
   if (patch.playlists !== undefined) curation.playlists = normalizePlaylists(patch.playlists, now);
+  if (patch.excludedTitles !== undefined) {
+    curation.excludedTitles = normalizeExcludedTitles(patch.excludedTitles);
+  }
   const update: Record<string, unknown> = { updated_at: now };
   if (patch.title !== undefined) {
     const title = cleanText(patch.title, 200);

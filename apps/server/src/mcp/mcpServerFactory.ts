@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import {
   mcpGetEntity,
+  mcpGetEras,
   mcpGetRelationships,
   mcpGetTimeline,
   mcpSearchEntities,
@@ -112,6 +113,19 @@ export function createMcpServerForUser(
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async (args) => jsonText(await mcpGetTimeline(ctx, args))
+  );
+
+  server.registerTool(
+    'get_eras',
+    {
+      description:
+        "The user's canonical life eras/chapters in chronological order: deduped, corrected titles, chapters attached, only playlists they created. Call this first for 'what chapters/eras of my life do you know?' instead of stitching search results together.",
+      inputSchema: {
+        _version: z.string().optional(),
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    },
+    async (args) => jsonText(await mcpGetEras(ctx, args))
   );
 
   server.registerTool(
