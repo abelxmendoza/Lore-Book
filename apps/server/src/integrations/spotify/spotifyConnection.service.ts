@@ -145,7 +145,10 @@ function webReturnUrl(returnTo = '/settings/integrations'): string {
     /\/$/,
     '',
   );
-  const path = returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/settings/integrations';
+  const path =
+    returnTo.startsWith('/') && !returnTo.startsWith('//') && !returnTo.includes('\\')
+      ? returnTo
+      : '/settings/integrations';
   return `${root}${path}`;
 }
 
@@ -267,10 +270,17 @@ async function getValidAccessToken(
 
 async function spotifyGet(accessToken: string, url: string): Promise<any> {
   const parsed = new URL(url);
-  if (parsed.protocol !== 'https:' || parsed.hostname !== 'api.spotify.com') {
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.hostname !== 'api.spotify.com' ||
+    !parsed.pathname.startsWith('/v1/')
+  ) {
     throw new Error('Refusing non-Spotify API URL');
   }
-  const response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  // Fetch the reconstructed URL from validated parts only — pagination
+  // `next` values come from the remote API and are never fetched raw.
+  const safeUrl = `https://api.spotify.com${parsed.pathname}${parsed.search}`;
+  const response = await fetch(safeUrl, { headers: { Authorization: `Bearer ${accessToken}` } });
   if (response.status === 429) {
     const retryAfter = response.headers.get('retry-after');
     throw new Error(`Spotify rate limit hit${retryAfter ? ` — retry after ${retryAfter}s` : ''}.`);
