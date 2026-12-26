@@ -159,5 +159,8 @@ describe('normalizeOccurredAt', () => {
     expect(normalizeOccurredAt('not-a-date')).toBeUndefined();
     expect(normalizeOccurredAt('2999-01-01')).toBeUndefined();
     expect(normalizeOccurredAt('2022-03-04')).toBe('2022-03-04T00:00:00.000Z');
+    // Impossible dates reject instead of rolling over (2021-02-31 -> Mar 3).
+    expect(normalizeOccurredAt('2021-02-31')).toBeUndefined();
+    expect(normalizeOccurredAt('2020-02-29')).toBe('2020-02-29T00:00:00.000Z');
   });
 });

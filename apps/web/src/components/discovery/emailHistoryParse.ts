@@ -34,6 +34,8 @@ export type EmailHeader = {
 
 const SECRET_SUBJECT =
   /\b(verification code|security code|one[- ]time|password reset|reset your password|sign[- ]in attempt|security alert|confirm your (email|account)|verify your)\b/i;
+// "Your code is 731204" carries a live code without saying "verification".
+const SECRET_CODE_SUBJECT = /\b(code|otp|pin)\b[^0-9]{0,24}\d{4,8}\b/i;
 
 const CATEGORY_RULES: Array<[EmailCategory, RegExp]> = [
   ['school', /\b(university|college|school|orientation|registration|tuition|semester|course|student)\b/i],
@@ -46,11 +48,34 @@ const CATEGORY_RULES: Array<[EmailCategory, RegExp]> = [
 
 export function classifyEmail(subject: string, from: string): EmailCategory | 'secret' {
   const haystack = `${subject} ${from}`;
-  if (SECRET_SUBJECT.test(haystack)) return 'secret';
+  if (SECRET_SUBJECT.test(haystack) || SECRET_CODE_SUBJECT.test(haystack)) return 'secret';
   for (const [category, rule] of CATEGORY_RULES) {
     if (rule.test(haystack)) return category;
   }
   return 'other';
+}
+
+/** Decode RFC 2047 encoded-words (=?UTF-8?Q?…?= / ?B?…?=) in headers. */
+export function decodeEncodedWords(value: string): string {
+  return value.replace(
+    /=\?([^?]+)\?([bBqQ])\?([^?]*)\?=/g,
+    (whole, charset: string, encoding: string, data: string) => {
+      try {
+        const bytes =
+          encoding.toLowerCase() === 'b'
+            ? Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+            : Uint8Array.from(
+                data.replace(/_/g, ' ').replace(/=([0-9A-Fa-f]{2})/g, (_m, hex: string) =>
+                  String.fromCharCode(parseInt(hex, 16)),
+                ),
+                (c) => c.charCodeAt(0),
+              );
+        return new TextDecoder(charset).decode(bytes);
+      } catch {
+        return whole;
+      }
+    },
+  );
 }
 
 function unfoldHeaders(block: string): Map<string, string> {
@@ -84,8 +109,8 @@ export function parseEmailHeaders(raw: string): EmailHeader[] {
   for (const message of messages) {
     const headerBlock = message.replace(/^\s+/, '').split(/\r?\n\r?\n/, 1)[0];
     const map = unfoldHeaders(headerBlock);
-    const subject = map.get('subject') ?? '';
-    const from = map.get('from') ?? '';
+    const subject = decodeEncodedWords(map.get('subject') ?? '');
+    const from = decodeEncodedWords(map.get('from') ?? '');
     if (!subject && !from) continue;
     const category = classifyEmail(subject, from);
     if (category === 'secret') continue;
@@ -134,7 +159,7 @@ export function emailHeadersToStories(headers: EmailHeader[], source = 'import:e
       const examples = items.slice(0, 3).map((i) => `"${i.subject}"`).join(', ');
       const earliest = items.reduce((a, b) => ((a.date as Date) < (b.date as Date) ? a : b));
       return {
-        text: `In ${year}, my email history shows ${CATEGORY_LABEL[category]} involving ${senders.join(', ')} (${items.length} messages, e.g. ${examples}).`,
+        text: `In ${year}, my email history shows ${CATEGORY_LABEL[category]} involving ${senders.join(', ')} (${items.length} ${items.length === 1 ? 'message' : 'messages'}, e.g. ${examples}).`,
         occurredAt: (earliest.date as Date).toISOString().slice(0, 10),
         source,
       };

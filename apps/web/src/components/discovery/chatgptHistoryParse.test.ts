@@ -97,3 +97,16 @@ describe('chatgptHistoryParse', () => {
     expect(conversations).toHaveLength(2);
   });
 });
+
+describe('secret-only conversations (synthetic finding)', () => {
+  it('a chat whose only user text is a secret does not become lore', () => {
+    const raw = JSON.stringify([
+      conversation('Secret chat', 1712000000, ['my password is hunter2']),
+      conversation('Robot build', 1712000100, ['building a robot prototype']),
+    ]);
+    const { conversations, entries, droppedSecrets } = parseChatGptHistory([raw]);
+    expect(droppedSecrets).toBe(1);
+    expect(conversations.map((c) => c.title)).toEqual(['Robot build']);
+    expect(JSON.stringify(entries)).not.toContain('Secret chat');
+  });
+});

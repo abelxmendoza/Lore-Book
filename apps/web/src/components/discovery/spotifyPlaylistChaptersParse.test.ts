@@ -96,3 +96,17 @@ describe('playlistChaptersToEntries', () => {
     expect(playlistChaptersToEntries(chapters, { createdByUser: true })).toEqual(entries);
   });
 });
+
+describe('impossible calendar dates (synthetic fresh-user finding)', () => {
+  it('rejects Feb 31 / Apr 31 instead of rolling over to Mar 3', () => {
+    const { chapters, rejected } = parseSpotifyPlaylistChapters(
+      [
+        `Feb 31, 2021 | Impossible | ${link('a')}`,
+        `2021-02-31 | Also impossible | ${link('b')}`,
+        `Feb 29, 2020 | Leap day | ${link('c')}`,
+      ].join('\n'),
+    );
+    expect(chapters.map((c) => c.start)).toEqual(['2020-02-29']);
+    expect(rejected).toHaveLength(2);
+  });
+});

@@ -79,6 +79,12 @@ const LINK_RE = /(?:https:\/\/open\.spotify\.com\/[^\s|]+|spotify:playlist:[A-Za
 
 type DateAtom = { iso: string; label: string; precision: 'year' | 'month' | 'day' };
 
+/** Real calendar day? Feb 31 / Apr 31 must reject, not roll over to Mar 3. */
+function isCalendarDay(year: number, month: number, day: number): boolean {
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
+
 function parseAtom(raw: string): DateAtom | null {
   const text = raw.trim().toLowerCase().replace(/\./g, '');
   const iso = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(text);
@@ -86,7 +92,7 @@ function parseAtom(raw: string): DateAtom | null {
     const year = Number(iso[1]);
     const month = iso[2] ? Number(iso[2]) : 1;
     const day = iso[3] ? Number(iso[3]) : 1;
-    if (year < 1950 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+    if (year < 1950 || year > 2100 || month < 1 || month > 12 || !isCalendarDay(year, month, day)) return null;
     const precision = iso[3] ? 'day' : iso[2] ? 'month' : 'year';
     const label =
       precision === 'year' ? `${year}` : precision === 'month' ? `${MONTH_LABEL[month - 1]} ${year}` : `${MONTH_LABEL[month - 1]} ${day}, ${year}`;
@@ -97,7 +103,7 @@ function parseAtom(raw: string): DateAtom | null {
     const month = MONTHS[named[1]];
     const day = named[2] ? Number(named[2]) : 1;
     const year = Number(named[3]);
-    if (year < 1950 || year > 2100 || day < 1 || day > 31) return null;
+    if (year < 1950 || year > 2100 || !isCalendarDay(year, month, day)) return null;
     const precision = named[2] ? 'day' : 'month';
     const label = precision === 'day' ? `${MONTH_LABEL[month - 1]} ${day}, ${year}` : `${MONTH_LABEL[month - 1]} ${year}`;
     return { iso: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`, label, precision };
@@ -171,7 +177,14 @@ export function parseSpotifyPlaylistChapters(raw: string): ParsePlaylistChapters
       const single = SINGLE_RE.exec(rest);
       if (single) {
         start = parseAtom(single[1]);
-        if (start) rest = `${rest.slice(0, single.index)} ${rest.slice(single.index + single[0].length)}`;
+        if (!start && /\d{4}-\d{2}-\d{2}|[a-z]+\.?\s+\d{1,2},?\s+\d{4}/i.test(single[1])) {
+          // Day-precision date that is not a real calendar day (Feb 31).
+          // A bare out-of-range year in a title just stays undated.
+          rejected.push({ line, reason: 'That date is not a real calendar date — check the day and month.' });
+          continue;
+        }
+        if (!start) start = null;
+        rest = `${rest.slice(0, single.index)} ${rest.slice(single.index + single[0].length)}`;
       }
     }
 
