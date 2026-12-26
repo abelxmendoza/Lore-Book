@@ -154,9 +154,11 @@ export function parseChatGptConversations(
 
     const userTexts: string[] = [];
     const seenTexts = new Set<string>();
+    let droppedHere = 0;
     for (const text of userTextsOf(conv)) {
       if (looksLikeSecret(text)) {
         droppedSecrets += 1;
+        droppedHere += 1;
         continue;
       }
       const key = text.toLowerCase();
@@ -165,6 +167,8 @@ export function parseChatGptConversations(
       userTexts.push(text.slice(0, 500));
     }
     if (userTexts.length === 0 && title === 'Untitled chat') continue;
+    // Every user message was a secret: the title alone is not lore.
+    if (userTexts.length === 0 && droppedHere > 0) continue;
 
     // Dedupe the same conversation appearing in overlapping export files.
     const dedupeKey = `${date.toISOString()}|${title.toLowerCase()}|${(userTexts[0] ?? '').toLowerCase()}`;

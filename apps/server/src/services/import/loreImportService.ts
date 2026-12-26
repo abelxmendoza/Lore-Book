@@ -103,6 +103,16 @@ async function defaultDeps(): Promise<LoreImportDeps> {
 /** Normalize a user-supplied occurrence date; invalid/future dates drop. */
 export function normalizeOccurredAt(value?: string): string | undefined {
   if (!value) return undefined;
+  // Date.parse rolls impossible dates over (2021-02-31 -> Mar 3); an
+  // imported story must land on its real date or none, never a shifted one.
+  const isoDay = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+  if (isoDay) {
+    const [y, m, d] = [Number(isoDay[1]), Number(isoDay[2]), Number(isoDay[3])];
+    const check = new Date(Date.UTC(y, m - 1, d));
+    if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) {
+      return undefined;
+    }
+  }
   const t = Date.parse(value);
   if (!Number.isFinite(t) || t > Date.now()) return undefined;
   return new Date(t).toISOString();

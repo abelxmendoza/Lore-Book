@@ -47,3 +47,29 @@ describe('parseEmailHeaders', () => {
     expect(isEmailFile('notes.txt', 'just a memory')).toBe(false);
   });
 });
+
+describe('code subjects and encoded-word headers (synthetic finding)', () => {
+  const raw = [
+    'From a@b Mon Apr  6 10:00:00 2015',
+    'From: Shop <orders@shop.example>',
+    'Subject: Your code is 731204 — order confirmation',
+    'Date: Mon, 06 Apr 2015 10:00:00 -0700',
+    '',
+    'body',
+    '',
+    'From a@b Thu May  7 10:00:00 2015',
+    'From: Cafe Club <hi@cafe.example>',
+    'Subject: =?UTF-8?Q?Welcome_to_Caf=C3=A9_Club?=',
+    'Date: Thu, 07 May 2015 10:00:00 -0700',
+    '',
+    'body',
+  ].join('\n');
+
+  it('drops a live code in the subject and decodes encoded-words', () => {
+    const { headers, entries } = parseEmailHistory(raw);
+    expect(JSON.stringify(entries)).not.toContain('731204');
+    expect(headers.map((h) => h.subject)).toContain('Welcome to Café Club');
+    expect(entries[0].text).toContain('Café Club');
+    expect(entries[0].text).toContain('(1 message,');
+  });
+});
