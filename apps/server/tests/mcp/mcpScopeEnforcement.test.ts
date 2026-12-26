@@ -13,6 +13,7 @@ vi.mock('../../src/mcp/mcpDomainService', () => ({
   mcpGetEntity: vi.fn(async () => ({ ok: true, data: null })),
   mcpGetTimeline: vi.fn(async () => ({ ok: true, data: [] })),
   mcpGetRelationships: vi.fn(async () => ({ ok: true, data: [] })),
+  mcpGetEras: vi.fn(async () => ({ ok: true, data: [] })),
 }));
 
 vi.mock('@supabase/supabase-js', () => ({
@@ -66,7 +67,7 @@ async function listToolNames(ctx: McpAuthContext): Promise<string[]> {
   }
 }
 
-const READ_TOOLS = ['get_entity', 'get_relationships', 'get_timeline', 'list_session_summaries', 'search_entities', 'search_memories'];
+const READ_TOOLS = ['get_entity', 'get_eras', 'get_relationships', 'get_timeline', 'list_session_summaries', 'search_entities', 'search_memories'];
 
 describe('MCP scope enforcement — tool registration', () => {
   beforeEach(() => {
