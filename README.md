@@ -1,4 +1,12 @@
-# Lorekeeper
+# LoreBook
+
+Live: https://lorebookai.com
+
+## Status (Dec 26, 2026)
+
+Active development on `main`. The Dec 25, 2026 build-out (PRs #640-#661) shipped collection importers for Gmail, ChatGPT, Spotify, and Google Maps Timeline, plus eras/chapters, simple privacy controls, character deduplication, a streaming multi-GB mailbox import, an agent playbook with a truth gate, and **Wisp the Lorekeeper**, the ghost mascot. Dec 26 merges added LinkedIn career import (#667), Spotify/Gmail import fixes (#668), and social handles on characters (#669). Imports preview first and only save what you approve; contradictions are kept on both sides for review rather than silently overwritten. No user, revenue, or performance figures are claimed here — none are documented in this repo.
+
+The conversational system inside LoreBook is called Lorekeeper; Wisp is its mascot.
 
 <!-- © 2026 Abel Mendoza — Omega Technologies. All Rights Reserved. -->
 
@@ -78,7 +86,7 @@ Raw messages
    ↓
 Mode Router (classify: EXPERIENCE_INGESTION, ACTION_LOG, MEMORY_RECALL, ...)
    ↓
-Ingestion pipeline (~30 parallel extractors)
+Ingestion pipeline (parallel extractors)
    ↓
 Episode Segmentation (time/entity/location/topic boundaries → episodes table)
    ↓
@@ -95,7 +103,7 @@ Life arcs + chapters (named temporal containers)
    ↓
 Revealed Preference Engine (stated vs revealed behavior from episodes)
    ↓
-Contradiction Engine (proven divergences between stated identity and lived behavior)
+Contradiction Engine (detected divergences between stated identity and lived behavior, kept for review)
    ↓
 Knowledge crystallization (behavioral patterns → durable claims with evidence)
    ↓
@@ -117,7 +125,7 @@ Events are the core biographical unit. Each event is a living memory page — no
 - Continuity layer: entity-named connections to past events ("Sarah appeared in 'Performance Review' 19 days ago")
 - Confidence history: how certainty in the event evolved over time
 
-**Event modal** (`/events` → click any event) surfaces all seven layers in four tabs: Overview, Meaning, Connections, Sources. The Meaning tab is the product differentiator — no other app shows you what you felt and thought at the moment of an event, and how your understanding of it evolved over subsequent conversations.
+**Event modal** (`/events` → click any event) surfaces all seven layers in four tabs: Overview, Meaning, Connections, Sources. The Meaning tab is a core differentiator: it shows what you felt and thought at the moment of an event, and how your understanding of it evolved over subsequent conversations.
 
 **Reflection Timeline:** Every message sent in the event modal chat is saved as a `later_interpretation` narrative account. Open an event in October and say "looking back, this changed everything" in December — both entries appear in chronological sequence. The evolution of interpretation becomes visible.
 
@@ -149,7 +157,7 @@ Two deterministic engines compare what you **say** about yourself with what your
 | Engine | Question it answers | API |
 | ------ | ------------------- | --- |
 | **Revealed Preference** (P2-A) | What do you actually prioritize, based on where you spend time and attention? | `GET /api/revealed-preference` |
-| **Contradiction** (P2-B) | Where does stated identity diverge from revealed behavior — with evidence? | `GET /api/contradictions` |
+| **Contradiction** (P2-B) | Where does stated identity appear to diverge from revealed behavior — with evidence for you to review? | `GET /api/contradictions` |
 
 Both engines are evidence-backed and accusation-free. Contradictions carry severity, confidence, sample episodes, and a lifecycle (`open` → `resolved`). The Discovery Hub surfaces both in dedicated panels.
 
@@ -187,7 +195,7 @@ Pattern matching runs first (<50ms). LLM classification fires only when confiden
 
 ### Ingestion Pipeline
 
-12-step pipeline orchestrating ~30 parallel extractors: entity resolution, relationship detection, event extraction, romantic interaction logging, interest tracking, belief challenge detection, and more. Each extraction writes to the appropriate domain table.
+Pipeline orchestrating parallel extractors: entity resolution, relationship detection, event extraction, romantic interaction logging, interest tracking, belief challenge detection, and more. Each extraction writes to the appropriate domain table.
 
 **Event linkage:** After every event assembly, `event_records` (Mode Router system — emotional/cognitive data) are linked to `resolved_events` (Temporal Assembler system — what happened) via an explicit FK (`resolved_event_id`). This ensures the Meaning Tab has a reliable data path regardless of when the user documented the event. Date-join fallback preserved for backward compatibility.
 
@@ -227,6 +235,10 @@ Hybrid: pgvector similarity + BM25 keyword + entity boosting + temporal scoring 
 Lorekeeper only asserts what it has actually seen you share. It doesn't fabricate memory. It doesn't hallucinate prior conversations. When it doesn't know something, it says so and invites you to share it.
 
 The design principle: one genuinely earned fact is worth more than ten inferred ones. Knowledge builds slowly and honestly.
+
+**Truth gate:** new lore is checked against what is already known. High-confidence first-hand records can auto-accept so collection stays fast; contradictions keep both sides and batch into a review queue you can settle quickly or skip. Review is fast and optional, and lore is never auto-overwritten.
+
+**Eras and chapters:** a life is organized into eras and chapters — for example, Spotify playlists you created can become era chapters with date ranges you can review, correct, and reorder.
 
 **Epistemic honesty:** Every fact carries a truth state (`CANONICAL`, `INFERRED`, `PENDING_VERIFICATION`, …). The UI and chat surface explicit unknowns rather than filling gaps with confident-sounding guesses. The `/what-ai-knows` page lets you audit and export the full record.
 
@@ -302,13 +314,13 @@ overwritten, and a guess is never presented as fact.
 | `user_files` | Canonical registry for uploads; all file ingestion flows through this table |
 | `projects` | Canonical project entities with type, status, tags, and lexical detection |
 | `preference_signals` | Stated vs revealed behavior counts per category (Revealed Preference Engine) |
-| `contradictions` | Proven stated-vs-revealed divergences with severity, evidence, and lifecycle |
+| `contradictions` | Detected stated-vs-revealed divergences with severity, evidence, and lifecycle |
 
 ---
 
 ## Subscriptions & Billing
 
-LoreBook Premium ($20/month) is sold via Stripe with a **7-day free trial** (card collected up front, no charge until the trial ends).
+LoreBook Premium is sold via Stripe with a **7-day free trial** (card collected up front, no charge until the trial ends). Check https://lorebookai.com for current pricing; the price documented when this section was written was $20/month.
 
 - **Flow:** custom Stripe Elements `PaymentElement` — `CheckoutFlow` → `POST /api/subscription/create` → `stripeService.createSubscription` (trial subscription, `default_incomplete`) → client confirms the returned PaymentIntent or, during a trial, the `pending_setup_intent` (the route returns `intentType: 'payment' | 'setup'`).
 - **Sync:** Stripe webhooks at `POST /api/subscription/webhook` (signature-verified) drive `stripeService.handleWebhook`, which keeps the `subscriptions` table in sync for `customer.subscription.*` and `invoice.payment_*`.
@@ -363,9 +375,9 @@ lorekeeper/
 │   │   │   │   ├── eventAssemblyService.ts # assembles resolved_events + links event_records
 │   │   │   │   ├── eventCausalDetector.ts  # LLM-based causal chain detection
 │   │   │   │   ├── eventImpactDetector.ts  # how events affect the user
-│   │   │   │   └── ingestionPipelineClass.ts # 12-step pipeline with continuity detection
+│   │   │   │   └── ingestionPipelineClass.ts # ingestion pipeline with continuity detection
 │   │   │   ├── revealedPreference/         # stated-vs-revealed behavior analysis
-│   │   │   ├── contradiction/              # proven identity/behavior divergences
+│   │   │   ├── contradiction/              # detected identity/behavior divergences
 │   │   │   ├── narrativeContinuityService.ts # entity-named continuity link generation
 │   │   │   ├── eventCandidates/            # recurring scene pattern detection
 │   │   │   ├── eventExtraction/            # 4-layer mode-router extraction (emotions/cognitions/identity)
