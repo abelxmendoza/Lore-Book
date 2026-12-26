@@ -30,6 +30,13 @@ import { invalidateEntityTags } from '../../store/invalidateEntityCache';
 import type { Character } from './CharacterProfileCard';
 
 export type CharacterDuplicateGroup = {
+  queue_kind?: 'standard' | 'self_duplicate' | 'kinship_title';
+  suggested_target_id?: string;
+  alias_warnings?: Array<{
+    character_id: string;
+    character_name: string;
+    aliases: string[];
+  }>;
   match_type: 'exact' | 'alias' | 'containment' | 'shared_given_name' | 'descriptor' | 'none';
   confidence?: number;
   recommendation?:
@@ -131,6 +138,7 @@ export const CharacterMergePanel = ({
   const [duplicateGroups, setDuplicateGroups] = useState<CharacterDuplicateGroup[]>([]);
   const [showHub, setShowHub] = useState(false);
   const [mergeBusy, setMergeBusy] = useState(false);
+  const [armedMergeKey, setArmedMergeKey] = useState<string | null>(null);
   const [mergeError, setMergeError] = useState<string | null>(null);
   const [mergeNotice, setMergeNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -291,7 +299,8 @@ export const CharacterMergePanel = ({
         const result = await mergeCharacters({
           source_id: source.id,
           target_id: targetId,
-          reason: `Merged from duplicate review (${group.match_type})`,
+          reason: `Merged from duplicate review (${group.queue_kind ?? group.match_type})`,
+          confirm_self_merge: group.queue_kind === 'self_duplicate',
         }).unwrap() as {
           character?: Character | null;
           report?: { canonicalName?: string; reviewFlags?: string[] };
@@ -307,6 +316,7 @@ export const CharacterMergePanel = ({
           `consolidated aliases, memories, facts, relationships, and knowledge links from ${sources.length} duplicate ${sources.length === 1 ? 'card' : 'cards'}`
         )
       );
+      setArmedMergeKey(null);
       setShowHub(false);
     } catch (error) {
       setMergeError(apiErrorMessage(error, 'Failed to merge duplicate characters'));
@@ -844,7 +854,11 @@ export const CharacterMergePanel = ({
                       <div className="flex items-center justify-between gap-3">
                         <div>
                           <p className="text-sm font-semibold text-white">
-                            {group.recommendation === 'keep_separate' ||
+                            {group.queue_kind === 'self_duplicate'
+                              ? 'Possible duplicate of you'
+                              : group.queue_kind === 'kinship_title'
+                                ? 'Kinship title — same person?'
+                                : group.recommendation === 'keep_separate' ||
                             group.recommendation === 'convert_descriptor' ||
                             group.recommendation === 'mark_distinct_people'
                               ? 'Likely different people'
@@ -878,6 +892,14 @@ export const CharacterMergePanel = ({
                           {group.characters.length} cards
                         </span>
                       </div>
+                      {(group.alias_warnings ?? []).length > 0 && (
+                        <p className="text-[11px] text-amber-200/70">
+                          Alias pollution (not carried over if you merge):{' '}
+                          {(group.alias_warnings ?? [])
+                            .map((w) => `${w.character_name}: ${w.aliases.join(', ')}`)
+                            .join(' · ')}
+                        </p>
+                      )}
                       <div className="grid gap-2">
                         {group.characters.map(character => (
                           <div
@@ -892,24 +914,48 @@ export const CharacterMergePanel = ({
                                   : 'No aliases'}
                               </p>
                             </div>
-                            <Button
-                              size="sm"
-                              disabled={
-                                mergeBusy ||
-                                group.characters.length < 2 ||
-                                isSelfCharacter(character) ||
-                                group.recommendation === 'keep_separate' ||
-                                group.recommendation === 'convert_descriptor' ||
-                                group.recommendation === 'mark_distinct_people'
-                              }
-                              onClick={() => void mergeDuplicateGroup(group, character.id)}
-                              leftIcon={<GitMerge className="h-3.5 w-3.5" />}
-                            >
-                              Merge into {character.name}
-                            </Button>
+                            {group.suggested_target_id &&
+                            group.suggested_target_id !== character.id ? (
+                              <span className="text-[11px] text-white/40">
+                                Duplicate card — merges into the suggested survivor
+                              </span>
+                            ) : (
+                              <Button
+                                size="sm"
+                                disabled={
+                                  mergeBusy ||
+                                  group.characters.length < 2 ||
+                                  group.recommendation === 'keep_separate' ||
+                                  group.recommendation === 'convert_descriptor' ||
+                                  group.recommendation === 'mark_distinct_people'
+                                }
+                                onClick={() => {
+                                  const key = `${group.pair_key ?? group.canonical_name}:${character.id}`;
+                                  if (armedMergeKey !== key) {
+                                    setArmedMergeKey(key);
+                                    return;
+                                  }
+                                  void mergeDuplicateGroup(group, character.id);
+                                }}
+                                leftIcon={<GitMerge className="h-3.5 w-3.5" />}
+                              >
+                                {armedMergeKey ===
+                                `${group.pair_key ?? group.canonical_name}:${character.id}`
+                                  ? `Confirm merge into ${character.name}`
+                                  : `Merge into ${character.name}${group.suggested_target_id === character.id ? ' (suggested)' : ''}`}
+                              </Button>
+                            )}
                           </div>
                         ))}
                       </div>
+                      {armedMergeKey?.startsWith(
+                        `${group.pair_key ?? group.canonical_name}:`,
+                      ) && (
+                        <p className="text-[11px] text-amber-200/80">
+                          Nothing has merged yet. Confirm above to merge, or keep
+                          them separate — there is no automatic merge or delete.
+                        </p>
+                      )}
                       <div className="flex flex-wrap gap-2 pt-1 border-t border-white/10">
                         <Button
                           size="sm"

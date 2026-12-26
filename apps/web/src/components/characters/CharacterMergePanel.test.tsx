@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CharacterMergePanel } from './CharacterMergePanel';
 import type { Character } from './CharacterProfileCard';
 import { useMergeCharactersMutation } from '../../store/api/entitiesApi';
+import { fetchJson } from '../../lib/api';
 
 vi.mock('../../store/api/entitiesApi', () => {
   const mutationHook = () =>
@@ -149,6 +150,68 @@ describe('CharacterMergePanel', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       /Could not update the surviving card/i
+    );
+  });
+
+  it('queues a self duplicate and merges only after explicit confirmation', async () => {
+    const mergeFn = vi.fn(() => ({
+      unwrap: vi.fn().mockResolvedValue({ character: { name: 'Jamie' } }),
+    }));
+    vi.mocked(useMergeCharactersMutation).mockReturnValue([mergeFn, {} as never]);
+    const you = baseCharacter({ id: 'you-card', name: 'You', alias: ['Jamie'] });
+    const jamie = baseCharacter({
+      id: 'jamie-self',
+      name: 'Jamie',
+      metadata: { is_self: true },
+    });
+    vi.mocked(fetchJson).mockResolvedValue({
+      duplicate_groups: [
+        {
+          queue_kind: 'self_duplicate',
+          suggested_target_id: 'jamie-self',
+          alias_warnings: [
+            { character_id: 'you-card', character_name: 'You', aliases: ['Also Nights'] },
+          ],
+          match_type: 'alias',
+          confidence: 0.92,
+          recommendation: 'merge',
+          reason: 'One card is you and the other is named like you.',
+          canonical_name: 'you',
+          pair_key: 'jamie-self:you-card',
+          characters: [you, jamie],
+        },
+      ],
+    });
+
+    render(
+      <CharacterMergePanel
+        characters={[you, jamie]}
+        onConsolidated={vi.fn()}
+        selectionMode={false}
+        onSelectionModeChange={vi.fn()}
+        selectedForMerge={new Set()}
+        onToggleSelected={vi.fn()}
+        onClearSelection={vi.fn()}
+      />
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /Review duplicates/i }));
+    expect(await screen.findByText(/Possible duplicate of you/i)).toBeInTheDocument();
+    expect(screen.getByText(/Alias pollution/i)).toBeInTheDocument();
+
+    // First click only arms the confirmation — nothing merges yet.
+    fireEvent.click(screen.getByRole('button', { name: /Merge into Jamie \(suggested\)/i }));
+    expect(mergeFn).not.toHaveBeenCalled();
+    expect(screen.getByText(/Nothing has merged yet/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Confirm merge into Jamie/i }));
+    await waitFor(() => expect(mergeFn).toHaveBeenCalledTimes(1));
+    expect(mergeFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source_id: 'you-card',
+        target_id: 'jamie-self',
+        confirm_self_merge: true,
+      }),
     );
   });
 });
