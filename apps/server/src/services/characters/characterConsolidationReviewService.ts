@@ -7,6 +7,7 @@
 
 import { logger } from '../../logger';
 import {
+  kinshipRoleKey,
   matchCharacterName,
   normalizeForMatching,
   parseCharacterName,
@@ -16,7 +17,11 @@ import {
 import { normalizeNameKey } from '../../utils/nameNormalization';
 import { identityLedgerService } from '../identity/identityLedgerService';
 import { supabaseAdmin } from '../supabaseClient';
-import { filterScoringAliases, validateAliasCandidate } from './aliasProvenanceValidation';
+import {
+  filterScoringAliases,
+  pollutedAliases,
+  validateAliasCandidate,
+} from './aliasProvenanceValidation';
 import { classifyCharacterLabel } from './characterLabelSemantics';
 import {
   consolidationPairKey,
@@ -51,7 +56,17 @@ export type DuplicateEvidenceBreakdown = {
   multiplePersonNamesPenalty: number;
 };
 
+export type DedupeQueueKind = 'standard' | 'self_duplicate' | 'kinship_title';
+
+export type AliasWarning = {
+  character_id: string;
+  character_name: string;
+  aliases: string[];
+};
+
 export type ScoredDuplicatePair = {
+  queue_kind: DedupeQueueKind;
+  suggested_target_id?: string;
   left: ConsolidationCharacterRow;
   right: ConsolidationCharacterRow;
   match_type: 'exact' | 'alias' | 'containment' | 'shared_given_name' | 'descriptor' | 'none';
@@ -67,6 +82,9 @@ export type ScoredDuplicatePair = {
 };
 
 export type DuplicateReviewGroup = {
+  queue_kind: DedupeQueueKind;
+  suggested_target_id?: string;
+  alias_warnings: AliasWarning[];
   match_type: ScoredDuplicatePair['match_type'];
   confidence: number;
   recommendation: ConsolidationRecommendation;
@@ -124,6 +142,69 @@ function isPairDistinct(left: ConsolidationCharacterRow, right: ConsolidationCha
   return distinctIdSet(left).has(right.id) || distinctIdSet(right).has(left.id);
 }
 
+const SELF_NAMES = new Set(['me', 'myself', 'self', 'you', 'i', 'my', 'mine']);
+
+/** Card flagged as the user themselves (the protagonist card). */
+export function isFlaggedSelf(row: ConsolidationCharacterRow): boolean {
+  const meta = (row.metadata ?? {}) as Record<string, unknown>;
+  if (meta.distinct_from_self === true || meta.confirmed_distinct === true) return false;
+  return meta.is_self === true || meta.is_user === true;
+}
+
+/** Card named like a pronoun ("You", "Me") — a likely duplicate of the user. */
+export function isSelfNamed(row: ConsolidationCharacterRow): boolean {
+  if (isFlaggedSelf(row)) return false;
+  const name = normalizeForMatching(row.name ?? '');
+  return SELF_NAMES.has(name) || /^(?:also|and|but|so|then|well|just|or|plus)\s+you$/.test(name);
+}
+
+function metaString(value: unknown): string | null {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object' && typeof (value as { value?: unknown }).value === 'string') {
+    return (value as { value: string }).value;
+  }
+  return null;
+}
+
+const KINSHIP_ROLES = new Set([
+  'mother', 'father', 'grandmother', 'grandfather', 'uncle', 'aunt', 'cousin',
+  'brother', 'sister', 'stepmother', 'stepfather',
+]);
+
+function roleFromLabel(label: string | null): string | null {
+  if (!label) return null;
+  const direct = kinshipRoleKey(label);
+  if (direct) return direct;
+  for (const token of normalizeForMatching(label).split(/[^a-z]+/).filter(Boolean)) {
+    if (KINSHIP_ROLES.has(token)) return token;
+    const role = kinshipRoleKey(token);
+    if (role) return role;
+  }
+  return null;
+}
+
+/** Kinship role this card is known by: title-only name, metadata, or title alias. */
+function kinshipRoleEvidence(row: ConsolidationCharacterRow): string | null {
+  const meta = (row.metadata ?? {}) as Record<string, unknown>;
+  return (
+    roleFromLabel(metaString(meta.relationship_to_user)) ??
+    roleFromLabel(metaString(meta.kinship_role)) ??
+    roleFromLabel(metaString(meta.kinship_label)) ??
+    (row.alias ?? []).map((a) => kinshipRoleKey(a ?? '')).find(Boolean) ??
+    null
+  );
+}
+
+function aliasWarningsFor(rows: ConsolidationCharacterRow[]): AliasWarning[] {
+  return rows
+    .map((row) => ({
+      character_id: row.id,
+      character_name: row.name,
+      aliases: pollutedAliases(row.alias ?? [], { canonicalName: row.name }),
+    }))
+    .filter((w) => w.aliases.length > 0);
+}
+
 /**
  * Score whether two cards represent the same real person.
  * Shared first names alone are weak/neutral, not merge evidence.
@@ -134,6 +215,94 @@ export function scoreConsolidationPair(
 ): ScoredDuplicatePair | null {
   if (left.id === right.id) return null;
   if (isPairDistinct(left, right)) return null;
+
+  // ── Self duplicates ("You" vs the protagonist card) ───────────────────
+  // Queued for user confirmation only — never auto-merged. The flagged
+  // protagonist card is always the suggested survivor.
+  const leftSelf = isFlaggedSelf(left);
+  const rightSelf = isFlaggedSelf(right);
+  const leftSelfNamed = isSelfNamed(left);
+  const rightSelfNamed = isSelfNamed(right);
+  if (leftSelf || rightSelf || leftSelfNamed || rightSelfNamed) {
+    const selfRow = leftSelf ? left : rightSelf ? right : null;
+    const otherRow = selfRow === left ? right : left;
+    const aliasNamesOther = (row: ConsolidationCharacterRow, target: ConsolidationCharacterRow) =>
+      (row.alias ?? []).some(
+        (a) => a && normalizeNameKey(a) === normalizeNameKey(target.name),
+      );
+    const isSelfPair =
+      (leftSelf && rightSelf) ||
+      (selfRow !== null && isSelfNamed(otherRow)) ||
+      (leftSelfNamed && aliasNamesOther(left, right)) ||
+      (rightSelfNamed && aliasNamesOther(right, left));
+    if (!isSelfPair) return null;
+    const suggested =
+      selfRow && !SELF_NAMES.has(normalizeForMatching(selfRow.name))
+        ? selfRow
+        : leftSelfNamed
+          ? right
+          : rightSelfNamed
+            ? left
+            : (selfRow ?? left);
+    const flaggedPair = leftSelf || rightSelf;
+    const evidence = emptyEvidence();
+    evidence.explicitSamePersonAssertion = flaggedPair ? 0.95 : 0.7;
+    return {
+      left,
+      right,
+      queue_kind: 'self_duplicate',
+      suggested_target_id: suggested.id,
+      match_type: 'alias',
+      confidence: flaggedPair ? 0.92 : 0.85,
+      identityLikelihood: flaggedPair ? 0.92 : 0.85,
+      recommendation: flaggedPair ? 'merge' : 'needs_identity_review',
+      reason: flaggedPair
+        ? 'One card is you and the other is named like you — likely the same person.'
+        : 'A card named like you carries this name as an alias — likely the same person.',
+      reasonCode: 'SELF_DUPLICATE',
+      explanation: [
+        `Suggested survivor: ${suggested.name}. Nothing merges until you confirm.`,
+        'Merging into your card keeps it as your protagonist card.',
+      ],
+      evidence,
+      actions: ['merge', 'keep_separate', 'mark_distinct_people'],
+    };
+  }
+
+  // ── Kinship-title card ("Mom") vs the named person ────────────────────
+  const leftTitleRole = kinshipRoleKey(left.name ?? '');
+  const rightTitleRole = kinshipRoleKey(right.name ?? '');
+  if (leftTitleRole || rightTitleRole) {
+    const titleRow = leftTitleRole ? left : right;
+    const namedRow = leftTitleRole ? right : left;
+    const titleRole = (leftTitleRole ?? rightTitleRole)!;
+    const namedRole = kinshipRoleKey(namedRow.name ?? '') ?? kinshipRoleEvidence(namedRow);
+    if (namedRole !== titleRole) return null;
+    const bothTitles = Boolean(leftTitleRole && rightTitleRole);
+    const evidence = emptyEvidence();
+    evidence.explicitSamePersonAssertion = 0.7;
+    return {
+      left,
+      right,
+      queue_kind: 'kinship_title',
+      suggested_target_id: bothTitles ? undefined : namedRow.id,
+      match_type: 'descriptor',
+      confidence: 0.78,
+      identityLikelihood: 0.78,
+      recommendation: 'needs_identity_review',
+      reason: bothTitles
+        ? `Both cards are kinship titles for the same role (${titleRole}).`
+        : `“${titleRow.name}” may be ${namedRow.name}, who is recorded as your ${titleRole}.`,
+      reasonCode: 'KINSHIP_TITLE_MATCH',
+      explanation: [
+        bothTitles
+          ? 'Pick the card to keep, or mark them as different people.'
+          : `Suggested survivor: ${namedRow.name}. Nothing merges until you confirm.`,
+      ],
+      evidence,
+      actions: ['merge', 'keep_separate', 'mark_distinct_people'],
+    };
+  }
 
   const evidence = emptyEvidence();
   const explanation: string[] = [];
@@ -171,6 +340,7 @@ export function scoreConsolidationPair(
       return {
         left,
         right,
+        queue_kind: 'standard' as const,
         match_type: 'descriptor',
         confidence: 0.12,
         identityLikelihood: 0.08,
@@ -205,6 +375,7 @@ export function scoreConsolidationPair(
       return {
         left,
         right,
+        queue_kind: 'standard' as const,
         match_type: 'descriptor',
         confidence: 0.1,
         identityLikelihood: 0.06,
@@ -223,6 +394,7 @@ export function scoreConsolidationPair(
       return {
         left,
         right,
+        queue_kind: 'standard' as const,
         match_type: 'containment',
         confidence: 0.78,
         identityLikelihood: 0.74,
@@ -265,6 +437,7 @@ export function scoreConsolidationPair(
     return {
       left,
       right,
+      queue_kind: 'standard' as const,
       match_type: 'shared_given_name',
       confidence: 0.18,
       identityLikelihood: 0.12,
@@ -289,6 +462,7 @@ export function scoreConsolidationPair(
     return {
       left,
       right,
+      queue_kind: 'standard' as const,
       match_type: 'shared_given_name',
       confidence: 0.22,
       identityLikelihood: 0.16,
@@ -321,6 +495,7 @@ export function scoreConsolidationPair(
     return {
       left,
       right,
+      queue_kind: 'standard' as const,
       match_type: 'exact',
       confidence: 0.98,
       identityLikelihood: 0.96,
@@ -364,6 +539,7 @@ export function scoreConsolidationPair(
       return {
         left,
         right,
+        queue_kind: 'standard' as const,
         match_type: 'shared_given_name',
         confidence: 0.2,
         identityLikelihood: 0.14,
@@ -382,6 +558,7 @@ export function scoreConsolidationPair(
     return {
       left,
       right,
+      queue_kind: 'standard' as const,
       match_type: 'alias',
       confidence: identityLikelihood,
       identityLikelihood,
@@ -401,6 +578,7 @@ export function scoreConsolidationPair(
     return {
       left,
       right,
+      queue_kind: 'standard' as const,
       match_type: 'containment',
       confidence: Math.min(0.62, containment.confidence * 0.7),
       identityLikelihood: Math.min(0.55, containment.confidence * 0.6),
@@ -421,12 +599,12 @@ export function scoreConsolidationPair(
 export function buildDuplicateReviewGroups(
   rows: ConsolidationCharacterRow[],
 ): DuplicateReviewGroup[] {
-  const active = rows.filter((row) => {
-    if (row.status === 'archived' || row.status === 'pending_deletion') return false;
-    const meta = (row.metadata ?? {}) as Record<string, unknown>;
-    if (meta.is_self === true || meta.is_user === true) return false;
-    return true;
-  });
+  // Self cards stay in: a duplicate "You" card can only be queued (and, on
+  // user confirmation, merged into the protagonist card) if both are seen.
+  // scoreConsolidationPair guards self/title cards from generic pairing.
+  const active = rows.filter(
+    (row) => row.status !== 'archived' && row.status !== 'pending_deletion',
+  );
 
   const groups: DuplicateReviewGroup[] = [];
   const seen = new Set<string>();
@@ -450,6 +628,13 @@ export function buildDuplicateReviewGroups(
     }
     if (include.length < 2) continue;
     groups.push({
+      queue_kind: include.some((c) => isFlaggedSelf(c) || isSelfNamed(c))
+        ? 'self_duplicate'
+        : include.some((c) => kinshipRoleKey(c.name ?? ''))
+          ? 'kinship_title'
+          : 'standard',
+      suggested_target_id: include.find((c) => isFlaggedSelf(c))?.id,
+      alias_warnings: aliasWarningsFor(include),
       match_type: 'exact',
       confidence: 0.98,
       recommendation: 'merge',
@@ -479,6 +664,9 @@ export function buildDuplicateReviewGroups(
       // but do not treat them as merge groups in the amber banner count —
       // callers may filter. We include them with recommendation keep_separate.
       groups.push({
+        queue_kind: scored.queue_kind,
+        suggested_target_id: scored.suggested_target_id,
+        alias_warnings: aliasWarningsFor([left, right]),
         match_type: scored.match_type,
         confidence: scored.identityLikelihood,
         recommendation: scored.recommendation,

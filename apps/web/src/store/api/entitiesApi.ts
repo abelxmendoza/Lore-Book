@@ -109,6 +109,7 @@ type CharacterMergeInput = {
   source_id: string;
   target_id: string;
   reason?: string;
+  confirm_self_merge?: boolean;
 };
 
 type LinkRomanticRelationshipInput = {

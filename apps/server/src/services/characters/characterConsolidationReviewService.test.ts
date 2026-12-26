@@ -7,7 +7,11 @@ import {
   scoreConsolidationPair,
 } from './characterConsolidationReviewService';
 import { consolidationPairKey as pairKeyFromEvidence } from './characterNameEvidence';
-import { validateAliasCandidate } from './aliasProvenanceValidation';
+import {
+  filterCarriedAliases,
+  pollutedAliases,
+  validateAliasCandidate,
+} from './aliasProvenanceValidation';
 import {
   classifyCharacterLabel,
   parseSpatialOrEventDescriptor,
@@ -183,5 +187,125 @@ describe('pair-order invariance + dry-run planner', () => {
     const b = { id: 'b', name: 'Alex', alias: [], metadata: {} };
     expect(scoreConsolidationPair(a, b)).toBeNull();
     expect(buildDuplicateReviewGroups([a, b])).toHaveLength(0);
+  });
+});
+
+describe('dedupe queue — kinship title vs named person (synthetic)', () => {
+  const mom = { id: 'mom-card', name: 'Mom', alias: [], metadata: {} };
+  const rosa = {
+    id: 'rosa-card',
+    name: 'Rosa Vega',
+    alias: ['Mom'],
+    metadata: { relationship_to_user: 'mother' },
+  };
+
+  it('queues Mom vs the named mother for user confirmation, suggesting the named card', () => {
+    const groups = buildDuplicateReviewGroups([mom, rosa]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].queue_kind).toBe('kinship_title');
+    expect(groups[0].reasonCode).toBe('KINSHIP_TITLE_MATCH');
+    expect(groups[0].recommendation).toBe('needs_identity_review');
+    expect(groups[0].suggested_target_id).toBe('rosa-card');
+    expect(groups[0].actions).toContain('keep_separate');
+  });
+
+  it('does not queue Mom against someone with no mother evidence', () => {
+    const groups = buildDuplicateReviewGroups([
+      mom,
+      { id: 'jamie-card', name: 'Jamie Lee', alias: [], metadata: {} },
+    ]);
+    expect(groups).toHaveLength(0);
+  });
+
+  it('honors keep-separate for Mom vs Rosa', () => {
+    const groups = buildDuplicateReviewGroups([
+      { ...mom, metadata: { confirmed_distinct_from: ['rosa-card'] } },
+      rosa,
+    ]);
+    expect(groups).toHaveLength(0);
+  });
+});
+
+describe('dedupe queue — self duplicates (synthetic)', () => {
+  const you = { id: 'you-card', name: 'You', alias: ['Jamie'], metadata: {} };
+  const jamieSelf = {
+    id: 'jamie-self',
+    name: 'Jamie',
+    alias: [],
+    metadata: { is_self: true },
+  };
+
+  it('queues You vs the protagonist card, suggesting the protagonist as survivor', () => {
+    const groups = buildDuplicateReviewGroups([you, jamieSelf]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].queue_kind).toBe('self_duplicate');
+    expect(groups[0].reasonCode).toBe('SELF_DUPLICATE');
+    expect(groups[0].suggested_target_id).toBe('jamie-self');
+  });
+
+  it('queues You (alias Jamie) vs an unflagged Jamie card for review', () => {
+    const groups = buildDuplicateReviewGroups([
+      you,
+      { id: 'jamie-card', name: 'Jamie', alias: [], metadata: {} },
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].queue_kind).toBe('self_duplicate');
+    expect(groups[0].recommendation).toBe('needs_identity_review');
+    expect(groups[0].suggested_target_id).toBe('jamie-card');
+  });
+
+  it('queues two flagged protagonist cards', () => {
+    const groups = buildDuplicateReviewGroups([
+      jamieSelf,
+      { id: 'you-self', name: 'You', alias: [], metadata: { is_self: true } },
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].queue_kind).toBe('self_duplicate');
+    expect(groups[0].suggested_target_id).toBe('jamie-self');
+  });
+
+  it('never pairs the protagonist card with an unrelated person', () => {
+    const groups = buildDuplicateReviewGroups([
+      jamieSelf,
+      { id: 'rosa-card', name: 'Rosa Vega', alias: ['Jamie'], metadata: {} },
+    ]);
+    expect(groups.filter((g) => g.queue_kind === 'self_duplicate')).toHaveLength(0);
+  });
+});
+
+describe('alias pollution', () => {
+  it('rejects self-reference, generic, and bare kinship aliases for scoring', () => {
+    expect(validateAliasCandidate('You').reason).toBe('self_reference');
+    expect(validateAliasCandidate('Me').accepted).toBe(false);
+    expect(validateAliasCandidate('someone').accepted).toBe(false);
+    expect(validateAliasCandidate('Mom').reason).toBe('bare_kinship_title');
+    expect(validateAliasCandidate('Rosa').accepted).toBe(true);
+  });
+
+  it('a shared polluted alias does not create a merge group', () => {
+    const groups = buildDuplicateReviewGroups([
+      { id: 'a', name: 'Rosa Vega', alias: ['You'], metadata: {} },
+      { id: 'b', name: 'Jamie Lee', alias: ['You'], metadata: {} },
+    ]);
+    expect(groups).toHaveLength(0);
+  });
+
+  it('surfaces polluted aliases on the queue group', () => {
+    const groups = buildDuplicateReviewGroups([
+      { id: 'a', name: 'Rosa Vega', alias: ['You', 'Also Nights'], metadata: {} },
+      { id: 'b', name: 'Rosa Vega', alias: [], metadata: {} },
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].alias_warnings).toEqual([
+      { character_id: 'a', character_name: 'Rosa Vega', aliases: ['You', 'Also Nights'] },
+    ]);
+  });
+
+  it('confirmed merges drop pollution but keep a kinship title alias', () => {
+    expect(pollutedAliases(['You', 'Mom', 'Rosie'])).toEqual(['You', 'Mom']);
+    expect(filterCarriedAliases(['You', 'Mom', 'Rosie', 'Also Nights'])).toEqual([
+      'Mom',
+      'Rosie',
+    ]);
   });
 });
