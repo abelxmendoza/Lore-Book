@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>LoreBook Trailer v3 — Antigravity</title>
+<link rel="stylesheet" href="fonts.css" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: #07040d; color: #f5effe;
+    font-family: 'Space Grotesk', -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  html.overlay, html.overlay body { background: transparent !important; }
+
+  #fx { position: fixed; inset: 0; width: 1920px; height: 1080px; pointer-events: none; z-index: 2; }
+  #stage { position: fixed; inset: 0; width: 1920px; height: 1080px; z-index: 3; }
+  #bg-layer {
+    position: fixed; inset: 0; z-index: 1;
+    background:
+      radial-gradient(ellipse 68% 54% at 24% 22%, rgba(154, 77, 255, 0.24), transparent 62%),
+      radial-gradient(ellipse 52% 48% at 80% 78%, rgba(34, 211, 238, 0.13), transparent 60%),
+      radial-gradient(ellipse 46% 40% at 52% 52%, rgba(185, 140, 255, 0.08), transparent 65%),
+      #07040d;
+  }
+  html.overlay #bg-layer { display: none; }
+
+  .scene { position: absolute; inset: 0; display: none; }
+  .scene.on { display: block; }
+
+  /* Shared typography */
+  .kicker {
+    font-family: 'Rajdhani', sans-serif; font-weight: 700;
+    letter-spacing: 0.32em; text-transform: uppercase;
+    font-size: 25px; color: #b98cff;
+  }
+  .display {
+    font-family: 'Space Grotesk', sans-serif; font-weight: 700;
+    letter-spacing: -0.025em; line-height: 1.08;
+  }
+  .accent {
+    background: linear-gradient(120deg, #c9a2ff 0%, #9a4dff 55%, #5eead4 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 28px rgba(154, 77, 255, 0.55));
+  }
+  .accent-solid { color: #b98cff; text-shadow: 0 0 32px rgba(154, 77, 255, 0.6); }
+  .cyan { color: #67e8f9; }
+  .muted { color: rgba(245, 239, 254, 0.58); }
+
+  /* Glass surfaces */
+  .glass {
+    background: linear-gradient(160deg, rgba(24, 15, 42, 0.88), rgba(13, 8, 24, 0.92));
+    border: 1px solid rgba(185, 140, 255, 0.24);
+    box-shadow: 0 32px 96px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(14px);
+  }
+  .dots { display: inline-flex; gap: 9px; align-items: center; }
+  .dots i { width: 12px; height: 12px; border-radius: 50%; background: rgba(255, 255, 255, 0.16); display: block; }
+
+  /* Animated cursor */
+  .cursor {
+    position: absolute; width: 34px; height: 34px; pointer-events: none; z-index: 40;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 14px rgba(185, 140, 255, 0.75));
+    transform-origin: 4px 4px;
+  }
+  .click-ring {
+    position: absolute; width: 64px; height: 64px; border-radius: 50%; pointer-events: none; z-index: 39;
+    border: 3px solid #67e8f9; box-shadow: 0 0 24px rgba(103, 232, 249, 0.75);
+    transform: translate(-50%, -50%) scale(0.2); opacity: 0;
+  }
+
+  /* ==================== SCENE 1: AMNESIA ==================== */
+  #amnesia .cards-stage {
+    position: absolute; inset: 0; perspective: 1600px;
+  }
+  #amnesia .chat-card {
+    position: absolute; width: 570px; height: 375px; border-radius: 24px; overflow: hidden;
+    will-change: transform, opacity, filter;
+  }
+  #amnesia .chat-bar {
+    height: 56px; padding: 0 22px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07); font-size: 20px; font-weight: 600;
+  }
+  #amnesia .chat-bar .ai-tag {
+    display: inline-flex; align-items: center; gap: 10px; color: #e9d8ff;
+  }
+  #amnesia .chat-bar .ai-dot { width: 11px; height: 11px; border-radius: 50%; }
+  #amnesia .chat-bar .status-off {
+    font-family: 'Rajdhani', sans-serif; font-size: 17px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: rgba(248, 113, 113, 0.82); background: rgba(248, 113, 113, 0.12);
+    border: 1px solid rgba(248, 113, 113, 0.28); padding: 3px 11px; border-radius: 999px;
+  }
+  #amnesia .chat-body { padding: 24px 22px; display: flex; flex-direction: column; gap: 18px; }
+  #amnesia .bubble-u {
+    align-self: flex-end; max-width: 88%; padding: 15px 20px; border-radius: 18px 18px 5px 18px;
+    background: linear-gradient(135deg, #8b3dff, #b84dff); color: #fff; font-size: 22px; line-height: 1.35;
+  }
+  #amnesia .bubble-a {
+    align-self: flex-start; max-width: 90%; padding: 15px 20px; border-radius: 18px 18px 18px 5px;
+    background: rgba(255, 255, 255, 0.055); border: 1px solid rgba(255, 255, 255, 0.09);
+    color: rgba(245, 239, 254, 0.72); font-size: 22px; line-height: 1.38;
+  }
+  #amnesia .headline-wrap {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; pointer-events: none;
+  }
+  #amnesia .h1 { font-size: 102px; }
+  #amnesia .h2 { font-size: 40px; font-weight: 500; margin-top: 22px; color: rgba(245, 239, 254, 0.66); }
+
+  /* ==================== OVERLAY SCENES (WISP) ==================== */
+  .vignette {
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse 84% 78% at 50% 48%, transparent 52%, rgba(7, 4, 13, 0.74) 100%),
+      linear-gradient(to top, rgba(7, 4, 13, 0.86) 0%, rgba(7, 4, 13, 0.35) 18%, transparent 36%);
+  }
+  .editorial-bottom {
+    position: absolute; left: 0; right: 0; bottom: 68px; text-align: center;
+  }
+  .editorial-bottom .kicker { font-size: 24px; color: #67e8f9; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.9); }
+  .editorial-bottom .line {
+    font-size: 62px; font-weight: 700; letter-spacing: -0.02em; margin-top: 6px;
+    text-shadow: 0 6px 34px rgba(0, 0, 0, 0.95), 0 0 40px rgba(154, 77, 255, 0.35);
+  }
+
+  /* Gather orbiting source pills */
+  #gather .orb {
+    position: absolute; display: flex; align-items: center; gap: 14px;
+    padding: 15px 24px; border-radius: 18px;
+    background: rgba(14, 9, 28, 0.84); border: 1px solid rgba(185, 140, 255, 0.38);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6), 0 0 24px rgba(154, 77, 255, 0.22);
+    backdrop-filter: blur(10px); white-space: nowrap;
+  }
+  #gather .orb i { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 12px currentColor; }
+  #gather .orb b { font-size: 26px; font-weight: 600; color: #f6f0ff; }
+  #gather .orb span { font-size: 21px; color: rgba(245, 239, 254, 0.62); }
+
+  /* ==================== SCENE 4: WORKSPACE ==================== */
+  #workspace .top-head {
+    position: absolute; top: 44px; left: 0; right: 0; text-align: center;
+  }
+  #workspace .top-head .h { font-size: 56px; margin-top: 6px; }
+  #workspace .app-wrap {
+    position: absolute; left: 120px; top: 184px; width: 1680px; height: 836px;
+    perspective: 1800px;
+  }
+  #workspace .app {
+    width: 100%; height: 100%; border-radius: 26px; overflow: hidden;
+    display: grid; grid-template-columns: 270px 1fr;
+    position: relative;
+  }
+  #workspace .sidebar {
+    background: rgba(11, 6, 22, 0.94); border-right: 1px solid rgba(185, 140, 255, 0.16);
+    padding: 28px 22px; display: flex; flex-direction: column; gap: 26px;
+  }
+  #workspace .brand { display: flex; align-items: center; gap: 14px; }
+  #workspace .brand img { width: 44px; height: 44px; border-radius: 11px; box-shadow: 0 0 20px rgba(154, 77, 255, 0.5); }
+  #workspace .brand span { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 30px; letter-spacing: 0.1em; }
+  #workspace .nav { display: flex; flex-direction: column; gap: 8px; }
+  #workspace .nav-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 13px 16px; border-radius: 13px; font-size: 22px; color: rgba(245, 239, 254, 0.62);
+  }
+  #workspace .nav-item.active {
+    background: linear-gradient(120deg, rgba(154, 77, 255, 0.28), rgba(103, 232, 249, 0.10));
+    border: 1px solid rgba(185, 140, 255, 0.42); color: #fff; font-weight: 600;
+  }
+  #workspace .nav-item em { font-style: normal; font-size: 18px; color: #b98cff; font-family: 'Rajdhani', sans-serif; font-weight: 700; }
+  #workspace .src-list {
+    margin-top: auto; padding-top: 18px; border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex; flex-wrap: wrap; gap: 8px;
+  }
+  #workspace .src-mini {
+    font-size: 16px; padding: 5px 11px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.11);
+    color: rgba(245, 239, 254, 0.8); display: inline-flex; align-items: center; gap: 7px;
+  }
+  #workspace .src-mini i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  #workspace .main { padding: 30px 34px; position: relative; display: flex; flex-direction: column; gap: 24px; }
+  #workspace .main-top { display: flex; align-items: center; justify-content: space-between; }
+  #workspace .main-top h2 { font-size: 36px; font-weight: 700; }
+  #workspace .main-top .pill {
+    font-size: 19px; padding: 8px 18px; border-radius: 999px;
+    background: rgba(154, 77, 255, 0.16); border: 1px solid rgba(185, 140, 255, 0.36); color: #dcc6ff;
+  }
+  #workspace .timeline {
+    position: relative; height: 360px; border-radius: 20px;
+    background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 24px 28px;
+  }
+  #workspace .years {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 26px; letter-spacing: 0.12em;
+    color: rgba(245, 239, 254, 0.5); border-bottom: 1px solid rgba(185, 140, 255, 0.22); padding-bottom: 10px;
+  }
+  #workspace .era-card {
+    position: absolute; height: 122px; border-radius: 18px; padding: 18px 22px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  #workspace .era-card.selected {
+    border-color: #c4b5fd;
+    box-shadow: 0 0 0 2px rgba(185, 140, 255, 0.5), 0 0 42px rgba(154, 77, 255, 0.5);
+  }
+  #workspace .era-card b { font-size: 29px; font-weight: 700; }
+  #workspace .era-card p { font-size: 21px; color: rgba(245, 239, 254, 0.78); }
+  #workspace .era-card .tags { display: flex; gap: 8px; }
+  #workspace .tag-sm {
+    font-size: 16px; padding: 3px 11px; border-radius: 999px;
+    background: rgba(7, 4, 13, 0.48); border: 1px solid rgba(255, 255, 255, 0.16); color: #efe7ff;
+  }
+
+  #workspace .entities {
+    display: grid; grid-template-columns: 1.25fr 1fr; gap: 20px;
+  }
+  #workspace .ent-box {
+    border-radius: 18px; padding: 18px 22px;
+    background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  #workspace .ent-box .lbl {
+    font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 19px; letter-spacing: 0.22em;
+    text-transform: uppercase; color: #b98cff; margin-bottom: 12px;
+  }
+  #workspace .ent-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  #workspace .person-chip {
+    display: inline-flex; align-items: center; gap: 11px; padding: 10px 16px; border-radius: 14px;
+    background: rgba(154, 77, 255, 0.12); border: 1px solid rgba(185, 140, 255, 0.26); font-size: 21px;
+  }
+  #workspace .person-chip span { color: rgba(245, 239, 254, 0.58); font-size: 18px; }
+  #workspace .avatar {
+    width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 16px; font-weight: 700; color: #07040d;
+  }
+
+  /* Slide-in provenance drawer */
+  #workspace .drawer {
+    position: absolute; top: 20px; right: 20px; bottom: 20px; width: 470px; border-radius: 20px;
+    background: linear-gradient(165deg, rgba(22, 12, 42, 0.995), rgba(11, 6, 22, 0.995));
+    border: 1px solid rgba(185, 140, 255, 0.48);
+    box-shadow: -24px 0 64px rgba(0, 0, 0, 0.82), 0 0 50px rgba(154, 77, 255, 0.28);
+    padding: 26px; display: flex; flex-direction: column; gap: 16px; z-index: 15;
+  }
+  #workspace .drawer .dk { font-family: 'Rajdhani', sans-serif; font-size: 18px; font-weight: 700; letter-spacing: 0.24em; color: #67e8f9; text-transform: uppercase; }
+  #workspace .drawer h3 { font-size: 32px; font-weight: 700; margin-top: 2px; }
+  #workspace .prov-item {
+    padding: 14px 16px; border-radius: 14px;
+    background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  #workspace .prov-item .pt { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 600; color: #e9d8ff; }
+  #workspace .prov-item .pt i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  #workspace .prov-item .pd { font-size: 19px; color: rgba(245, 239, 254, 0.72); margin-top: 5px; }
+  #workspace .drawer .verified {
+    margin-top: auto; padding: 14px 18px; border-radius: 14px; text-align: center;
+    background: linear-gradient(120deg, rgba(154, 77, 255, 0.28), rgba(34, 211, 238, 0.18));
+    border: 1px solid rgba(103, 232, 249, 0.45); font-size: 21px; font-weight: 600; color: #e0f2fe;
+  }
+
+  /* ==================== SCENE 5: MCP ARC OVERLAY ==================== */
+  #mcp_arc .top-scrim {
+    position: absolute; top: 0; left: 0; right: 0; height: 340px;
+    background: linear-gradient(to bottom, rgba(7, 4, 13, 0.88) 0%, rgba(7, 4, 13, 0.46) 62%, transparent 100%);
+  }
+  #mcp_arc .mcp-pill {
+    position: absolute; left: 50%; top: 44px; transform: translateX(-50%);
+    display: inline-flex; align-items: center; gap: 14px;
+    padding: 13px 28px; border-radius: 999px;
+    background: rgba(16, 9, 32, 0.9); border: 1px solid rgba(185, 140, 255, 0.55);
+    box-shadow: 0 0 42px rgba(154, 77, 255, 0.5), 0 12px 32px rgba(0, 0, 0, 0.65);
+    font-size: 26px; font-weight: 600; white-space: nowrap;
+  }
+  #mcp_arc .mcp-pill img { width: 32px; height: 32px; border-radius: 8px; }
+  #mcp_arc .mcp-pill code { font-family: 'Rajdhani', sans-serif; font-weight: 700; letter-spacing: 0.08em; color: #67e8f9; font-size: 27px; }
+  #mcp_arc .ai-nodes {
+    position: absolute; top: 162px; left: 0; right: 0;
+    display: flex; justify-content: center; gap: 40px;
+  }
+  #mcp_arc .ai-node {
+    padding: 14px 34px; border-radius: 999px; font-size: 28px; font-weight: 700;
+    background: rgba(14, 9, 28, 0.84); border: 1px solid rgba(255, 255, 255, 0.16);
+    color: rgba(245, 239, 254, 0.55); display: inline-flex; align-items: center; gap: 12px;
+  }
+  #mcp_arc .ai-node.lit {
+    color: #fff; border-color: rgba(103, 232, 249, 0.65);
+    background: linear-gradient(135deg, rgba(154, 77, 255, 0.35), rgba(34, 211, 238, 0.2));
+    box-shadow: 0 0 34px rgba(154, 77, 255, 0.55), 0 0 14px rgba(34, 211, 238, 0.35);
+  }
+  #mcp_arc .ai-node i { width: 11px; height: 11px; border-radius: 50%; background: rgba(255, 255, 255, 0.25); }
+  #mcp_arc .ai-node.lit i { background: #67e8f9; box-shadow: 0 0 12px #67e8f9; }
+
+  /* ==================== SCENE 6: LIVE MULTI-AI PAYOFF ==================== */
+  #payoff .top-head { position: absolute; top: 44px; left: 0; right: 0; text-align: center; }
+  #payoff .top-head .h { font-size: 58px; margin-top: 6px; }
+  #payoff .win {
+    position: absolute; left: 190px; top: 230px; width: 1540px; height: 635px;
+    border-radius: 28px; overflow: hidden; display: flex; flex-direction: column;
+  }
+  #payoff .tabs-bar {
+    height: 78px; padding: 0 28px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08); background: rgba(11, 6, 22, 0.72);
+  }
+  #payoff .tabs { display: flex; gap: 12px; align-items: center; }
+  #payoff .tab {
+    padding: 10px 24px; border-radius: 999px; font-size: 24px; font-weight: 600;
+    color: rgba(245, 239, 254, 0.52); border: 1px solid transparent;
+  }
+  #payoff .tab.active {
+    color: #fff; background: linear-gradient(135deg, rgba(154, 77, 255, 0.38), rgba(34, 211, 238, 0.2));
+    border-color: rgba(185, 140, 255, 0.65); box-shadow: 0 0 24px rgba(154, 77, 255, 0.45);
+  }
+  #payoff .mcp-live {
+    display: inline-flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 600;
+    color: #67e8f9; padding: 8px 18px; border-radius: 999px;
+    background: rgba(34, 211, 238, 0.10); border: 1px solid rgba(34, 211, 238, 0.35);
+  }
+  #payoff .mcp-live i { width: 10px; height: 10px; border-radius: 50%; background: #67e8f9; box-shadow: 0 0 12px #67e8f9; }
+  #payoff .chat-area { padding: 34px 42px; display: flex; flex-direction: column; gap: 22px; flex: 1; position: relative; }
+  #payoff .u-msg {
+    align-self: flex-end; padding: 20px 28px; border-radius: 22px 22px 6px 22px;
+    background: linear-gradient(135deg, #8b3dff, #c04dff); color: #fff;
+    font-size: 29px; font-weight: 500; box-shadow: 0 12px 36px rgba(139, 61, 255, 0.35);
+  }
+  #payoff .tool-pill {
+    align-self: flex-start; display: inline-flex; align-items: center; gap: 12px;
+    padding: 11px 22px; border-radius: 999px; font-size: 23px; font-weight: 600;
+    background: rgba(154, 77, 255, 0.18); border: 1px solid rgba(185, 140, 255, 0.5); color: #e2d1ff;
+  }
+  #payoff .tool-pill img { width: 28px; height: 28px; border-radius: 7px; }
+  #payoff .reply {
+    padding: 28px 34px; border-radius: 22px;
+    background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(185, 140, 255, 0.22);
+    font-size: 28px; line-height: 1.56; color: #f4eefc;
+  }
+  #payoff .cite {
+    display: inline-block; font-size: 19px; font-weight: 600; padding: 2px 12px; margin: 0 4px;
+    border-radius: 999px; vertical-align: middle;
+    background: rgba(154, 77, 255, 0.22); border: 1px solid rgba(185, 140, 255, 0.52); color: #d8c4ff;
+  }
+  #payoff .cite.c-cyan { background: rgba(34, 211, 238, 0.15); border-color: rgba(103, 232, 249, 0.45); color: #a5f3fc; }
+  #payoff .scanline {
+    position: absolute; top: 0; bottom: 0; width: 120px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(103, 232, 249, 0.22), rgba(185, 140, 255, 0.28), transparent);
+  }
+  #payoff .sync-foot {
+    position: absolute; bottom: 48px; left: 0; right: 0; text-align: center;
+    font-size: 27px; color: rgba(245, 239, 254, 0.72);
+  }
+
+  /* ==================== SCENE 7: TRUST & CONTROL ==================== */
+  #trust .top-head { position: absolute; top: 76px; left: 0; right: 0; text-align: center; }
+  #trust .top-head .h { font-size: 86px; }
+  #trust .panels {
+    position: absolute; left: 160px; right: 160px; top: 266px; height: 590px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 40px;
+  }
+  #trust .panel {
+    border-radius: 26px; padding: 34px 36px; display: flex; flex-direction: column; gap: 22px; position: relative;
+  }
+  #trust .panel .pk {
+    font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 20px;
+    letter-spacing: 0.24em; text-transform: uppercase; color: #67e8f9;
+  }
+  #trust .panel h3 { font-size: 34px; font-weight: 700; margin-top: 4px; }
+  #trust .proposal {
+    padding: 24px; border-radius: 18px;
+    background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(185, 140, 255, 0.26);
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  #trust .proposal.done {
+    background: rgba(16, 185, 129, 0.12); border-color: rgba(52, 211, 153, 0.55);
+    box-shadow: 0 0 36px rgba(16, 185, 129, 0.22);
+  }
+  #trust .proposal .mem { font-size: 27px; font-weight: 600; line-height: 1.35; }
+  #trust .proposal .src { font-size: 20px; color: rgba(245, 239, 254, 0.62); }
+  #trust .btn-row { display: flex; gap: 14px; margin-top: 8px; }
+  #trust .btn {
+    padding: 13px 28px; border-radius: 14px; font-size: 22px; font-weight: 700;
+    border: 1px solid rgba(255, 255, 255, 0.16); color: rgba(245, 239, 254, 0.72);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  #trust .btn.primary {
+    background: linear-gradient(135deg, #8f3dff, #b94dff); border-color: rgba(255, 255, 255, 0.24);
+    color: #fff; box-shadow: 0 8px 28px rgba(143, 61, 255, 0.45);
+  }
+  #trust .btn.approved {
+    background: linear-gradient(135deg, #10b981, #06b6d4); border-color: rgba(255, 255, 255, 0.3);
+    color: #041316; box-shadow: 0 8px 28px rgba(16, 185, 129, 0.45);
+  }
+
+  #trust .app-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 22px; border-radius: 16px;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  #trust .app-row.revoked {
+    background: rgba(244, 63, 94, 0.09); border-color: rgba(244, 63, 94, 0.42);
+  }
+  #trust .app-row .left b { font-size: 26px; display: block; }
+  #trust .app-row .left span { font-size: 19px; color: rgba(245, 239, 254, 0.56); }
+  #trust .badge-ok {
+    font-size: 20px; font-weight: 600; padding: 8px 18px; border-radius: 999px;
+    background: rgba(154, 77, 255, 0.2); border: 1px solid rgba(185, 140, 255, 0.45); color: #e2d1ff;
+  }
+  #trust .btn-revoke {
+    font-size: 20px; font-weight: 700; padding: 9px 22px; border-radius: 999px;
+    background: rgba(244, 63, 94, 0.18); border: 1px solid rgba(251, 113, 133, 0.55); color: #fda4af;
+  }
+  #trust .btn-revoke.off {
+    background: rgba(244, 63, 94, 0.85); border-color: #fda4af; color: #fff;
+    box-shadow: 0 0 24px rgba(244, 63, 94, 0.5);
+  }
+  #trust .foot {
+    position: absolute; bottom: 72px; left: 0; right: 0; text-align: center;
+    font-size: 28px; color: rgba(245, 239, 254, 0.68); letter-spacing: 0.01em;
+  }
+
+  /* ==================== SCENE 8: END CARD ==================== */
+  #end_card .wrap {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+  }
+  #end_card .halo {
+    position: relative; width: 356px; height: 356px; border-radius: 56px;
+    display: grid; place-items: center;
+  }
+  #end_card .halo::before {
+    content: ''; position: absolute; inset: -42px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(154, 77, 255, 0.55), rgba(34, 211, 238, 0.16) 52%, transparent 72%);
+    filter: blur(22px);
+  }
+  #end_card .logo {
+    position: relative; width: 344px; height: 344px; border-radius: 52px;
+    filter: brightness(1.14) contrast(1.06);
+    box-shadow: 0 28px 90px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(185, 140, 255, 0.38);
+  }
+  #end_card .wordmark {
+    font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 136px;
+    letter-spacing: 0.12em; margin-top: 30px; line-height: 1;
+    text-shadow: 0 0 48px rgba(154, 77, 255, 0.5);
+  }
+  #end_card .tagline { font-size: 48px; font-weight: 600; margin-top: 14px; }
+  #end_card .url {
+    margin-top: 34px; padding: 12px 34px; border-radius: 999px;
+    font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 32px; letter-spacing: 0.12em;
+    color: #e0f2fe; background: rgba(154, 77, 255, 0.18);
+    border: 1px solid rgba(185, 140, 255, 0.45); box-shadow: 0 0 32px rgba(154, 77, 255, 0.35);
+  }
+  #end_card .fadeout { position: absolute; inset: 0; background: #07040d; pointer-events: none; z-index: 20; }
+</style>
+</head>
+<body>
+<div id="bg-layer"></div>
+<canvas id="fx" width="1920" height="1080"></canvas>
+
+<div id="stage">
+  <!-- SCENE 1: AMNESIA CASCADE (4.65s) -->
+  <section class="scene" id="amnesia">
+    <div class="cards-stage" id="amnesia-cards">
+      <div class="chat-card glass" id="ac-0" style="left:90px;top:290px">
+        <div class="chat-bar"><span class="ai-tag"><span class="ai-dot" style="background:#d97757"></span>Claude</span><span class="status-off">0 memory</span></div>
+        <div class="chat-body">
+          <div class="bubble-u" id="au-0"></div>
+          <div class="bubble-a" id="aa-0">Sorry — I don’t know who Iris is.</div>
+        </div>
+      </div>
+      <div class="chat-card glass" id="ac-1" style="left:675px;top:230px;z-index:2">
+        <div class="chat-bar"><span class="ai-tag"><span class="ai-dot" style="background:#10a37f"></span>ChatGPT</span><span class="status-off">0 memory</span></div>
+        <div class="chat-body">
+          <div class="bubble-u" id="au-1"></div>
+          <div class="bubble-a" id="aa-1">I have no record of an Austin studio job.</div>
+        </div>
+      </div>
+      <div class="chat-card glass" id="ac-2" style="left:1260px;top:290px">
+        <div class="chat-bar"><span class="ai-tag"><span class="ai-dot" style="background:#a855f7"></span>Muse</span><span class="status-off">New chat</span></div>
+        <div class="chat-body">
+          <div class="bubble-u" id="au-2"></div>
+          <div class="bubble-a" id="aa-2">Could you share your backstory again?</div>
+        </div>
+      </div>
+    </div>
+    <div class="headline-wrap">
+      <div class="display h1" id="am-h1">Every AI you talk to <span class="accent">forgets you.</span></div>
+      <div class="h2" id="am-h2">So you tell your whole life story. Again. And again.</div>
+    </div>
+  </section>
+
+  <!-- SCENE 2: WISP WAKE OVERLAY (4.30s) -->
+  <section class="scene" id="wisp_wake">
+    <div class="vignette"></div>
+    <div class="editorial-bottom" id="ww-text">
+      <div class="kicker">Meet Wisp</div>
+      <div class="line">Keeper of <span class="accent">your lore.</span></div>
+    </div>
+  </section>
+
+  <!-- SCENE 3: GATHER OVERLAY (2.80s) -->
+  <section class="scene" id="gather">
+    <div class="vignette"></div>
+    <div class="orb" id="g-0" style="left:82px;top:210px"><i style="color:#f4f4f5;background:#f4f4f5"></i><b>X posts</b><span>“first studio night”</span></div>
+    <div class="orb" id="g-1" style="left:60px;top:415px"><i style="color:#22c55e;background:#22c55e"></i><b>Spotify</b><span>Austin Summer</span></div>
+    <div class="orb" id="g-2" style="left:96px;top:620px"><i style="color:#ef4444;background:#ef4444"></i><b>Gmail</b><span>Offer letter</span></div>
+    <div class="orb" id="g-3" style="right:84px;top:210px"><i style="color:#10a37f;background:#10a37f"></i><b>ChatGPT</b><span>412 chats</span></div>
+    <div class="orb" id="g-4" style="right:62px;top:415px"><i style="color:#f59e0b;background:#f59e0b"></i><b>Claude</b><span>Career talks</span></div>
+    <div class="orb" id="g-5" style="right:96px;top:620px"><i style="color:#38bdf8;background:#38bdf8"></i><b>Photos</b><span>Lake Travis</span></div>
+    <div class="editorial-bottom" id="g-text">
+      <div class="line">Every post, playlist, chat &amp; photo…</div>
+    </div>
+  </section>
+
+  <!-- SCENE 4: LIVE LOREBOOK WORKSPACE (6.30s) -->
+  <section class="scene" id="workspace">
+    <div class="top-head" id="ws-head">
+      <div class="kicker">LoreBook · Life Memory System</div>
+      <div class="display h">…becomes the <span class="accent">chapters of your life.</span></div>
+    </div>
+    <div class="app-wrap">
+      <div class="app glass" id="ws-app">
+        <aside class="sidebar">
+          <div class="brand"><img src="lorebook-icon-512.png" alt="LoreBook" /><span>LOREBOOK</span></div>
+          <nav class="nav">
+            <div class="nav-item active"><span>Chapters</span><em>3 eras</em></div>
+            <div class="nav-item"><span>People</span><em>3</em></div>
+            <div class="nav-item"><span>Places</span><em>2</em></div>
+            <div class="nav-item"><span>Sources</span><em>6</em></div>
+            <div class="nav-item"><span>Connected AIs</span><em>MCP</em></div>
+          </nav>
+          <div class="src-list">
+            <span class="src-mini"><i style="background:#f4f4f5"></i>X</span>
+            <span class="src-mini"><i style="background:#22c55e"></i>Spotify</span>
+            <span class="src-mini"><i style="background:#ef4444"></i>Gmail</span>
+            <span class="src-mini"><i style="background:#38bdf8"></i>Photos</span>
+            <span class="src-mini"><i style="background:#10a37f"></i>ChatGPT</span>
+            <span class="src-mini"><i style="background:#f59e0b"></i>Claude</span>
+          </div>
+        </aside>
+        <main class="main">
+          <div class="main-top">
+            <h2>Life Chapters</h2>
+            <div class="pill">6 sources indexed · Every fact cited</div>
+          </div>
+          <div class="timeline">
+            <div class="years"><span>2023</span><span>2024</span><span>2025</span></div>
+            <div class="era-card" id="era-0" style="left:28px;top:86px;width:430px;background:linear-gradient(135deg,rgba(154,77,255,.52),rgba(116,44,226,.22))">
+              <div><b>The Studio Year</b><p>Austin studio job · first album</p></div>
+              <div class="tags"><span class="tag-sm">Iris</span><span class="tag-sm">Austin Studio</span><span class="tag-sm">4 sources</span></div>
+            </div>
+            <div class="era-card" id="era-1" style="left:482px;top:156px;width:440px;background:linear-gradient(135deg,rgba(34,211,238,.38),rgba(59,130,246,.18))">
+              <div><b>A Fork in the Road</b><p>Leaving the label · next chapter</p></div>
+              <div class="tags"><span class="tag-sm">Jordan</span><span class="tag-sm">Marcus</span><span class="tag-sm">Claude chat</span></div>
+            </div>
+            <div class="era-card" id="era-2" style="left:946px;top:98px;width:366px;background:linear-gradient(135deg,rgba(245,158,11,.42),rgba(168,85,247,.22))">
+              <div><b>Finding Stillness</b><p>Lake Travis · acoustic EP</p></div>
+              <div class="tags"><span class="tag-sm">Lake Travis</span><span class="tag-sm">Now</span></div>
+            </div>
+          </div>
+          <div class="entities" id="ws-entities">
+            <div class="ent-box">
+              <div class="lbl">People in your story</div>
+              <div class="ent-row">
+                <div class="person-chip"><span class="avatar" style="background:#c4b5fd">I</span>Iris <span>· Bandmate</span></div>
+                <div class="person-chip"><span class="avatar" style="background:#67e8f9">J</span>Jordan <span>· Mentor</span></div>
+                <div class="person-chip"><span class="avatar" style="background:#fcd34d">M</span>Marcus <span>· Co-founder</span></div>
+              </div>
+            </div>
+            <div class="ent-box">
+              <div class="lbl">Places</div>
+              <div class="ent-row">
+                <div class="person-chip">Austin Studio <span>· 2023</span></div>
+                <div class="person-chip">Lake Travis <span>· 2025</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="drawer" id="ws-drawer">
+            <div><div class="dk">Source Provenance</div><h3>The Studio Year</h3></div>
+            <div class="prov-item" id="pv-0"><div class="pt"><i style="background:#ef4444"></i>Gmail · Mar 2023</div><div class="pd">Offer letter — Austin Sound Studio</div></div>
+            <div class="prov-item" id="pv-1"><div class="pt"><i style="background:#f4f4f5"></i>X post · Apr 2023</div><div class="pd">“First night in the studio with Iris.”</div></div>
+            <div class="prov-item" id="pv-2"><div class="pt"><i style="background:#22c55e"></i>Spotify · Jul 2023</div><div class="pd">Austin Summer Mix · 48 late-night plays</div></div>
+            <div class="prov-item" id="pv-3"><div class="pt"><i style="background:#10a37f"></i>ChatGPT &amp; Claude exports</div><div class="pd">412 archived conversations linked</div></div>
+            <div class="verified">✓ Every fact keeps its source</div>
+          </div>
+
+          <svg class="cursor" id="ws-cursor" viewBox="0 0 32 32" fill="none">
+            <path d="M5 3L26 15.5L16.5 18L12.5 27.5L5 3Z" fill="#ffffff" stroke="#07040d" stroke-width="2.2" stroke-linejoin="round"/>
+          </svg>
+          <div class="click-ring" id="ws-ring"></div>
+        </main>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 5: MCP ARC OVERLAY (4.80s) -->
+  <section class="scene" id="mcp_arc">
+    <div class="top-scrim"></div>
+    <div class="vignette"></div>
+    <div class="mcp-pill" id="mcp-pill">
+      <img src="lorebook-icon-512.png" alt="" />
+      <span>One MCP link</span>
+      <code>mcp.lorebookai.com</code>
+    </div>
+    <div class="ai-nodes">
+      <div class="ai-node" id="mn-0"><i></i>Claude</div>
+      <div class="ai-node" id="mn-1"><i></i>ChatGPT</div>
+      <div class="ai-node" id="mn-2"><i></i>Muse</div>
+      <div class="ai-node" id="mn-3"><i></i>Any MCP AI</div>
+    </div>
+    <div class="editorial-bottom" id="mcp-text">
+      <div class="line">Connect once. <span class="accent">Every AI</span> knows your story.</div>
+    </div>
+  </section>
+
+  <!-- SCENE 6: LIVE MULTI-AI PAYOFF (5.80s) -->
+  <section class="scene" id="payoff">
+    <div class="top-head" id="po-head">
+      <div class="kicker">One MCP Link · Cited Memory</div>
+      <div class="display h">Ask any AI. <span class="accent">It already knows.</span></div>
+    </div>
+    <div class="win glass" id="po-win">
+      <div class="tabs-bar">
+        <div class="tabs">
+          <div class="tab active" id="pt-0">Claude</div>
+          <div class="tab" id="pt-1">ChatGPT</div>
+          <div class="tab" id="pt-2">Muse</div>
+          <div class="tab" id="pt-3">Any MCP AI</div>
+        </div>
+        <div class="mcp-live" id="po-live"><i></i><span id="po-live-txt">LoreBook MCP · Connected</span></div>
+      </div>
+      <div class="chat-area">
+        <div class="u-msg" id="po-user"></div>
+        <div class="tool-pill" id="po-tool"><img src="lorebook-icon-512.png" alt="" />Reading your LoreBook · 3 chapters · 4 cited sources</div>
+        <div class="reply" id="po-reply">
+          <div id="pr-0">Iris — I was just thinking about our first late night at the <b>Austin studio</b><span class="cite">Gmail · Mar 2023</span><span class="cite">X · Apr 2023</span></div>
+          <div id="pr-1" style="margin-top:18px">Through <b>A Fork in the Road</b> when Jordan and Marcus helped us choose what’s next<span class="cite c-cyan">Claude · Jun 2024</span></div>
+          <div id="pr-2" style="margin-top:18px">it led right here — <b>Finding Stillness</b> by Lake Travis.<span class="cite">Photos · 2025</span></div>
+        </div>
+        <div class="scanline" id="po-scan"></div>
+      </div>
+    </div>
+    <div class="sync-foot" id="po-foot">Same life story, same cited sources — across <b>Claude, ChatGPT, Muse</b> &amp; any MCP AI.</div>
+  </section>
+
+  <!-- SCENE 7: TRUST & CONTROL UI (3.50s) -->
+  <section class="scene" id="trust">
+    <div class="top-head" id="tr-head">
+      <div class="display h">Your lore. Your AIs. <span class="accent">Your call.</span></div>
+    </div>
+    <div class="panels" id="tr-panels">
+      <div class="panel glass">
+        <div><div class="pk">Review Queue</div><h3>New lore waits for you</h3></div>
+        <div class="proposal" id="tr-prop">
+          <div class="mem">“Started recording an acoustic EP by Lake Travis”</div>
+          <div class="src">Proposed from Claude chat · Era: Finding Stillness</div>
+          <div class="btn-row">
+            <div class="btn">Edit</div>
+            <div class="btn primary" id="tr-approve">Approve memory</div>
+          </div>
+        </div>
+        <div class="app-row" style="opacity:0.78">
+          <div class="left"><b>Coffee with Marcus on South Congress</b><span>Proposed from Gmail · Waiting for review</span></div>
+          <span class="badge-ok" style="background:rgba(255,255,255,0.06);border-color:rgba(255,255,255,0.16);color:rgba(245,239,254,0.68)">Pending</span>
+        </div>
+      </div>
+      <div class="panel glass">
+        <div><div class="pk">Connected AIs</div><h3>You approve every app</h3></div>
+        <div class="app-row"><div class="left"><b>Claude</b><span>Approved · Chapters &amp; People</span></div><span class="badge-ok">● Active</span></div>
+        <div class="app-row"><div class="left"><b>ChatGPT</b><span>Approved · Chapters &amp; People</span></div><span class="badge-ok">● Active</span></div>
+        <div class="app-row" id="tr-muse-row"><div class="left"><b>Muse</b><span id="tr-muse-sub">Approved · Chapters &amp; People</span></div><span class="btn-revoke" id="tr-revoke">Revoke</span></div>
+      </div>
+    </div>
+    <svg class="cursor" id="tr-cursor" viewBox="0 0 32 32" fill="none">
+      <path d="M5 3L26 15.5L16.5 18L12.5 27.5L5 3Z" fill="#ffffff" stroke="#07040d" stroke-width="2.2" stroke-linejoin="round"/>
+    </svg>
+    <div class="click-ring" id="tr-ring"></div>
+    <div class="foot" id="tr-foot">Approve every AI &nbsp;·&nbsp; Review new lore &nbsp;·&nbsp; Revoke any app in one tap</div>
+  </section>
+
+  <!-- SCENE 8: HERO END CARD (4.55s) -->
+  <section class="scene" id="end_card">
+    <div class="wrap">
+      <div class="halo" id="ec-halo"><img class="logo" src="lorebook-icon-512.png" alt="LoreBook" /></div>
+      <div class="wordmark" id="ec-name">LOREBOOK</div>
+      <div class="tagline" id="ec-tag">One life story. <span class="accent">Every AI.</span></div>
+      <div class="url" id="ec-url">lorebookai.com</div>
+    </div>
+    <div class="fadeout" id="ec-fade"></div>
+  </section>
+</div>
+
+<script>
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const prog = (t, t0, dur) => clamp((t - t0) / dur, 0, 1);
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+const easeOutBack = (x) => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const easeInOut = (x) => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const lerp = (a, b, x) => a + (b - a) * x;
+
+const fx = document.getElementById('fx');
+const ctx = fx.getContext('2d');
+
+// Deterministic particle seed
+function makeParticles(n, seed) {
+  let s = seed;
+  const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  return Array.from({ length: n }, () => ({
+    x: rnd() * 1920,
+    y: rnd() * 1080,
+    r: 1.2 + rnd() * 2.8,
+    vx: (rnd() - 0.5) * 18,
+    vy: -10 - rnd() * 26,
+    phase: rnd() * Math.PI * 2,
+    gold: rnd() > 0.62,
+    cyan: rnd() > 0.85,
+  }));
+}
+const STARS = makeParticles(85, 19);
+const EMBERS = makeParticles(55, 77);
+
+function drawAmbientParticles(t, alphaMul = 1.0, warmEmbers = false) {
+  const list = warmEmbers ? EMBERS : STARS;
+  for (const p of list) {
+    const x = ((p.x + p.vx * t) % 1920 + 1920) % 1920;
+    const y = ((p.y + p.vy * t) % 1080 + 1080) % 1080;
+    const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.8 + p.phase));
+    const a = tw * 0.72 * alphaMul;
+    const color = p.cyan ? `rgba(103,232,249,${a})` : (p.gold ? `rgba(248,205,120,${a})` : `rgba(196,162,255,${a})`);
+    ctx.beginPath();
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = p.r * 5;
+    ctx.arc(x, y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+}
+
+function drawCurvedBeam(x1, y1, cx, cy, x2, y2, progress, color, width = 3) {
+  if (progress <= 0) return;
+  const steps = 36;
+  const maxStep = Math.floor(steps * clamp(progress, 0, 1));
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i <= maxStep; i++) {
+    const u = i / steps;
+    const x = (1 - u) * (1 - u) * x1 + 2 * (1 - u) * u * cx + u * u * x2;
+    const y = (1 - u) * (1 - u) * y1 + 2 * (1 - u) * u * cy + u * u * y2;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 16;
+  ctx.stroke();
+
+  // Glowing pulse dot at tip
+  const u = maxStep / steps;
+  const px = (1 - u) * (1 - u) * x1 + 2 * (1 - u) * u * cx + u * u * x2;
+  const py = (1 - u) * (1 - u) * y1 + 2 * (1 - u) * u * cy + u * u * y2;
+  ctx.beginPath();
+  ctx.fillStyle = '#ffffff';
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 22;
+  ctx.arc(px, py, width * 2.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+const OVERLAY_SCENES = new Set(['wisp_wake', 'gather', 'mcp_arc']);
+
+function showScene(id) {
+  document.documentElement.classList.toggle('overlay', OVERLAY_SCENES.has(id));
+  document.querySelectorAll('.scene').forEach((s) => s.classList.toggle('on', s.id === id));
+}
+
+function renderAmnesia(t) {
+  drawAmbientParticles(t, 0.75);
+  const prompt = 'Write a note to Iris about our Austin studio year…';
+  const typedLen = Math.floor(easeOut(prog(t, 0.25, 1.35)) * prompt.length);
+  const typed = prompt.slice(0, typedLen) + (typedLen < prompt.length && Math.floor(t * 10) % 2 === 0 ? '▍' : '');
+
+  const blurOut = easeInOut(prog(t, 2.75, 0.75));
+  const configs = [
+    { id: 0, enter: 0.08, ans: 1.65, rotY: 11, dx: -36 },
+    { id: 1, enter: 0.0,  ans: 1.95, rotY: 0,  dx: 0 },
+    { id: 2, enter: 0.14, ans: 2.25, rotY: -11, dx: 36 },
+  ];
+
+  for (const c of configs) {
+    const card = document.getElementById(`ac-${c.id}`);
+    const e = easeOut(prog(t, c.enter, 0.55));
+    const yOff = lerp(55, 0, e) + lerp(0, -18, blurOut);
+    const scale = lerp(0.92, 1.0, e) * lerp(1.0, 0.88, blurOut);
+    const xOff = lerp(0, c.dx, blurOut);
+    card.style.opacity = String(e * (1 - blurOut * 0.92));
+    card.style.filter = `blur(${(blurOut * 16).toFixed(1)}px)`;
+    card.style.transform = `translate3d(${xOff}px, ${yOff}px, 0) rotateY(${c.rotY}deg) scale(${scale.toFixed(4)})`;
+
+    document.getElementById(`au-${c.id}`).textContent = typed;
+    const ans = document.getElementById(`aa-${c.id}`);
+    const ap = easeOut(prog(t, c.ans, 0.35));
+    ans.style.opacity = String(ap);
+    ans.style.transform = `translateY(${lerp(18, 0, ap)}px)`;
+  }
+
+  // Headline punch into 4.5s musical drop
+  const h1p = easeOut(prog(t, 3.05, 0.65));
+  const h2p = easeOut(prog(t, 3.55, 0.60));
+  const h1 = document.getElementById('am-h1');
+  const h2 = document.getElementById('am-h2');
+  h1.style.opacity = String(h1p);
+  h1.style.transform = `translateY(${lerp(36, 0, h1p)}px) scale(${lerp(0.94, 1.0, h1p)})`;
+  h2.style.opacity = String(h2p);
+  h2.style.transform = `translateY(${lerp(24, 0, h2p)}px)`;
+}
+
+function renderWispWake(t) {
+  drawAmbientParticles(t + 4.5, 0.55, true);
+  const el = document.getElementById('ww-text');
+  const ein = easeOut(prog(t, 0.45, 0.65));
+  const eout = 1 - easeInOut(prog(t, 3.65, 0.50));
+  el.style.opacity = String(ein * eout);
+  el.style.transform = `translateY(${lerp(28, 0, ein)}px)`;
+}
+
+function renderGather(t) {
+  drawAmbientParticles(t + 8.5, 0.5, true);
+  const orbs = [
+    { id: 0, delay: 0.12, x: 430, y: 245, cx: 680, cy: 270, col: 'rgba(244,244,245,0.75)' },
+    { id: 1, delay: 0.28, x: 410, y: 450, cx: 690, cy: 460, col: 'rgba(52,211,153,0.85)' },
+    { id: 2, delay: 0.44, x: 420, y: 655, cx: 690, cy: 610, col: 'rgba(248,113,113,0.85)' },
+    { id: 3, delay: 0.20, x: 1490, y: 245, cx: 1240, cy: 270, col: 'rgba(52,211,153,0.85)' },
+    { id: 4, delay: 0.36, x: 1500, y: 450, cx: 1230, cy: 460, col: 'rgba(251,191,36,0.85)' },
+    { id: 5, delay: 0.52, x: 1490, y: 655, cx: 1240, cy: 610, col: 'rgba(103,232,249,0.85)' },
+  ];
+  const pull = easeInOut(prog(t, 1.95, 0.75));
+  for (const o of orbs) {
+    const el = document.getElementById(`g-${o.id}`);
+    const p = easeOutBack(prog(t, o.delay, 0.55));
+    const drift = Math.sin(t * 2.5 + o.id * 1.1) * 8;
+    const toCenterX = (960 - o.x) * pull * 0.55;
+    const toCenterY = (540 - o.y) * pull * 0.45;
+    el.style.opacity = String(clamp(p, 0, 1) * (1 - pull * 0.9));
+    el.style.transform = `translate3d(${toCenterX}px, ${drift + toCenterY}px, 0) scale(${lerp(0.84, 1, clamp(p, 0, 1)) * lerp(1, 0.65, pull)})`;
+
+    const beamP = prog(t, o.delay + 0.22, 0.85);
+    if (beamP > 0 && pull < 0.85) {
+      ctx.globalAlpha = (1 - pull) * 0.75;
+      drawCurvedBeam(o.x, o.y, o.cx, o.cy, 960, 560, beamP, o.col, 2.5);
+      ctx.globalAlpha = 1;
+    }
+  }
+  const tx = document.getElementById('g-text');
+  const tp = easeOut(prog(t, 0.2, 0.5));
+  tx.style.opacity = String(tp * (1 - easeInOut(prog(t, 2.35, 0.4))));
+  tx.style.transform = `translateY(${lerp(24, 0, tp)}px)`;
+}
+
+function renderWorkspace(t) {
+  drawAmbientParticles(t + 11.0, 0.65);
+
+  const hp = easeOut(prog(t, 0.0, 0.55));
+  const head = document.getElementById('ws-head');
+  head.style.opacity = String(hp);
+  head.style.transform = `translateY(${lerp(24, 0, hp)}px)`;
+
+  // Subtle 3D tilt-in settling flat
+  const ap = easeOut(prog(t, 0.05, 0.95));
+  const app = document.getElementById('ws-app');
+  app.style.opacity = String(clamp(ap * 1.3, 0, 1));
+  app.style.transform = `rotateX(${lerp(8.5, 0, ap).toFixed(2)}deg) translateY(${lerp(48, 0, ap).toFixed(1)}px) scale(${lerp(0.94, 1.0, ap).toFixed(4)})`;
+
+  // Era cards animate in sequentially
+  [0, 1, 2].forEach((i) => {
+    const el = document.getElementById(`era-${i}`);
+    const ep = easeOut(prog(t, 0.35 + i * 0.26, 0.65));
+    el.style.opacity = String(ep);
+    el.style.transform = `translateX(${lerp(-28, 0, ep)}px) scaleX(${lerp(0.9, 1, ep)})`;
+    el.classList.toggle('selected', i === 0 && t >= 2.15);
+  });
+
+  const ent = document.getElementById('ws-entities');
+  const entP = easeOut(prog(t, 0.95, 0.6));
+  ent.style.opacity = String(entP);
+  ent.style.transform = `translateY(${lerp(20, 0, entP)}px)`;
+
+  // Cursor moves onto 'The Studio Year' card and clicks at t = 2.15s
+  const cur = document.getElementById('ws-cursor');
+  const ring = document.getElementById('ws-ring');
+  const cIn = easeInOut(prog(t, 1.25, 0.82));
+  const cFade = 1 - easeInOut(prog(t, 3.3, 0.45));
+  const cx = lerp(1150, 290, cIn);
+  const cy = lerp(650, 240, cIn);
+  const clickDip = t >= 2.08 && t <= 2.26 ? 0.84 : 1.0;
+  cur.style.opacity = String(prog(t, 1.2, 0.25) * cFade);
+  cur.style.left = `${cx}px`;
+  cur.style.top = `${cy}px`;
+  cur.style.transform = `scale(${clickDip})`;
+
+  const rp = prog(t, 2.12, 0.52);
+  ring.style.left = '290px';
+  ring.style.top = '240px';
+  ring.style.opacity = rp > 0 && rp < 1 ? String((1 - rp) * 0.95) : '0';
+  ring.style.transform = `translate(-50%,-50%) scale(${lerp(0.25, 1.35, easeOut(rp))})`;
+
+  // Source Provenance Drawer slides in cleanly after click
+  const dp = easeOut(prog(t, 2.18, 0.62));
+  const drawer = document.getElementById('ws-drawer');
+  drawer.style.opacity = String(dp);
+  drawer.style.transform = `translateX(${lerp(120, 0, dp)}px)`;
+
+  [0, 1, 2, 3].forEach((i) => {
+    const pv = document.getElementById(`pv-${i}`);
+    const pp = easeOut(prog(t, 2.55 + i * 0.22, 0.4));
+    pv.style.opacity = String(pp);
+    pv.style.transform = `translateY(${lerp(16, 0, pp)}px)`;
+  });
+}
+
+function renderMcpArc(t) {
+  drawAmbientParticles(t + 17.0, 0.45, true);
+
+  const pill = document.getElementById('mcp-pill');
+  const pp = easeOutBack(prog(t, 0.25, 0.6));
+  const out = 1 - easeInOut(prog(t, 4.35, 0.4));
+  pill.style.opacity = String(clamp(pp, 0, 1) * out);
+  pill.style.transform = `translateX(-50%) translateY(${lerp(-24, 0, clamp(pp, 0, 1))}px) scale(${lerp(0.9, 1, clamp(pp, 0, 1))})`;
+
+  // Four AI nodes lighting up in rhythm with beams from mcp-pill center (960, 108)
+  const xs = [550, 815, 1070, 1345];
+  xs.forEach((x, idx) => {
+    const node = document.getElementById(`mn-${idx}`);
+    const appear = easeOut(prog(t, 0.45 + idx * 0.12, 0.45));
+    const litT = 1.15 + idx * 0.55;
+    const isLit = t >= litT;
+    node.classList.toggle('lit', isLit);
+    node.style.opacity = String(appear * out);
+    node.style.transform = `translateY(${lerp(-18, 0, appear)}px) scale(${isLit ? 1.04 : 1})`;
+
+    const bp = prog(t, litT - 0.35, 0.55);
+    if (bp > 0) {
+      ctx.globalAlpha = out * 0.85;
+      drawCurvedBeam(960, 104, (960 + x) * 0.5, 132, x, 174, bp, idx % 2 === 0 ? 'rgba(185,140,255,0.92)' : 'rgba(103,232,249,0.92)', 3);
+      ctx.globalAlpha = 1;
+    }
+  });
+
+  const tx = document.getElementById('mcp-text');
+  const tp = easeOut(prog(t, 0.4, 0.6));
+  tx.style.opacity = String(tp * out);
+  tx.style.transform = `translateY(${lerp(24, 0, tp)}px)`;
+}
+
+function renderPayoff(t) {
+  drawAmbientParticles(t + 21.5, 0.65);
+
+  const hp = easeOut(prog(t, 0.0, 0.5));
+  const head = document.getElementById('po-head');
+  head.style.opacity = String(hp);
+  head.style.transform = `translateY(${lerp(24, 0, hp)}px)`;
+
+  const wp = easeOut(prog(t, 0.08, 0.55));
+  const win = document.getElementById('po-win');
+  win.style.opacity = String(wp);
+  win.style.transform = `translateY(${lerp(32, 0, wp)}px) scale(${lerp(0.96, 1, wp)})`;
+
+  // Fast prompt typing
+  const prompt = 'Help me write a note to Iris about how far we’ve come since Austin.';
+  const uLen = Math.floor(easeOut(prog(t, 0.18, 0.85)) * prompt.length);
+  document.getElementById('po-user').textContent = prompt.slice(0, uLen) + (uLen < prompt.length ? '▍' : '');
+
+  // Tool pill pop
+  const tp = easeOutBack(prog(t, 0.95, 0.42));
+  const tool = document.getElementById('po-tool');
+  tool.style.opacity = String(clamp(tp, 0, 1));
+  tool.style.transform = `scale(${lerp(0.86, 1, clamp(tp, 0, 1))})`;
+
+  // Cited answer lines stream smoothly
+  const rep = document.getElementById('po-reply');
+  const rp = easeOut(prog(t, 1.38, 0.45));
+  rep.style.opacity = String(rp);
+  rep.style.transform = `translateY(${lerp(18, 0, rp)}px)`;
+
+  [0, 1, 2].forEach((i) => {
+    const line = document.getElementById(`pr-${i}`);
+    const lp = easeOut(prog(t, 1.48 + i * 0.45, 0.45));
+    line.style.opacity = String(lp);
+    line.style.transform = `translateY(${lerp(14, 0, lp)}px)`;
+  });
+
+  // Live Multi-AI switcher glides across Claude -> ChatGPT -> Muse -> Any MCP AI!
+  let activeIdx = 0;
+  let scanX = -200;
+  const labels = [
+    'LoreBook MCP · Claude synced',
+    'LoreBook MCP · ChatGPT synced',
+    'LoreBook MCP · Muse synced',
+    'LoreBook MCP · Any MCP AI synced',
+  ];
+  if (t >= 3.25) {
+    if (t < 3.85) activeIdx = 1;
+    else if (t < 4.45) activeIdx = 2;
+    else activeIdx = 3;
+    const swP = ((t - 3.25) % 0.6) / 0.6;
+    if (t < 5.05) scanX = lerp(-140, 1620, easeInOut(swP));
+  }
+  [0, 1, 2, 3].forEach((i) => document.getElementById(`pt-${i}`).classList.toggle('active', i === activeIdx));
+  document.getElementById('po-live-txt').textContent = labels[activeIdx];
+  const scan = document.getElementById('po-scan');
+  scan.style.left = `${scanX}px`;
+  scan.style.opacity = t >= 3.25 && t < 5.05 ? '1' : '0';
+
+  const fp = easeOut(prog(t, 2.8, 0.6));
+  const foot = document.getElementById('po-foot');
+  foot.style.opacity = String(fp);
+  foot.style.transform = `translateY(${lerp(16, 0, fp)}px)`;
+}
+
+function renderTrust(t) {
+  drawAmbientParticles(t + 27.0, 0.6);
+
+  const hp = easeOut(prog(t, 0.0, 0.55));
+  const head = document.getElementById('tr-head');
+  head.style.opacity = String(hp);
+  head.style.transform = `translateY(${lerp(26, 0, hp)}px)`;
+
+  const pp = easeOut(prog(t, 0.15, 0.55));
+  const panels = document.getElementById('tr-panels');
+  panels.style.opacity = String(pp);
+  panels.style.transform = `translateY(${lerp(30, 0, pp)}px)`;
+
+  // Action 1: Approve memory at t = 0.95s (cursor moves to left panel button at x=470, y=625)
+  // Action 2: Revoke Muse at t = 1.90s (cursor glides to right panel button at x=1605, y=682)
+  const approved = t >= 0.95;
+  const revoked = t >= 1.90;
+
+  document.getElementById('tr-prop').classList.toggle('done', approved);
+  const ab = document.getElementById('tr-approve');
+  ab.classList.toggle('approved', approved);
+  ab.classList.toggle('primary', !approved);
+  ab.textContent = approved ? '✓ Approved · Added to LoreBook' : 'Approve memory';
+
+  document.getElementById('tr-muse-row').classList.toggle('revoked', revoked);
+  document.getElementById('tr-muse-sub').textContent = revoked ? 'Access revoked · 0 permissions' : 'Approved · Chapters & People';
+  const rb = document.getElementById('tr-revoke');
+  rb.classList.toggle('off', revoked);
+  rb.textContent = revoked ? 'Revoked' : 'Revoke';
+
+  // Cursor trajectory
+  const cur = document.getElementById('tr-cursor');
+  const ring = document.getElementById('tr-ring');
+  let cx = 640, cy = 760, scale = 1, op = 0;
+  if (t < 1.2) {
+    const m = easeInOut(prog(t, 0.30, 0.62));
+    cx = lerp(640, 480, m);
+    cy = lerp(770, 622, m);
+    op = prog(t, 0.25, 0.2);
+    if (t >= 0.90 && t <= 1.05) scale = 0.84;
+  } else {
+    const m = easeInOut(prog(t, 1.2, 0.66));
+    cx = lerp(480, 1605, m);
+    cy = lerp(622, 682, m);
+    op = 1 - easeInOut(prog(t, 2.55, 0.45));
+    if (t >= 1.85 && t <= 2.00) scale = 0.84;
+  }
+  cur.style.left = `${cx}px`;
+  cur.style.top = `${cy}px`;
+  cur.style.opacity = String(op);
+  cur.style.transform = `scale(${scale})`;
+
+  // Click ring for either click
+  const r1 = prog(t, 0.93, 0.45);
+  const r2 = prog(t, 1.88, 0.45);
+  if (r1 > 0 && r1 < 1) {
+    ring.style.left = '480px'; ring.style.top = '622px';
+    ring.style.opacity = String((1 - r1) * 0.95);
+    ring.style.transform = `translate(-50%,-50%) scale(${lerp(0.25, 1.35, easeOut(r1))})`;
+  } else if (r2 > 0 && r2 < 1) {
+    ring.style.left = '1605px'; ring.style.top = '682px';
+    ring.style.opacity = String((1 - r2) * 0.95);
+    ring.style.transform = `translate(-50%,-50%) scale(${lerp(0.25, 1.35, easeOut(r2))})`;
+  } else {
+    ring.style.opacity = '0';
+  }
+
+  const fp = easeOut(prog(t, 0.55, 0.6));
+  document.getElementById('tr-foot').style.opacity = String(fp);
+}
+
+function renderEndCard(t) {
+  // Volumetric aurora + rising warm/purple embers
+  const g = ctx.createRadialGradient(960, 420, 40, 960, 460, 760);
+  const pulse = 0.24 + 0.05 * Math.sin(t * 2.2);
+  g.addColorStop(0, `rgba(154, 77, 255, ${pulse})`);
+  g.addColorStop(0.55, 'rgba(34, 211, 238, 0.08)');
+  g.addColorStop(1, 'rgba(7, 4, 13, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 1920, 1080);
+
+  drawAmbientParticles(t + 31.5, 0.85, true);
+  drawAmbientParticles(t * 0.7, 0.45, false);
+
+  const lp = easeOutBack(prog(t, 0.08, 0.85));
+  const halo = document.getElementById('ec-halo');
+  halo.style.opacity = String(clamp(lp, 0, 1));
+  const breathe = 1 + 0.018 * Math.sin(t * 2.4);
+  halo.style.transform = `scale(${(lerp(0.82, 1.0, clamp(lp, 0, 1)) * breathe).toFixed(4)})`;
+
+  const np = easeOut(prog(t, 0.45, 0.75));
+  const name = document.getElementById('ec-name');
+  name.style.opacity = String(np);
+  name.style.transform = `translateY(${lerp(28, 0, np)}px)`;
+
+  const tp = easeOut(prog(t, 0.85, 0.70));
+  const tag = document.getElementById('ec-tag');
+  tag.style.opacity = String(tp);
+  tag.style.transform = `translateY(${lerp(22, 0, tp)}px)`;
+
+  const up = easeOut(prog(t, 1.25, 0.65));
+  const url = document.getElementById('ec-url');
+  url.style.opacity = String(up);
+  url.style.transform = `translateY(${lerp(18, 0, up)}px)`;
+
+  // Gentle fade to night-purple at the very end (4.10s -> 4.55s)
+  document.getElementById('ec-fade').style.opacity = String(easeInOut(prog(t, 4.10, 0.45)));
+}
+
+const RENDERERS = {
+  amnesia: renderAmnesia,
+  wisp_wake: renderWispWake,
+  gather: renderGather,
+  workspace: renderWorkspace,
+  mcp_arc: renderMcpArc,
+  payoff: renderPayoff,
+  trust: renderTrust,
+  end_card: renderEndCard,
+};
+
+window.renderAt = async (sceneId, t) => {
+  showScene(sceneId);
+  ctx.clearRect(0, 0, 1920, 1080);
+  const fn = RENDERERS[sceneId];
+  if (fn) fn(t);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+};
+
+Promise.all([
+  document.fonts.ready,
+  ...[...document.querySelectorAll('img')].map((img) => img.decode().catch(() => {})),
+]).then(() => {
+  window.__READY__ = true;
+});
+</script>
+</body>
+</html>

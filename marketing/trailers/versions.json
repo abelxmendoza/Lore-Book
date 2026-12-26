@@ -112,5 +112,68 @@
         "Logo · lorebookai.com"
       ]
     ]
+  },
+  {
+    "id": "v3-antigravity",
+    "title": "v3 · Antigravity · Music-synced hybrid cinema + live UI",
+    "date": "2026-12-26",
+    "length": "0:36",
+    "status": "candidate",
+    "summary": "Beat-synced 1080p cut combining graded Wisp cinema with a live LoreBook workspace, Source Provenance inspector, one-link MCP multi-AI switcher, interactive Approve/Revoke control panels, original procedural SFX, and Wisp's clean wink into the real logo end card.",
+    "keep": [
+      "3-pane AI amnesia hook synced to the 4.5s musical drop",
+      "Real-feeling LoreBook workspace with live Source Provenance drawer",
+      "One-MCP-link HUD over Wisp's card arc + live Claude/ChatGPT/Muse switcher",
+      "Interactive Approve & 1-tap Revoke control UI instead of bullet text",
+      "Clean text-free Wisp wink dissolving into hero logo end card",
+      "Original procedural SFX synced to every musical peak"
+    ],
+    "drop": [
+      "Still uses 720p Wisp source plates upscaled to 1080p",
+      "No human voiceover yet (skipped robotic OS TTS on purpose)"
+    ],
+    "scenes": [
+      [
+        "0:00",
+        "Amnesia wall",
+        "Claude, ChatGPT & Muse all forget Iris and Austin → 'Every AI you talk to forgets you.'"
+      ],
+      [
+        "0:04.5",
+        "Meet Wisp",
+        "v1 footage 2.6–6.9s with vignette & embers · 'Meet Wisp · Keeper of your lore.'"
+      ],
+      [
+        "0:08.5",
+        "Gather",
+        "v1 footage 12.0–14.8s with orbiting source chips & canvas light tethers"
+      ],
+      [
+        "0:11.0",
+        "LoreBook UI",
+        "Interactive workspace: Chapters timeline, People & Places, cursor opens Source Provenance drawer"
+      ],
+      [
+        "0:17.0",
+        "One MCP link",
+        "v1 card-arc footage 19.5–24.3s with sky MCP HUD beaming to Claude, ChatGPT, Muse & Any MCP AI"
+      ],
+      [
+        "0:21.5",
+        "Multi-AI payoff",
+        "Cited note to Iris with inline source pills + live tab switcher across all 4 AIs"
+      ],
+      [
+        "0:27.0",
+        "Control UI",
+        "Cursor clicks Approve on pending EP memory & Revoke on an app in 1 tap · 'Your lore. Your AIs. Your call.'"
+      ],
+      [
+        "0:30.2",
+        "Wink → End",
+        "Text-free Wisp wink (v1 29.95–31.8s) dissolves into LoreBook logo · One life story. Every AI. · lorebookai.com"
+      ]
+    ],
+    "model": "Antigravity"
   }
 ]
