@@ -311,14 +311,17 @@ async function fetchAllLibraryPlaylists(accessToken: string): Promise<SpotifyPla
   return playlists;
 }
 
-async function fetchPlaylistTracks(
+async function fetchPlaylistTracksFrom(
   accessToken: string,
   playlistId: string,
+  resource: 'items' | 'tracks',
 ): Promise<SpotifyTrackAdd[]> {
   const tracks: SpotifyTrackAdd[] = [];
-  const fields = 'items(added_at,track(name,artists(name))),next,total';
+  // Feb 2026 shape: /items with items[].item. Legacy: /tracks, items[].track.
+  const inner = resource === 'items' ? 'item' : 'track';
+  const fields = `items(added_at,${inner}(name,artists(name))),next,total`;
   let next: string | null =
-    `${API_BASE}/playlists/${encodeURIComponent(playlistId)}/tracks?limit=100&offset=0&fields=${encodeURIComponent(fields)}`;
+    `${API_BASE}/playlists/${encodeURIComponent(playlistId)}/${resource}?limit=100&offset=0&fields=${encodeURIComponent(fields)}`;
   while (next && tracks.length < MAX_TRACKS_PER_PLAYLIST) {
     const payload = await spotifyGet(accessToken, next);
     for (const raw of payload?.items ?? []) {
@@ -328,6 +331,37 @@ async function fetchPlaylistTracks(
     next = typeof payload?.next === 'string' ? payload.next : null;
   }
   return tracks.slice(0, MAX_TRACKS_PER_PLAYLIST);
+}
+
+function shortSpotifyError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const status = /Spotify (?:API failed|rate limit hit)[^.]*/.exec(message);
+  return (status?.[0] ?? message).slice(0, 200);
+}
+
+/**
+ * Track list with graceful degradation: current /items endpoint first,
+ * legacy /tracks second, and if Spotify refuses both (dev-mode/Personal
+ * tier restrictions, 403s) the caller still gets a metadata-only preview
+ * with an honest warning instead of a silent failure.
+ */
+async function fetchPlaylistTracksOrWarning(
+  accessToken: string,
+  playlistId: string,
+): Promise<{ tracks: SpotifyTrackAdd[]; warning: string | null }> {
+  try {
+    return { tracks: await fetchPlaylistTracksFrom(accessToken, playlistId, 'items'), warning: null };
+  } catch (itemsError) {
+    try {
+      return { tracks: await fetchPlaylistTracksFrom(accessToken, playlistId, 'tracks'), warning: null };
+    } catch {
+      const warning =
+        `Spotify would not return the track list (${shortSpotifyError(itemsError)}). ` +
+        'Previewing from playlist metadata only — date range unavailable.';
+      logger.warn({ playlistId, warning }, 'Spotify playlist track fetch failed; metadata-only preview');
+      return { tracks: [], warning };
+    }
+  }
 }
 
 class SpotifyConnectionService {
@@ -446,8 +480,10 @@ class SpotifyConnectionService {
       if (!playlist) {
         throw new Error(`Playlist ${id} is not one of your own playlists — followed/editorial playlists are excluded.`);
       }
-      const tracks = await fetchPlaylistTracks(accessToken, id);
-      previews.push(buildPlaylistPreview(playlist, tracks));
+      const { tracks, warning } = await fetchPlaylistTracksOrWarning(accessToken, id);
+      previews.push(
+        buildPlaylistPreview(playlist, tracks, warning ? { trackFetchWarning: warning } : undefined),
+      );
     }
     // Chronological preview; undated last.
     previews.sort((a, b) => (a.start ?? '9999').localeCompare(b.start ?? '9999'));
@@ -491,9 +527,10 @@ class SpotifyConnectionService {
           `Playlist ${item.playlistId} is not one of your own playlists — followed/editorial playlists are excluded.`,
         );
       }
-      const tracks = await fetchPlaylistTracks(accessToken, item.playlistId);
+      const { tracks, warning } = await fetchPlaylistTracksOrWarning(accessToken, item.playlistId);
       const preview = buildPlaylistPreview(playlist, tracks, {
         correctedTitle: item.correctedTitle,
+        ...(warning ? { trackFetchWarning: warning } : {}),
       });
       entries.push({
         text: preview.entryText,

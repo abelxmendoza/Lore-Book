@@ -6,7 +6,9 @@ import {
   dateRangeFromAddedAt,
   filterOwnPlaylists,
   isOwnPlaylist,
+  playlistTrackTotal,
   toPlaylistSummary,
+  toTrackAdd,
   validateReorder,
   type SpotifyPlaylistSummary,
 } from './spotifyPlaylists';
@@ -129,5 +131,53 @@ describe('raw mapping', () => {
     expect(summary?.ownerId).toBe(MARCUS);
     expect(summary?.trackTotal).toBe(42);
     expect(toPlaylistSummary({ name: 'no id' })).toBeNull();
+  });
+
+  it('reads track counts from the Feb 2026 items shape, not stale tracks', () => {
+    // Live bug: every row showed "0 tracks" — new apps get items.total
+    // while legacy tracks is null or a stale 0.
+    expect(playlistTrackTotal({ items: { total: 37 }, tracks: null })).toBe(37);
+    expect(playlistTrackTotal({ items: { total: 37 }, tracks: { total: 0 } })).toBe(37);
+    expect(playlistTrackTotal({ tracks: { total: 42 } })).toBe(42);
+    expect(playlistTrackTotal({ track_count: 9 })).toBe(9);
+    expect(playlistTrackTotal({})).toBe(0);
+    const summary = toPlaylistSummary({
+      id: 'abc',
+      name: 'Mix',
+      owner: { id: MARCUS, display_name: 'Marcus' },
+      items: { href: 'https://api.spotify.com/v1/playlists/abc/items', total: 37 },
+      tracks: null,
+    });
+    expect(summary?.trackTotal).toBe(37);
+  });
+
+  it('maps playlist entries from both item and track inner keys', () => {
+    expect(
+      toTrackAdd({
+        added_at: '2021-02-01T10:00:00Z',
+        item: { name: 'First Song', artists: [{ name: 'Marcus' }] },
+      }),
+    ).toEqual({ addedAt: '2021-02-01T10:00:00Z', trackName: 'First Song', artistNames: ['Marcus'] });
+    expect(
+      toTrackAdd({
+        added_at: '2021-02-01T10:00:00Z',
+        track: { name: 'First Song', artists: [{ name: 'Jamie' }] },
+      })?.artistNames,
+    ).toEqual(['Jamie']);
+    expect(toTrackAdd({ added_at: '2021-02-01T10:00:00Z', item: null })).toBeNull();
+  });
+
+  it('metadata-only preview keeps Spotify count and says the range is unavailable', () => {
+    const preview = buildPlaylistPreview(playlist({ trackTotal: 37 }), [], {
+      trackFetchWarning:
+        'Spotify would not return the track list (Spotify API failed: 403). Previewing from playlist metadata only — date range unavailable.',
+    });
+    expect(preview.trackCount).toBe(37);
+    expect(preview.start).toBeNull();
+    expect(preview.occurredAt).toBeUndefined();
+    expect(preview.trackFetchWarning).toContain('date range unavailable');
+    expect(preview.entryText).toContain('date range is unavailable');
+    expect(preview.entryText).toContain('Spotify lists 37 tracks');
+    expect(preview.entryText).not.toContain('0 tracks');
   });
 });

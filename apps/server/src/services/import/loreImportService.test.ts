@@ -84,6 +84,25 @@ describe('importLoreEntries — per-entry results', () => {
     );
   });
 
+  it('infers Jan 1 occurredAt for year-prefixed import stories missing one', async () => {
+    const deps = makeDeps();
+    await importLoreEntries(
+      USER_ID,
+      [
+        {
+          text: 'In 2009, my email history shows purchases involving a game store.',
+          source: 'import:email',
+        },
+      ],
+      deps,
+    );
+    expect(deps.ingestText).toHaveBeenCalledWith(
+      USER_ID,
+      'In 2009, my email history shows purchases involving a game store.\n\n(This happened on 2009-01-01.)',
+      { source: 'import:import_email', occurredAt: '2009-01-01T00:00:00.000Z' },
+    );
+  });
+
   it('accepts third-person exported memories (no narrative guard on import)', async () => {
     const deps = makeDeps();
     const result = await importLoreEntries(
