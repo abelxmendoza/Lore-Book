@@ -5,6 +5,7 @@ import { LandingFooter } from '../components/landing/LandingFooter';
 import { HeroSection } from '../components/landing/HeroSection';
 import { MultiAiSection } from '../components/landing/MultiAiSection';
 import { AgentSetupSection } from '../components/landing/AgentSetupSection';
+import { WispSection } from '../components/landing/WispSection';
 import { LorebookShowcaseSection } from '../components/landing/LorebookShowcaseSection';
 import { FeatureCard } from '../components/landing/FeatureCard';
 import { IntelligenceSection } from '../components/landing/IntelligenceSection';
@@ -31,6 +32,8 @@ export default function Landing() {
 
       <main>
         <HeroSection />
+
+        <WispSection />
 
         <MultiAiSection />
 
