@@ -621,6 +621,16 @@ router.post('/import/backfill-occurred-at', async (req: AuthenticatedRequest, re
       userId: req.user!.id,
       apply: body.apply === true,
     });
+    if (result.failures.length > 0) {
+      logger.warn(
+        {
+          candidates: result.candidates.length,
+          updated: result.updated,
+          failureSummary: result.failureSummary,
+        },
+        'Backfill import occurredAt: some entries could not be updated',
+      );
+    }
     res.json({ success: true, ...result });
   } catch (error) {
     if (error instanceof z.ZodError) {

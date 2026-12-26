@@ -84,4 +84,39 @@ describe('FixImportDatesPanel', () => {
       expect(screen.getByRole('button', { name: /check again/i })).toBeEnabled();
     });
   });
+
+  it('surfaces failure counts by table and reason when some cannot update', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchJson)
+      .mockResolvedValueOnce({ success: true, ...preview })
+      .mockResolvedValueOnce({
+        success: true,
+        ...preview,
+        dryRun: false,
+        updated: 0,
+        failures: [
+          {
+            id: 'a',
+            table: 'journal_entries',
+            reason: 'check_violation:journal_entries_time_precision_check',
+            error: 'synthetic',
+          },
+        ],
+        failureSummary: [
+          {
+            table: 'journal_entries',
+            reason: 'check_violation:journal_entries_time_precision_check',
+            count: 1,
+          },
+        ],
+      });
+    render(<FixImportDatesPanel />);
+    await user.click(screen.getByRole('button', { name: /check import dates/i }));
+    await user.click(await screen.findByRole('button', { name: /fix import dates/i }));
+    expect(
+      await screen.findByText(
+        /1 could not be updated \(journal_entries: check_violation:journal_entries_time_precision_check ×1\)/i,
+      ),
+    ).toBeInTheDocument();
+  });
 });

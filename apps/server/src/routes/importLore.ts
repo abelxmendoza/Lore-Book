@@ -79,6 +79,18 @@ router.post('/backfill-occurred-at', requireAuth, async (req: AuthenticatedReque
       userId: req.user!.id,
       apply: parsed.data.apply === true,
     });
+    if (result.failures.length > 0) {
+      // Counts by table + sanitized reason only — no ids or content —
+      // so a stuck repair is diagnosable from logs/response alone.
+      logger.warn(
+        {
+          candidates: result.candidates.length,
+          updated: result.updated,
+          failureSummary: result.failureSummary,
+        },
+        'Fix import dates: some entries could not be updated',
+      );
+    }
     return res.json({ success: true, ...result });
   } catch (error) {
     logger.error({ error, userId: req.user?.id }, 'Fix import dates failed');
