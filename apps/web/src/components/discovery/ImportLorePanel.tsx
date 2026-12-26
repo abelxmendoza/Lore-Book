@@ -365,12 +365,19 @@ export function ImportLorePanel() {
         onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
         onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
         <div className="flex items-center gap-2"><Mail className="h-5 w-5 text-amber-300" /><h3 className="text-lg font-semibold">Your inbox is your life history</h3></div>
-        <p className="text-sm text-white/65">Fast, easy, private — even if the export is gigabytes: drop the whole Takeout .zip as-is, no unzipping, splitting, or recompressing. It streams in your browser, headers only; bodies and attachments are never even decoded, and nothing raw is uploaded. No password. Preview every story before importing.</p>
+        <p className="text-sm text-white/65"><strong className="text-white/85">Big file? That is normal — do not unzip, split, or shrink it.</strong> Drop the whole export here exactly as you downloaded it, even if it is several gigabytes.</p>
+        <div className="space-y-2 rounded-xl border border-white/10 bg-black/20 p-3 text-sm text-white/70">
+          <p><strong className="text-white/85">What LoreBook does:</strong> it reads your file slowly, piece by piece, right in this browser tab — like flipping through an inbox without loading it all at once. It only looks at who sent each email, when, and the subject line, then groups those into dated stories by year (school, work, travel, purchases…).</p>
+          <p><strong className="text-white/85">Why:</strong> your inbox already knows when you joined things, started jobs, traveled, and moved through life. Those dates fill in your timeline and eras automatically.</p>
+          <p><strong className="text-white/85">Privacy:</strong> the file never leaves your computer and is never uploaded. Email bodies and attachments are not opened or read. Verification codes and password resets are thrown away. Nothing is saved until you review the preview stories below and tap Import.</p>
+        </div>
         <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
-          <li>Export: <a className="text-amber-300 underline" href="https://takeout.google.com/settings/takeout/custom/mail" target="_blank" rel="noreferrer">Gmail — Google Takeout (Mail only)</a> or Yahoo via Thunderbird/Apple Mail (.mbox).</li>
-          <li>Drop the .zip / .mbox / .eml here{dragging ? ' — release to preview!' : ''} or <button type="button" className="text-amber-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button> — a multi-GB Takeout archive works as-is.</li>
-          <li>Review the dated stories below, then Import. Duplicates merge; review queue guards canon.</li>
+          <li>Export your mail: <a className="text-amber-300 underline" href="https://takeout.google.com/settings/takeout/custom/mail" target="_blank" rel="noreferrer">Gmail — Google Takeout (Mail only)</a>, or Yahoo via Thunderbird/Apple Mail (.mbox). No password is ever typed into LoreBook.</li>
+          <li>Drop the downloaded .zip (or .mbox/.eml) here{dragging ? ' — release to preview!' : ''} or <button type="button" className="text-amber-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button>. Leave it zipped — LoreBook handles the size.</li>
+          <li>Wait while it scans — a few gigabytes can take a few minutes. Keep this tab open; progress shows below.</li>
+          <li>Review the dated stories, then tap Import. Duplicates merge; the review queue guards canon.</li>
         </ol>
+        {fileProgress && <p aria-live="polite" className="flex items-center gap-2 text-xs text-amber-200/90"><Loader2 className="h-3.5 w-3.5 animate-spin" />{fileProgress}</p>}
         <div className="rounded-xl border border-white/10 bg-black/20 p-3">
           <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-amber-300" /> Easiest: let your AI do it</p>
           <p className="mt-1 text-xs text-white/55">Connect your AI once, paste this prompt, and your agent guides the export and imports approved stories via MCP.</p>
