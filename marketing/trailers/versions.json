@@ -74,5 +74,43 @@
       ]
     ],
     "model": "Claude"
+  },
+  {
+    "id": "v2b-claude-social15",
+    "model": "Claude",
+    "title": "v2b · Claude · 15-second social cut",
+    "date": "2026-12-26",
+    "length": "0:16",
+    "status": "candidate (social)",
+    "summary": "Short 16:9 cut of v2 for X, YouTube and LinkedIn: forget hook, Wisp wakes, cited AI answer, end card.",
+    "keep": [
+      "Fast hook",
+      "Cited answer"
+    ],
+    "drop": [
+      "Not vertical yet (needs a 9:16 layout for Reels/TikTok)"
+    ],
+    "scenes": [
+      [
+        "0:00",
+        "Forget",
+        "Every AI you talk to forgets you."
+      ],
+      [
+        "0:05.3",
+        "Wisp",
+        "Meet Wisp, keeper of your lore."
+      ],
+      [
+        "0:07.5",
+        "Ask",
+        "Cited chapters answer"
+      ],
+      [
+        "0:13.5",
+        "End",
+        "Logo · lorebookai.com"
+      ]
+    ]
   }
 ]
