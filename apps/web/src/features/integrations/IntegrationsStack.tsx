@@ -2,6 +2,7 @@ import { ConnectAiGuide } from './ConnectAiGuide';
 import { ConnectedAppsPanel } from './ConnectedAppsPanel';
 import { GithubPanel } from './GithubPanel';
 import { InstagramPanel } from './InstagramPanel';
+import { PrivacySimplePanel } from './PrivacySimplePanel';
 import { XConnectionPanel } from './XConnectionPanel';
 
 /**
@@ -10,13 +11,15 @@ import { XConnectionPanel } from './XConnectionPanel';
  * the two surfaces can never drift apart.
  *
  * Order is deliberate: what is already connected first (the visible
- * confirmation that a connection landed), then how to add another,
- * then the personal-account syncs.
+ * confirmation that a connection landed), then simple privacy (training
+ * opt-out checklist + audit log), then how to add another, then the
+ * personal-account syncs.
  */
 export function IntegrationsStack() {
   return (
     <div className="space-y-4">
       <ConnectedAppsPanel />
+      <PrivacySimplePanel />
       <ConnectAiGuide />
       <XConnectionPanel />
       <GithubPanel />

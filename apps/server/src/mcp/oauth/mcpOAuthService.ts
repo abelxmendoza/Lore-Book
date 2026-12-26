@@ -633,3 +633,49 @@ export async function revokeConnectedApp(params: {
 
   return { revokedSessions: data?.length ?? 0 };
 }
+
+export type McpAuditEntry = {
+  clientId: string;
+  clientName: string;
+  toolName: string;
+  status: string;
+  createdAt: string;
+};
+
+/**
+ * Audit log for the signed-in user: newest MCP tool calls by connected
+ * AIs, so "which AI read/wrote my lore, and when" is visible in the UI.
+ * Best-effort like lastUsedAt — a missing/unreachable audit table returns
+ * an empty list instead of breaking the privacy panel. Input contents are
+ * never returned (only a hash is stored); this is who/what/when only.
+ */
+export async function listMcpAuditLog(userId: string, limit = 30): Promise<McpAuditEntry[]> {
+  const capped = Math.min(Math.max(Math.trunc(limit) || 30, 1), 100);
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('mcp_tool_audit_log')
+      .select('client_id, tool_name, status, created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(capped);
+    if (error || !data) return [];
+
+    const names = new Map<string, string>();
+    await Promise.all(
+      [...new Set(data.map((row) => row.client_id))].map(async (clientId) => {
+        const client = await getOAuthClient(clientId).catch(() => null);
+        names.set(clientId, client?.clientName ?? clientId);
+      })
+    );
+
+    return data.map((row) => ({
+      clientId: row.client_id,
+      clientName: names.get(row.client_id) ?? row.client_id,
+      toolName: row.tool_name,
+      status: row.status,
+      createdAt: row.created_at,
+    }));
+  } catch {
+    return [];
+  }
+}
