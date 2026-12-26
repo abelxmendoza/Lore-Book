@@ -35,7 +35,7 @@ export function AgentSetupSection() {
             Paste this into an AI that can set itself up. It reads LoreBook's
             agent docs, adds the connector, walks you through approving
             access — no API key to paste — then helps collect your lore
-            from ChatGPT, Gmail, socials, Spotify, and Maps Timeline,
+            from ChatGPT, Gmail, Instagram, Facebook, LinkedIn, Spotify playlists, and Google Maps places,
             previewing everything with you first.
           </p>
         </div>

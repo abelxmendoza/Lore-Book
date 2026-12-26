@@ -25,8 +25,10 @@ When you send a message, two things happen simultaneously:
 The record accumulates across threads and sessions — and from the records
 you already have. Connected AIs collect your lore automatically: ChatGPT
 exports, Gmail/Yahoo mailboxes (multi-GB Takeout zips streamed headers-only
-in the browser, never unzipped or uploaded), social posts, Spotify playlists
-as era chapters, and Google Maps Timeline places attached to eras. Every
+in the browser, never unzipped or uploaded), Instagram/Facebook/Threads/X own posts (no DMs), LinkedIn career
+chapters, Spotify playlists you created as era chapters, and opt-in Google
+Maps Timeline places attached to eras (places only, never live tracking).
+Social handles attach to characters, so @someone resolves to a real person. Every
 import previews first, carries provenance, and only saves what you approve. The assistant reads from it on every response, so mentions of "my sister" eventually resolve to a specific person with a history rather than an anonymous noun. Over time, behavioral patterns crystallize into durable knowledge claims — explainable conclusions drawn from evidence, not inference.
 
 ---
@@ -50,7 +52,7 @@ Lorekeeper is organized as a set of **Books** — full-page views for each domai
 | **Life Saga** | `/saga` | Narrative arc view — eras, chapters, and turning points synthesized from your record |
 | **Quest Board** | `/quests` | Goals and pursuits with status, priority, progress, and detected suggestions |
 | **Documents** | `/documents` | File library — upload resumes, PDFs, and artifacts; parsed claims flow into career lore |
-| **Import Lore** | `/discovery/import-lore` | Bring your history: ChatGPT/Gmail/social/Spotify/Maps exports become dated stories, eras, characters — preview first, provenance always |
+| **Import Lore** | `/discovery/import-lore` | Bring your history: ChatGPT/Gmail/Instagram/Facebook/LinkedIn/Spotify/Maps become dated stories, eras, characters with handles — preview first, provenance always |
 | **Discovery Hub** | `/discovery` | Deep analytics panels: Revealed Self, contradictions, identity pulse, values, life arcs |
 | **Lorebook** | `/lorebook` | Unified knowledge browser across entities, facts, and story connections |
 | **Lore Editor** | `/memoir` | Biography editor for long-form narrative writing |

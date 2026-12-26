@@ -5,6 +5,7 @@ import { LandingFooter } from '../components/landing/LandingFooter';
 import { HeroSection } from '../components/landing/HeroSection';
 import { MultiAiSection } from '../components/landing/MultiAiSection';
 import { AgentSetupSection } from '../components/landing/AgentSetupSection';
+import { CollectLoreSection } from '../components/landing/CollectLoreSection';
 import { WispSection } from '../components/landing/WispSection';
 import { LorebookShowcaseSection } from '../components/landing/LorebookShowcaseSection';
 import { FeatureCard } from '../components/landing/FeatureCard';
@@ -39,6 +40,8 @@ export default function Landing() {
 
         <AgentSetupSection />
 
+        <CollectLoreSection />
+
         <section className="py-12 sm:py-20 px-4 sm:px-6 lg:px-8">
           <div className="max-w-7xl mx-auto">
             <div className="text-center mb-8 sm:mb-12">
@@ -56,19 +59,19 @@ export default function Landing() {
                 icon={Users}
                 title="People"
                 highlight="Named, not anonymous"
-                description="Mention your sister, your ex, your collaborator — next time, LoreBook already knows who you mean."
+                description="Mention your sister, your ex, your collaborator — attach their social handles, and LoreBook knows who @someone actually is."
               />
               <FeatureCard
                 icon={MapPin}
                 title="Places"
                 highlight="History attached"
-                description="Cities, homes, and haunts stop being throwaway details. They become part of your world."
+                description="Opt-in Google Maps places and tagged venues attach to the eras they belong to — places only, never live tracking."
               />
               <FeatureCard
                 icon={FolderOpen}
-                title="Projects & chapters"
+                title="Eras & chapters"
                 highlight="Progress preserved"
-                description="The career pivot, the album, the move — ongoing arcs keep their full context as you update them."
+                description="LinkedIn career arcs, playlists you created, the move, the album — named eras stay in order on one timeline."
               />
               <FeatureCard
                 icon={RefreshCw}
