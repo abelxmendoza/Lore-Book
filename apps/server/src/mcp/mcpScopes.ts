@@ -28,6 +28,9 @@ export const MCP_SCOPE_HIVEMIND_WRITE = 'hivemind:write';
  *  enforced for every MCP request by `mcpAuthMiddleware`). */
 export const MCP_TOOL_REQUIRED_SCOPES: Record<string, readonly string[]> = {
   search_memories: [MCP_SCOPE_READ],
+  // Read-only aliases for ChatGPT deep research / company knowledge.
+  search: [MCP_SCOPE_READ],
+  fetch: [MCP_SCOPE_READ],
   search_entities: [MCP_SCOPE_READ],
   get_entity: [MCP_SCOPE_READ],
   get_timeline: [MCP_SCOPE_READ],
