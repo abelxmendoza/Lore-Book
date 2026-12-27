@@ -148,7 +148,7 @@ const documentFactQuerySchema = z.object({
   documentId: z.string().uuid().optional(),
   includePending: z.boolean().optional().default(false),
   includeEvidence: z.boolean().optional().default(true),
-  limit: z.number().int().min(1).max(100).optional().default(50),
+  limit: z.number().int().min(1).max(5000).optional().default(50),
 });
 
 
@@ -157,8 +157,8 @@ const autobiographyDocumentSchema = z.object({
   markdown: z.string().trim().min(1).max(500_000),
   kind: z.string().trim().min(1).max(80).optional(),
   sourceBookTitle: z.string().trim().min(1).max(200).optional(),
-  provenance: z.array(z.string().trim().min(1).max(500)).max(100).optional(),
-  gaps: z.array(z.string().trim().min(1).max(500)).max(100).optional(),
+  provenance: z.array(z.string().trim().min(1).max(500)).max(5000).optional(),
+  gaps: z.array(z.string().trim().min(1).max(500)).max(5000).optional(),
 });
 
 function importConfigHash(value: unknown): string {

@@ -10,7 +10,7 @@ export type AutobiographyDocumentInput = {
 };
 
 export function autobiographyFilename(title: string): string {
-  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+  const slug = title.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('-').slice(0, 80).replace(/-+$/, '');
   return `${slug || 'autobiography'}-unfinished.md`;
 }
 
@@ -22,8 +22,8 @@ export function autobiographyMetadata(input: AutobiographyDocumentInput, savedAt
     autobiography_status: AUTOBIOGRAPHY_DOCUMENT_STATUS,
     autobiography_kind: input.kind ?? 'autobiography-draft',
     source_book_title: input.sourceBookTitle ?? null,
-    provenance: (input.provenance ?? []).slice(0, 100),
-    gaps: (input.gaps ?? []).slice(0, 100),
+    provenance: (input.provenance ?? []).slice(0, 5000),
+    gaps: (input.gaps ?? []).slice(0, 5000),
     saved_at: savedAt,
     // Saving a draft is storage only: it does not extract lore, canonize
     // claims, approve the text, or grant training/replication consent.
