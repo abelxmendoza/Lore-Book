@@ -5,6 +5,7 @@ import {
   normalizeSocialAccount,
   socialAccountLabel,
   socialAccountUrl,
+  stampSocialMediaProvenance,
 } from './socialAccounts';
 
 describe('normalizeSocialAccount', () => {
@@ -77,5 +78,43 @@ describe('socialAccountUrl / label', () => {
     );
     expect(socialAccountLabel('threads', 'jamie')).toBe('@jamie');
     expect(socialAccountLabel('email', 'jamie@example.com')).toBe('jamie@example.com');
+  });
+});
+
+describe('stampSocialMediaProvenance', () => {
+  const now = new Date('2026-12-26T12:00:00Z');
+
+  it('stamps only platforms whose account changed', () => {
+    const prior = {
+      instagram: {
+        source: 'user_confirmed',
+        via: 'mcp:claude',
+        attached_at: '2026-01-01T00:00:00.000Z',
+        detached: false,
+      },
+    };
+    const stamped = stampSocialMediaProvenance(
+      prior,
+      { instagram: 'jamie.codes' },
+      { instagram: 'jamie.codes', tiktok: 'jamie' },
+      { via: 'web:character_social_tab', now },
+    );
+    expect(stamped.instagram).toEqual(prior.instagram);
+    expect(stamped.tiktok).toEqual({
+      source: 'user_confirmed',
+      via: 'web:character_social_tab',
+      attached_at: '2026-12-26T12:00:00.000Z',
+      detached: false,
+    });
+  });
+
+  it('marks a cleared platform as detached', () => {
+    const stamped = stampSocialMediaProvenance(
+      null,
+      { github: 'jamie-example' },
+      {},
+      { via: 'web:character_social_tab', now },
+    );
+    expect(stamped.github.detached).toBe(true);
   });
 });
