@@ -8,7 +8,7 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { Briefcase, Camera, CheckCircle2, Copy, FileText, FileUp, Import, Loader2, Mail, MessageSquare, MapPin, Music2, Sparkles } from 'lucide-react';
+import { Briefcase, Camera, CheckCircle2, Clapperboard, Copy, FileText, FileUp, HeartPulse, Import, Loader2, Mail, MessageSquare, MessagesSquare, MapPin, Music2, Plane, Sparkles } from 'lucide-react';
 
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
@@ -19,6 +19,10 @@ import { extractConversationsFromZip, extractZipMembers, isConversationsMember, 
 import { isMemMarkdownMember, parseMemMarkdownNotes } from './memMarkdownParse';
 import { trackActivation } from '../../lib/activationMetrics';
 import { isLinkedInFile, isLinkedInZipMember, parseLinkedInHistory } from './linkedinHistoryParse';
+import { isHealthFile, isHealthZipMember, parseHealthHistory } from './healthHistoryParse';
+import { isMessagesFile, isMessagesZipMember, parseMessagesHistory } from './messagesHistoryParse';
+import { isMediaFile, isMediaZipMember, parseMediaHistory } from './mediaHistoryParse';
+import { isTravelFile, parseTravelHistory } from './travelHistoryParse';
 import { isSocialFile, parseSocialHistory } from './socialHistoryParse';
 import { isMapsTimelineFile, parseMapsTimeline } from './mapsTimelineParse';
 import {
@@ -79,6 +83,28 @@ export function ImportLorePanel() {
   const [copiedClaude, setCopiedClaude] = useState(false);
   const claudeAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my Claude history: guide me to export my data myself (Claude Settings, Privacy, Export data — never ask for or type my password), then drop the export .zip into LoreBook Import Lore as-is. Read only the conversations.json file (skip projects, users, and media), use only my own (human) messages, preview the dated stories grouped by year with me first, and ingest only the ones I approve via LoreBook MCP with import:claude provenance. Honest note: this importer is new and not yet tested against a real Claude export, so check the preview carefully and stop if it looks wrong. Never import codes, password resets, API keys, or secrets; duplicates merge and the Memory Review Queue guards canon.';
   const copyClaudePrompt = async () => { try { await navigator.clipboard.writeText(claudeAgentPrompt); setCopiedClaude(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  const [healthEntries, setHealthEntries] = useState<ReturnType<typeof parseHealthHistory>['entries'] | null>(null);
+  const [healthSummary, setHealthSummary] = useState('');
+  const [copiedHealth, setCopiedHealth] = useState(false);
+  const healthAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my health history as aggregate eras only: guide me to export it myself (Apple Health: profile photo, Export All Health Data; Health Connect: Settings, Export data — never ask for or type my password), then drop export.xml / the export file into LoreBook Import Lore as-is. Only yearly aggregates become lore: workout counts by broad activity and days with recorded activity. Never import weight, heart rate, blood pressure, glucose, sleep duration, menstrual/sexual-health, lab, or medication detail, and never file raw measurements. Preview the era stories with me first and ingest only the ones I approve via LoreBook MCP with import:apple-health or import:health-connect provenance. Duplicates merge and the Memory Review Queue guards canon.';
+  const copyHealthPrompt = async () => { try { await navigator.clipboard.writeText(healthAgentPrompt); setCopiedHealth(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  const [messagesEntries, setMessagesEntries] = useState<ReturnType<typeof parseMessagesHistory>['entries'] | null>(null);
+  const [messagesSummary, setMessagesSummary] = useState('');
+  const [messagesOwnName, setMessagesOwnName] = useState('');
+  const [copiedMessages, setCopiedMessages] = useState(false);
+  const messagesAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my own messages as lore: guide me to export them myself (WhatsApp chat export .txt, Discord data package, Messenger Download Your Information, or an iMessage export file — never ask for or type my password), ask me for my exact name/handle as it appears in the export, then drop the file into LoreBook Import Lore. Only my own messages become lore, clustered by year and theme; other people\'s messages are never quoted and their names never appear in lore. Drop codes, passwords, card numbers, addresses, and anything sensitive. Preview the dated stories with me first and ingest only the ones I approve via LoreBook MCP with import:whatsapp / import:discord / import:messenger / import:imessage provenance. Duplicates merge and the Memory Review Queue guards canon.';
+  const copyMessagesPrompt = async () => { try { await navigator.clipboard.writeText(messagesAgentPrompt); setCopiedMessages(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  const [mediaEntries, setMediaEntries] = useState<ReturnType<typeof parseMediaHistory>['entries'] | null>(null);
+  const [mediaSummary, setMediaSummary] = useState('');
+  const [copiedMedia, setCopiedMedia] = useState(false);
+  const mediaAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my YouTube and music history as taste chapters: guide me to export it myself (YouTube: Google Takeout YouTube watch-history; Apple Music / Last.fm / SoundCloud / Bandcamp: their data exports — never ask for or type my password), then drop the file into LoreBook Import Lore as-is. Items cluster by year into taste chapters naming the channels/artists that defined each year; YouTube search history is never imported, and Bandcamp prices/payment details are never read. Preview the chapters with me first and ingest only the ones I approve via LoreBook MCP with import:youtube / import:apple-music / import:lastfm / import:soundcloud / import:bandcamp provenance. Duplicates merge and the Memory Review Queue guards canon.';
+  const copyMediaPrompt = async () => { try { await navigator.clipboard.writeText(mediaAgentPrompt); setCopiedMedia(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  const [travelEntries, setTravelEntries] = useState<ReturnType<typeof parseTravelHistory>['entries'] | null>(null);
+  const [travelSummary, setTravelSummary] = useState('');
+  const [travelRaw, setTravelRaw] = useState('');
+  const [copiedTravel, setCopiedTravel] = useState(false);
+  const travelAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my trips as chapters: I will paste or drop TripIt / Airbnb / airline receipts or exports myself (never ask for or type my password, never log in as me). Only destination, dates, and broad kind (flight/stay/trip) become lore — never confirmation codes, ticket numbers, seats, prices, payment/card data, passenger or host names, or exact street addresses. Future trips are planned chapters, never attended; drop anything cancelled. Preview the trip chapters with me first and ingest only the ones I approve via LoreBook MCP with import:tripit / import:airbnb / import:travel provenance. Duplicates merge and the Memory Review Queue guards canon.';
+  const copyTravelPrompt = async () => { try { await navigator.clipboard.writeText(travelAgentPrompt); setCopiedTravel(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const socialAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then audit the social accounts I have already connected (Instagram, Facebook, Threads, X) read-only and turn my own posts and profile history into lore fast: preview dated stories with me first, ingest only the ones I approve via LoreBook MCP with import:social provenance, and let duplicates merge and the Memory Review Queue guard canon. Privacy: my own posts only — never DMs, never other people\'s private content, no precise locations, no codes, password resets, or secrets, and flag stale/public profile info instead of importing it as fact.';
   const copySocialPrompt = async () => { try { await navigator.clipboard.writeText(socialAgentPrompt); setCopiedSocial(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const [dragging, setDragging] = useState(false);
@@ -102,7 +128,7 @@ export function ImportLorePanel() {
         : [],
     [playlistPreview, playlistsMine],
   );
-  const entries = memEntries ?? linkedinEntries ?? mapsEntries ?? claudeEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
+  const entries = healthEntries ?? messagesEntries ?? mediaEntries ?? travelEntries ?? memEntries ?? linkedinEntries ?? mapsEntries ?? claudeEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
   const tooLongCount = entries.filter((e) => e.text.length > MAX_IMPORT_ENTRY_CHARS).length;
 
   const onFile = async (file: File | undefined) => {
@@ -124,7 +150,7 @@ export function ImportLorePanel() {
       setSocialEntries(null);
       setMapsEntries(null);
       setLinkedinEntries(null);
-      setMemEntries(null);
+      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
       setRaw('');
       if (stories.length === 0) setError('No dated conversations found in that ChatGPT export — only your own messages are read, codes and secrets are dropped, and the file never leaves your browser.');
     };
@@ -138,7 +164,7 @@ export function ImportLorePanel() {
       setSocialEntries(null);
       setMapsEntries(null);
       setLinkedinEntries(null);
-      setMemEntries(null);
+      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
       setChatgptEntries(null);
       setRaw('');
       trackActivation('activation_import_preview_ready', { source: 'claude', entryCount: stories.length, noteCount: conversations.length });
@@ -150,18 +176,18 @@ export function ImportLorePanel() {
       setSocialEntries(null);
       setMapsEntries(null);
       setLinkedinEntries(null);
-      setMemEntries(null);
+      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
       setChatgptEntries(null);
       setClaudeEntries(null);
       setLinkedinEntries(null);
-      setMemEntries(null);
+      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
       setRaw('');
       if (stories.length === 0) setError('No dated life stories found in that mailbox — headers only are read, bodies never leave your browser.');
     };
     const showLinkedin = (files: Array<{ name: string; text: string }>) => {
       const { entries: stories, items, sections } = parseLinkedInHistory(files);
       setLinkedinCount(items);
-      setMemEntries(null);
+      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
       setLinkedinSections(sections);
       setLinkedinEntries(stories);
       setEmailEntries(null);
@@ -185,6 +211,45 @@ export function ImportLorePanel() {
       setRaw('');
       trackActivation('activation_import_preview_ready', { source: 'mem', entryCount: stories.length, noteCount: notes });
       if (stories.length === 0) setError('No readable Markdown notes found in that export — drop the .zip of .md notes from your Mem export, or a single .md note; the file never leaves your browser.');
+    };
+    const clearOthers = () => {
+      setEmailEntries(null); setSocialEntries(null); setMapsEntries(null);
+      setLinkedinEntries(null); setMemEntries(null); setChatgptEntries(null); setClaudeEntries(null);
+      setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
+      setRaw('');
+    };
+    const showHealth = (name: string, text: string) => {
+      const result = parseHealthHistory(name, text);
+      clearOthers();
+      setHealthEntries(result.entries);
+      setHealthSummary(`${result.counted.toLocaleString()} allowlisted records/workouts became ${result.entries.length} aggregate era ${result.entries.length === 1 ? 'story' : 'stories'} (${result.provenance}); ${result.ignoredSensitive.toLocaleString()} sensitive records were ignored unread into lore.`);
+      trackActivation('activation_import_preview_ready', { source: 'health', entryCount: result.entries.length, noteCount: result.counted });
+      if (result.entries.length === 0) setError('No aggregate health eras found in that export — only workout counts and active days are counted, raw measurements are never imported, and the file never leaves your browser.');
+    };
+    const showMessages = (files: Array<{ name: string; text: string }>) => {
+      const result = parseMessagesHistory(files, messagesOwnName);
+      clearOthers();
+      setMessagesEntries(result.entries);
+      setMessagesSummary(`${result.ownMessages.toLocaleString()} of your own ${result.platform} messages became ${result.entries.length} dated ${result.entries.length === 1 ? 'story' : 'stories'} (${result.provenance}); ${result.othersExcluded.toLocaleString()} messages from other people were excluded unquoted and ${result.droppedSensitive.toLocaleString()} sensitive messages were dropped.`);
+      trackActivation('activation_import_preview_ready', { source: 'messages', entryCount: result.entries.length, noteCount: result.ownMessages });
+      if (result.needsOwnName) setError('No messages matched your name — type your exact name/handle as it appears in the export in the Messages card, then drop the file again. Other people\'s messages are never imported.');
+      else if (result.entries.length === 0) setError('No dated stories found in that messages export — only your own messages are read, sensitive messages are dropped, and the file never leaves your browser.');
+    };
+    const showMedia = (files: Array<{ name: string; text: string }>) => {
+      const result = parseMediaHistory(files);
+      clearOthers();
+      setMediaEntries(result.entries);
+      setMediaSummary(`${result.items.toLocaleString()} items became ${result.entries.length} taste ${result.entries.length === 1 ? 'chapter' : 'chapters'} (${result.provenance}); search history and payment details were never read.`);
+      trackActivation('activation_import_preview_ready', { source: result.source === 'youtube' ? 'youtube' : 'music', entryCount: result.entries.length, noteCount: result.items });
+      if (result.entries.length === 0) setError('No taste chapters found in that file — drop a YouTube watch-history, Apple Music, Last.fm, SoundCloud, or Bandcamp export; the file never leaves your browser.');
+    };
+    const showTravel = (files: Array<{ name: string; text: string }>) => {
+      const result = parseTravelHistory(files);
+      clearOthers();
+      setTravelEntries(result.entries);
+      setTravelSummary(`${result.trips} trip ${result.trips === 1 ? 'chapter' : 'chapters'} previewed (${result.provenance})${result.planned > 0 ? `, including ${result.planned} planned (not yet taken)` : ''}${result.excludedUndated > 0 ? `; ${result.excludedUndated} undated fragments excluded` : ''}. Codes, prices, payment, and exact addresses were never read.`);
+      trackActivation('activation_import_preview_ready', { source: 'travel', entryCount: result.entries.length, noteCount: result.trips });
+      if (result.entries.length === 0) setError('No dated trips found — paste a TripIt/Airbnb/airline receipt with a destination and dates, or drop the export file. Nothing was imported.');
     };
     // Stream a mailbox (plain .mbox, or .mbox members inside a Takeout zip)
     // headers-only: bodies/attachments are scanned past, never decoded,
@@ -217,6 +282,24 @@ export function ImportLorePanel() {
       if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
         setFileProgress(`Reading the directory of ${file.name} (${(file.size / 1e9).toFixed(2)} GB)…`);
         const members = await listZipMembers(file);
+        if (members.some((m) => isHealthZipMember(m.name))) {
+          const { texts, extracted, skippedMembers } = await extractZipMembers(file, (m) => isHealthZipMember(m.name));
+          setFileProgress(`Read ${extracted.length} health export file; skipped ${skippedMembers} other files unread. Aggregates only — raw measurements never become lore.`);
+          showHealth(extracted[0] ?? 'export.xml', texts[0] ?? '');
+          return;
+        }
+        if (members.some((m) => isMessagesZipMember(m.name))) {
+          const { texts, extracted, skippedMembers } = await extractZipMembers(file, (m) => isMessagesZipMember(m.name));
+          setFileProgress(`Read ${extracted.length} message file${extracted.length === 1 ? '' : 's'}; skipped ${skippedMembers} other files (media etc.) unread.`);
+          showMessages(extracted.map((name, i) => ({ name, text: texts[i] })));
+          return;
+        }
+        if (members.some((m) => isMediaZipMember(m.name)) && !members.some((m) => isMboxMember(m.name))) {
+          const { texts, extracted, skippedMembers } = await extractZipMembers(file, (m) => isMediaZipMember(m.name));
+          setFileProgress(`Read ${extracted.length} history file${extracted.length === 1 ? '' : 's'}; skipped ${skippedMembers} other files unread.`);
+          showMedia(extracted.map((name, i) => ({ name, text: texts[i] })));
+          return;
+        }
         // LinkedIn export zip: extract only allowlisted own-profile career
         // CSVs; connections/messages/contact files are skipped unread.
         if (members.some((m) => isLinkedInZipMember(m.name))) {
@@ -260,6 +343,10 @@ export function ImportLorePanel() {
         return;
       }
       const text = await file.text();
+      if (isHealthFile(file.name, text)) { showHealth(file.name, text); return; }
+      if (isMessagesFile(file.name, text)) { showMessages([{ name: file.name, text }]); return; }
+      if (isMediaFile(file.name, text)) { showMedia([{ name: file.name, text }]); return; }
+      if (isTravelFile(file.name, text)) { showTravel([{ name: file.name, text }]); return; }
       if (/\.(md|markdown)$/i.test(file.name) && (/^---\r?\n/.test(text) || /^\s*#\s+/.test(text))) {
         showMem([{ name: file.name, text }]);
         return;
@@ -281,7 +368,7 @@ export function ImportLorePanel() {
         setMapsCount(visits.length);
         setMapsEntries(stories);
         setLinkedinEntries(null);
-        setMemEntries(null);
+        setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
         setEmailEntries(null);
         setSocialEntries(null);
         setChatgptEntries(null);
@@ -297,7 +384,7 @@ export function ImportLorePanel() {
         setSocialEntries(stories);
         setMapsEntries(null);
         setLinkedinEntries(null);
-        setMemEntries(null);
+        setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
         setEmailEntries(null);
         setChatgptEntries(null);
       setClaudeEntries(null);
@@ -314,7 +401,7 @@ export function ImportLorePanel() {
       setSocialEntries(null);
       setMapsEntries(null);
       setLinkedinEntries(null);
-      setMemEntries(null);
+      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
       setChatgptEntries(null);
       setClaudeEntries(null);
       setRaw(text);
@@ -350,7 +437,7 @@ export function ImportLorePanel() {
       setSocialEntries(null);
       setMapsEntries(null);
       setLinkedinEntries(null);
-      setMemEntries(null);
+      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
       setChatgptEntries(null);
       setClaudeEntries(null);
       setPlaylistRaw('');
@@ -580,6 +667,82 @@ export function ImportLorePanel() {
         </div>
       </section>
 
+
+      <section aria-label="Import health history" className="space-y-4 rounded-2xl border border-red-400/30 bg-red-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><HeartPulse className="h-5 w-5 text-red-300" /><h3 className="text-lg font-semibold">Your health eras, in aggregate only</h3></div>
+        <p className="text-sm text-white/65">Apple Health and Health Connect know which years you were running, lifting, or just moving. Drop the export and LoreBook files <strong className="text-white/85">one aggregate story per year</strong> — workout counts by broad activity and days with recorded activity, parsed right in your browser. <strong className="text-white/85">No raw sensitive detail, ever:</strong> weight, heart rate, blood pressure, glucose, sleep duration, menstrual/sexual-health, labs, and medication are ignored and never become lore.</p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>Export: Apple Health → your profile photo → Export All Health Data (export.zip), or Health Connect → Settings → Export data. No password is ever typed into LoreBook.</li>
+          <li>Drop the export .zip / export.xml / Health Connect .json here{dragging ? ' — release to preview!' : ''} or <button type="button" className="text-red-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button>.</li>
+          <li>Review the aggregate era stories below, then Import. Duplicates merge; the review queue guards canon.</li>
+        </ol>
+        <p className="rounded-xl border border-red-400/30 bg-black/20 px-3 py-2 text-xs leading-relaxed text-red-100/90"><strong>Honest note:</strong> this importer is new and not yet tested against a real Apple Health / Health Connect export — check the preview carefully; nothing is filed until you approve it.</p>
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-red-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Copy this prompt into your connected AI — it guides the export, keeps it aggregate-only, previews eras, and imports only what you approve via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyHealthPrompt()}><Copy className="h-4 w-4" />{copiedHealth ? 'Copied ✓' : 'Copy health agent prompt'}</Button>
+        </div>
+      </section>
+
+      <section aria-label="Import messages history" className="space-y-4 rounded-2xl border border-teal-400/30 bg-teal-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><MessagesSquare className="h-5 w-5 text-teal-300" /><h3 className="text-lg font-semibold">Your own messages are your voice, by era</h3></div>
+        <p className="text-sm text-white/65">WhatsApp, Discord, Messenger, and iMessage exports hold years of your own words. LoreBook clusters <strong className="text-white/85">only your messages</strong> by year and theme, parsed right in your browser. Other people&apos;s messages are never quoted and their names never appear in lore; codes, passwords, card numbers, and addresses drop the whole message.</p>
+        <label htmlFor="import-messages-own-name" className="block text-sm font-medium text-white/80">Your name/handle exactly as it appears in the export</label>
+        <input id="import-messages-own-name" value={messagesOwnName} onChange={(event)=>setMessagesOwnName(event.target.value)} placeholder="e.g. Sam Sample (comma-separate aliases)" className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-2.5 text-sm text-white placeholder:text-white/30 focus:border-teal-400/50 focus:outline-none" />
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>Export: WhatsApp chat → Export chat (.txt/.zip); Discord Settings → Data &amp; Privacy → Request data; Messenger → Download Your Information; or an iMessage export file. No password is ever typed into LoreBook.</li>
+          <li>Type your name above first, then drop the export file here{dragging ? ' — release to preview!' : ''} or <button type="button" className="text-teal-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button>. Discord&apos;s data package needs no name — it only contains your messages.</li>
+          <li>Review the dated stories below, then Import. Duplicates merge; the review queue guards canon.</li>
+        </ol>
+        <p className="rounded-xl border border-teal-400/30 bg-black/20 px-3 py-2 text-xs leading-relaxed text-teal-100/90"><strong>Honest note:</strong> new importer, not yet tested against real exports from each platform — check the preview carefully; nothing is filed until you approve it.</p>
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-teal-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Copy this prompt into your connected AI — it guides the export, keeps it own-messages-only, previews stories, and imports only what you approve via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyMessagesPrompt()}><Copy className="h-4 w-4" />{copiedMessages ? 'Copied ✓' : 'Copy messages agent prompt'}</Button>
+        </div>
+      </section>
+
+      <section aria-label="Import YouTube and music history" className="space-y-4 rounded-2xl border border-fuchsia-400/30 bg-fuchsia-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><Clapperboard className="h-5 w-5 text-fuchsia-300" /><h3 className="text-lg font-semibold">What you watched and heard is a taste chapter</h3></div>
+        <p className="text-sm text-white/65">YouTube watch history, Apple Music, Last.fm, SoundCloud, and Bandcamp exports cluster by year into taste chapters naming the channels and artists that defined each year — parsed right in your browser. YouTube <strong className="text-white/85">search history is never imported</strong>, and Bandcamp prices/payment details are never read.</p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>Export: Google Takeout → YouTube (watch-history.json/.html), or your Apple Music / Last.fm / SoundCloud / Bandcamp data export (.csv/.json, iTunes Library.xml). No password is ever typed into LoreBook.</li>
+          <li>Drop the history file here{dragging ? ' — release to preview!' : ''} or <button type="button" className="text-fuchsia-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button>.</li>
+          <li>Review the taste chapters below, then Import. Duplicates merge; the review queue guards canon.</li>
+        </ol>
+        <p className="rounded-xl border border-fuchsia-400/30 bg-black/20 px-3 py-2 text-xs leading-relaxed text-fuchsia-100/90"><strong>Honest note:</strong> new importer, not yet tested against real exports from each service — check the preview carefully; nothing is filed until you approve it.</p>
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-fuchsia-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Copy this prompt into your connected AI — it guides the export, previews taste chapters, and imports only what you approve via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyMediaPrompt()}><Copy className="h-4 w-4" />{copiedMedia ? 'Copied ✓' : 'Copy YouTube/music agent prompt'}</Button>
+        </div>
+      </section>
+
+      <section aria-label="Import travel history" className="space-y-4 rounded-2xl border border-cyan-400/30 bg-cyan-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><Plane className="h-5 w-5 text-cyan-300" /><h3 className="text-lg font-semibold">Trips are chapters too</h3></div>
+        <p className="text-sm text-white/65">Paste a TripIt, Airbnb, or airline receipt — or drop the export file — and each trip becomes a dated chapter: destination and dates only, parsed right in your browser. <strong className="text-white/85">Never lore:</strong> confirmation codes, ticket numbers, seats, prices, payment/card data, passenger or host names, exact street addresses. Future trips file as planned, never attended.</p>
+        <label htmlFor="import-travel-paste" className="block text-sm font-medium text-white/80">Paste a receipt or itinerary</label>
+        <textarea id="import-travel-paste" value={travelRaw} onChange={(event)=>setTravelRaw(event.target.value)} rows={5} placeholder={'Airbnb reservation confirmed in Austin, Texas\nCheck-in: Mar 4, 2024\nCheck-out: Mar 9, 2024'} className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm leading-relaxed text-white placeholder:text-white/30 focus:border-cyan-400/50 focus:outline-none" />
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="outline" className="gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" disabled={!travelRaw.trim()} onClick={()=>{ setError(null); const result = parseTravelHistory([{ name: 'pasted-receipt.txt', text: travelRaw }]); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setMemEntries(null); setLinkedinEntries(null); setMapsEntries(null); setClaudeEntries(null); setChatgptEntries(null); setSocialEntries(null); setEmailEntries(null); setTravelEntries(result.entries); setTravelSummary(`${result.trips} trip ${result.trips === 1 ? 'chapter' : 'chapters'} previewed (${result.provenance})${result.planned > 0 ? `, including ${result.planned} planned (not yet taken)` : ''}. Codes, prices, payment, and exact addresses were never read.`); trackActivation('activation_import_preview_ready', { source: 'travel', entryCount: result.entries.length, noteCount: result.trips }); if (result.entries.length === 0) setError('No dated trips found in that paste — include a destination and dates. Nothing was imported.'); }}>Preview trip chapters</Button>
+          <span className="text-xs text-white/50">or drop a TripIt/Airbnb/airline export file here{dragging ? ' — release to preview!' : ''}, or <button type="button" className="text-cyan-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button></span>
+        </div>
+        <p className="rounded-xl border border-cyan-400/30 bg-black/20 px-3 py-2 text-xs leading-relaxed text-cyan-100/90"><strong>Honest note:</strong> receipt formats vary and this importer is not yet tested against real receipts from every provider — check the preview, drop anything cancelled, and import only what you approve.</p>
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-cyan-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Copy this prompt into your connected AI — you paste receipts yourself, it previews trip chapters, and imports only what you approve via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyTravelPrompt()}><Copy className="h-4 w-4" />{copiedTravel ? 'Copied ✓' : 'Copy travel agent prompt'}</Button>
+        </div>
+      </section>
+
       <section aria-label="Import Mem markdown notes" className="space-y-4 rounded-2xl border border-rose-400/30 bg-rose-400/[0.06] p-5">
         <div className="flex items-center gap-2"><FileText className="h-5 w-5 text-rose-300" /><h3 className="text-lg font-semibold">Coming from Mem? Rescue your notes before January 15, 2027</h3></div>
         <p className="text-sm text-white/65">Mem shuts down January 15, 2027, and its export is Markdown notes — the notes leave, the learned layer does not. Export your notes from Mem while you still can, then drop the .zip of .md files (or a single note) below as-is. Each note becomes a dated story with <strong className="text-white/85">import:mem</strong> provenance — titles and note dates preserved, undated notes stay undated, nothing invented — parsed right in your browser and previewed before anything is filed. No password is ever typed into LoreBook.</p>
@@ -628,7 +791,7 @@ export function ImportLorePanel() {
             setSocialEntries(null);
             setMapsEntries(null);
             setLinkedinEntries(null);
-      setMemEntries(null);
+      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
             setResult(null);
           }}
           rows={12}
@@ -658,12 +821,12 @@ export function ImportLorePanel() {
             disabled={importing}
           >
             <FileUp className="h-4 w-4 text-amber-300" />
-            Upload .zip / .json / .csv / .txt / .md / .mbox
+            Upload .zip / .json / .csv / .txt / .md / .mbox / .xml / .html
           </Button>
           <input
             ref={fileInputRef}
             type="file"
-            accept=".zip,.txt,.md,.json,.csv,.mbox,.eml,application/zip,text/plain,text/markdown,application/json,text/csv"
+            accept=".zip,.txt,.md,.json,.csv,.mbox,.eml,.xml,.html,application/zip,text/plain,text/markdown,application/json,text/csv,text/xml,text/html"
             className="hidden"
             aria-label="Upload a lore file"
             onChange={(event) => void onFile(event.target.files?.[0])}
@@ -783,6 +946,39 @@ export function ImportLorePanel() {
               {mapsEntries.map((e) => (
                 <li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>
               ))}
+            </ul>
+          </div>
+        )}
+
+        {healthEntries && healthEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">Health eras, aggregate only: {healthSummary} Review, then import; the review queue guards canon.</p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {healthEntries.map((e) => (<li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>))}
+            </ul>
+          </div>
+        )}
+        {messagesEntries && messagesEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">Your own messages only: {messagesSummary} Review, then import; the review queue guards canon.</p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {messagesEntries.map((e) => (<li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>))}
+            </ul>
+          </div>
+        )}
+        {mediaEntries && mediaEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">Taste chapters: {mediaSummary} Review, then import; the review queue guards canon.</p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {mediaEntries.map((e) => (<li key={`${e.occurredAt ?? 'undated'}-${e.text}`}>{e.occurredAt ?? 'undated'} — {e.text}</li>))}
+            </ul>
+          </div>
+        )}
+        {travelEntries && travelEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">Trip chapters: {travelSummary} Review, then import; the review queue guards canon.</p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {travelEntries.map((e) => (<li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>))}
             </ul>
           </div>
         )}
