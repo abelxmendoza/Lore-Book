@@ -53,9 +53,13 @@ prints.
   the compiled biography chapters; the heading says so when it happens.
 - The short bio is opening lines in order — a starting draft, not a
   polished author bio. The user edits it into their voice.
-- Versions are generated on demand and not saved server-side; the
-  downloaded file is the artifact. Saving named biography editions is
-  future work.
+- Versions are generated on demand. **Save unfinished to
+  Autobiographies** stores the current Markdown draft in the user's
+  Documents library under **Autobiographies**, marked
+  `autobiography_status: unfinished`, with section provenance and named
+  gaps in file metadata. Saving is storage only: it does not extract lore,
+  canonize claims, approve the draft, publish it, or grant
+  training/replication consent. Downloads remain separate artifacts.
 
 ## Related
 
@@ -66,3 +70,13 @@ prints.
   `apps/web/src/lib/biographyOutputs.test.ts`
 - UI: `apps/web/src/components/biography/BiographyOutputsPanel.tsx`,
   wired from `apps/web/src/components/lorebook/LorebookLibraryPage.tsx`
+
+## Curation before prose
+
+Dates, character identities, excluded playlist titles (for example a
+followed playlist mistaken for the user's own chapter), and stale lore are
+confirm-only curation items. LoreBook may queue or name them with provenance,
+but it must not auto-merge people, rename stored chapters, delete stale
+claims, or rewrite biography prose from an unconfirmed correction. The user
+confirms identity/date/title decisions; only then does a new unfinished draft
+get saved.
