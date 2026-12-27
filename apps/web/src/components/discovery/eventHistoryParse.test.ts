@@ -28,8 +28,9 @@ describe('EVENT_PLATFORMS', () => {
     }
   });
 
-  it('has a sync schedule: weekly discovery, on-purchase, day-after, monthly', () => {
+  it('has a sync schedule: daily ICS snapshot, weekly discovery, on-purchase, day-after, monthly', () => {
     expect(EVENT_SYNC_SCHEDULE.map((s) => s.cadence)).toEqual([
+      'daily',
       'weekly',
       'on purchase/RSVP',
       'day after event',
@@ -39,6 +40,8 @@ describe('EVENT_PLATFORMS', () => {
     expect(text).toMatch(/Instagram flyers and Facebook Events/);
     expect(text).toMatch(/attended-confirmed becomes a past story/);
     expect(text).toMatch(/dedupe across platforms/);
+    expect(text).toMatch(/snapshot permanently/);
+    expect(text).toMatch(/Secret feed URLs are credentials/);
   });
 });
 

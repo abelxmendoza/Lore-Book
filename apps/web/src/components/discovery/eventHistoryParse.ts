@@ -3,25 +3,32 @@
  *
  * Platforms, prioritised Ticketmaster/Live Nation, Eventbrite, Meetup,
  * then Luma, DICE, Partiful, Posh, and Plots. Honest API/export reality:
- * - Ticketmaster / Live Nation: no fan export, no account OAuth API
- *   (Discovery searches events; it cannot read an account). Guided
- *   own-account sign-in + read-only My Tickets/Past Events, or manual
- *   paste. Aggressive bot protection (queues/CAPTCHAs/locks) can block
- *   automated reads — never bypass it; fall back to manual.
- * - Eventbrite: real API v3 with OAuth/private token and
- *   GET /users/me/orders/ for the user's own orders — but there are no
- *   granular scopes, and a token is a credential: it is never typed into
- *   LoreBook, stored, or filed as lore; session/agent use only, or the
- *   manual Tickets-page paste.
- * - Meetup: GraphQL API behind an OAuth app; member tokens are limited,
- *   organizer tokens see more, and a member's own RSVP history is not
- *   guaranteed by the API. Guided sign-in (Your events/RSVPs) or manual.
- * - DICE, Partiful, Posh, Plots: no public fan API/export found (partner
- *   or host/organizer tooling only — e.g. Partiful guest-list CSV for
- *   hosts). Guided own-account sign-in + manual paste/list.
- * - Luma: API access is an organizer/Luma Plus feature (calendar events
- *   and guests); an attendee's own history has no public export. Guided
- *   sign-in + manual paste.
+ * Official-docs reality (2026-12-26): NO platform offers a self-serve
+ * consumer "my tickets/RSVPs" API except Luma (personal iCal feed +
+ * official MCP) and Partiful (private calendar-sync ICS feed). Organizer
+ * APIs are not attendee history. Universal importer = confirmation
+ * emails + ICS feed + paste/agent prompt, preview first.
+ * - Ticketmaster / Live Nation: Discovery API is enrichment only
+ *   (canonical venue/image); it cannot read an account. No consumer
+ *   OAuth/webhooks/MCP. Fallback: Gmail confirmations, paste My Tickets,
+ *   agent prompt. Bot protection can block reads — never bypass it.
+ * - Eventbrite: organizer-mode OAuth + webhooks only, labeled as such;
+ *   attendee history falls back to email / per-order PDF / paste.
+ * - Meetup: GraphQL consumer access requires Pro — fallback only, do
+ *   not buy Pro for this. Email, paste Your Events, agent prompt.
+ * - Luma: personal iCal feed poll + snapshot; optional official MCP
+ *   (mcp.luma.com, CIMD OAuth) for past+upcoming attending. REST API key
+ *   is Luma Plus organizer; webhooks organizer-only.
+ * - Partiful: private calendar-sync ICS feed poll + snapshot; no
+ *   API/OAuth/webhooks/MCP. Host guest-list CSV is other people's data.
+ * - DICE / Posh / Plots: no fan/attendee API (DICE partner GraphQL,
+ *   Posh organizer webhooks, Plots phone-OTP only). Confirmation email
+ *   or URL/list paste.
+ * - Instagram flyers: paste/share flyer (OCR) first, Download Your
+ *   Information export; no organic Meta MCP. Facebook Events: DYI
+ *   export only (Graph Events is Marketing Partners only).
+ * Secret feed URLs (ICS) are credentials: session/secret-store only,
+ * never lore, never in story text.
  * Common rules, every platform: the user signs in to their OWN account
  * themselves; credentials are never asked for, typed, stored, or lore;
  * any session lives only in that browser/agent session. Only event lore
@@ -37,7 +44,7 @@
  * discovered/option/interested/maybe/skipped/missed/cancelled never
  * become lore entries (counted in the preview, with reasons).
  *
- * Sync schedule (agent/user-initiated — credentials are session-only, so there is no background sync and no password/token is ever stored to automate one): weekly discovery crawl across Ticketmaster/Live Nation, Eventbrite, Meetup, then Luma, DICE, Partiful, Posh, Plots, plus Instagram flyers and Facebook Events, presenting discovered/planned options for the user to pick; re-import a platform right after a purchase/RSVP so it lands as ticketed/RSVP; confirm attendance the day after each event (attended becomes a past story, skipped/missed never do); monthly past-history re-import per platform, preview first, deduped across platforms by event name + date + venue (the dedupe key carries no platform) with import:<platform> provenance kept.
+ * Sync schedule (agent/user-initiated — credentials are session-only, so there is no background sync and no password/token is ever stored to automate one): daily ICS-feed poll + permanent snapshot (Luma iCal, Partiful calendar sync; secret feed URLs are credentials, never lore); weekly discovery crawl across Ticketmaster/Live Nation, Eventbrite, Meetup, then Luma, DICE, Partiful, Posh, Plots, plus Instagram flyers and Facebook Events, presenting discovered/planned options for the user to pick; import the confirmation email right after a purchase/RSVP so it lands as ticketed/RSVP (Ticketmaster Discovery enrichment on import only); confirm attendance the day after each event (attended becomes a past story, skipped/missed never do); monthly past-history re-import per platform, preview first, deduped across platforms by event name + date + venue (the dedupe key carries no platform) with import:<platform> provenance kept.
  */
 
 import type { ImportLoreEntry } from './importLoreParse';
@@ -82,13 +89,14 @@ export type EventParseResult = {
 
 
 /**
- * Sync schedule (agent/user-initiated — credentials are session-only, so there is no background sync and no password/token is ever stored to automate one): weekly discovery crawl across Ticketmaster/Live Nation, Eventbrite, Meetup, then Luma, DICE, Partiful, Posh, Plots, plus Instagram flyers and Facebook Events, presenting discovered/planned options for the user to pick; re-import a platform right after a purchase/RSVP so it lands as ticketed/RSVP; confirm attendance the day after each event (attended becomes a past story, skipped/missed never do); monthly past-history re-import per platform, preview first, deduped across platforms by event name + date + venue (the dedupe key carries no platform) with import:<platform> provenance kept.
+ * Sync schedule (agent/user-initiated — credentials are session-only, so there is no background sync and no password/token is ever stored to automate one): daily ICS-feed poll + permanent snapshot (Luma iCal, Partiful calendar sync; secret feed URLs are credentials, never lore); weekly discovery crawl across Ticketmaster/Live Nation, Eventbrite, Meetup, then Luma, DICE, Partiful, Posh, Plots, plus Instagram flyers and Facebook Events, presenting discovered/planned options for the user to pick; import the confirmation email right after a purchase/RSVP so it lands as ticketed/RSVP (Ticketmaster Discovery enrichment on import only); confirm attendance the day after each event (attended becomes a past story, skipped/missed never do); monthly past-history re-import per platform, preview first, deduped across platforms by event name + date + venue (the dedupe key carries no platform) with import:<platform> provenance kept.
  */
 export const EVENT_SYNC_SCHEDULE = [
+  { cadence: 'daily', step: 'poll Luma personal iCal + Partiful calendar-sync ICS feeds and snapshot permanently (feeds may drop past events; Partiful Google sync is ~24h). Secret feed URLs are credentials — never lore' },
   { cadence: 'weekly', step: 'discovery crawl: Ticketmaster/Live Nation, Eventbrite, Meetup, then Luma, DICE, Partiful, Posh, Plots, plus Instagram flyers and Facebook Events; present discovered/planned options, user picks' },
-  { cadence: 'on purchase/RSVP', step: 're-import that platform so the pick lands as ticketed/RSVP (plan story)' },
+  { cadence: 'on purchase/RSVP', step: 'import the confirmation email (or paste) so the pick lands as ticketed/RSVP (plan story); Ticketmaster Discovery enrichment (venue/image) on import only' },
   { cadence: 'day after event', step: 'confirm attendance: attended-confirmed becomes a past story; skipped/missed are excluded, never filed as attended' },
-  { cadence: 'monthly', step: 'past-history re-import per platform, preview first, dedupe across platforms by name + date + venue, keep import:<platform> provenance' },
+  { cadence: 'monthly', step: 'past-history re-import per platform (email/paste/export), preview first, dedupe across platforms by name + date + venue, keep all import:<platform> provenance' },
 ] as const;
 
 export type EventPlatformId =
@@ -124,7 +132,7 @@ export const EVENT_PLATFORMS: EventPlatform[] = [
     signInUrl: 'https://www.ticketmaster.com/member',
     signInLabel: 'Ticketmaster — My Tickets',
     apiNote:
-      'No export button and no account API for your own tickets. Bot protection (queues, CAPTCHAs, account locks) can block automated reading — LoreBook will not bypass it or risk your account.',
+      'No consumer my-tickets API: the Discovery API only enriches event/venue data, it cannot read your account. Fallback is confirmation emails, pasting My Tickets, or your agent reading read-only in your own signed-in session. Bot protection can block automated reading — never bypass it.',
     pullNote: 'Open My Tickets, then Past Events and Upcoming, and copy the list — or let your connected AI read it read-only in that same signed-in session.',
     kind: 'ticketed',
   },
@@ -135,7 +143,7 @@ export const EVENT_PLATFORMS: EventPlatform[] = [
     signInUrl: 'https://www.eventbrite.com/mytickets',
     signInLabel: 'Eventbrite — Tickets',
     apiNote:
-      'Eventbrite has a real API (your own orders), but access tokens have no granular scopes and a token is a credential — never paste one into LoreBook or file it as lore. Guided sign-in or manual paste is the safe path.',
+      'Eventbrite API/webhooks are organizer-mode only — they do not expose your attendee history. Fallback: confirmation emails, per-order PDF, or paste your Tickets list. Never paste a token into LoreBook.',
     pullNote: 'Open Tickets, copy your past + upcoming registrations — or let your connected AI read them read-only in that same signed-in session.',
     kind: 'ticketed',
   },
@@ -146,7 +154,7 @@ export const EVENT_PLATFORMS: EventPlatform[] = [
     signInUrl: 'https://www.meetup.com/home/',
     signInLabel: 'Meetup — Your events',
     apiNote:
-      'Meetup has a GraphQL API, but it needs an OAuth app, member access is limited, and your own RSVP history is not guaranteed through it. Guided sign-in or manual paste is the honest path.',
+      'Meetup GraphQL consumer access requires Pro, so this is fallback only — LoreBook will not ask you to buy Pro. Confirmation emails, paste Your Events/RSVPs, or agent prompt.',
     pullNote: 'Open Your events / RSVPs, copy past + upcoming meetups with their groups — or let your connected AI read them read-only in that same signed-in session.',
     kind: 'rsvp',
   },
@@ -157,8 +165,8 @@ export const EVENT_PLATFORMS: EventPlatform[] = [
     signInUrl: 'https://luma.com/home',
     signInLabel: 'Luma — Home',
     apiNote:
-      'Luma API access is an organizer / Luma Plus feature (calendar events and guests); an attendee\'s own history has no public export. Guided sign-in + manual paste.',
-    pullNote: 'Open Home / your registrations, copy past + upcoming events with their calendars/hosts.',
+      'Luma is the exception: personal iCal feed (daily poll + snapshot) and optional official MCP for past+upcoming attending. The REST API key is Luma Plus organizer-only. Your secret feed URL is a credential — never lore.',
+    pullNote: 'Connect your personal iCal feed for daily snapshot sync, use the official Luma MCP, or copy past + upcoming registrations with their calendars/hosts.',
     kind: 'rsvp',
   },
   {
@@ -167,7 +175,7 @@ export const EVENT_PLATFORMS: EventPlatform[] = [
     source: 'import:dice',
     signInUrl: 'https://dice.fm/',
     signInLabel: 'DICE — your tickets',
-    apiNote: 'No public fan API or export (partner tooling only). Guided sign-in + manual paste.',
+    apiNote: 'No fan API (partner GraphQL only). Fallback: confirmation email or paste your DICE tickets/past events.',
     pullNote: 'Open your tickets / past events in DICE and copy the list.',
     kind: 'ticketed',
   },
@@ -178,8 +186,8 @@ export const EVENT_PLATFORMS: EventPlatform[] = [
     signInUrl: 'https://partiful.com/',
     signInLabel: 'Partiful — your events',
     apiNote:
-      'No public API for attendees (hosts can export guest lists — other people\'s data, never imported). Guided sign-in + manual paste.',
-    pullNote: 'Open your events / profile, copy the parties you went to and are going to.',
+      'No API/OAuth/webhooks, but Partiful has a private calendar-sync ICS feed: daily poll + snapshot (Google sync ~24h). Host guest-list CSV is other people\'s data, never imported. Secret feed URL is a credential — never lore.',
+    pullNote: 'Connect your private calendar-sync ICS feed, or copy the parties you went to and are going to.',
     kind: 'rsvp',
   },
   {
@@ -188,7 +196,7 @@ export const EVENT_PLATFORMS: EventPlatform[] = [
     source: 'import:posh',
     signInUrl: 'https://posh.vip/',
     signInLabel: 'Posh — your tickets',
-    apiNote: 'No public fan API/export (organizer attendee tools only). Guided sign-in + manual paste.',
+    apiNote: 'No attendee API (organizer webhooks only). Fallback: confirmation email (no-reply@events.posh.vip), calendar, or paste.',
     pullNote: 'Open your tickets / past events in Posh and copy the list.',
     kind: 'ticketed',
   },
@@ -198,7 +206,7 @@ export const EVENT_PLATFORMS: EventPlatform[] = [
     source: 'import:plots',
     signInUrl: 'https://www.plots.events/',
     signInLabel: 'Plots — your events',
-    apiNote: 'No public API/export found. Guided sign-in + manual paste.',
+    apiNote: 'No API found (phone OTP only). Fallback: confirmation email or paste your Plots event URLs/list.',
     pullNote: 'Open your events in Plots and copy the list.',
     kind: 'rsvp',
   },

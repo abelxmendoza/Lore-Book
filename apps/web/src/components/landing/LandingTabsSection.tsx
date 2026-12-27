@@ -135,7 +135,7 @@ const HOW_STEPS = [
     id: 'ticketmaster',
     icon: Ticket,
     label: 'Events',
-    body: 'Ticketmaster, Eventbrite, Meetup, DICE, Partiful, Posh, Plots, Luma: past shows and upcoming tickets/RSVPs become dated chapters. You sign in to your own account yourself — credentials are never typed into LoreBook or filed as lore — and where APIs are organizer-only or bot protection blocks reading, paste the event list instead. Order numbers, barcodes, and prices never become lore.',
+    body: 'Built: paste/email import for Ticketmaster, Eventbrite, Meetup, Luma, DICE, Partiful, Posh, Plots — past shows and upcoming tickets/RSVPs become dated chapters, preview first. Building: daily Luma iCal + Partiful ICS snapshot sync. No platform offers a consumer my-tickets API (Ticketmaster Discovery is enrichment only; Eventbrite/Meetup are organizer/Pro), so the rest is honest fallback — confirmation emails and paste, never fake native sync. Credentials and secret feed URLs are never typed into lore. Order numbers, barcodes, and prices never become lore.',
     preview: ['2019 · First headline show, Hollywood Palladium', '2027 · Upcoming stadium show (tickets held)'],
     provenance: 'import:ticketmaster · import:eventbrite · import:meetup · guided sign-in, manual fallback',
   },

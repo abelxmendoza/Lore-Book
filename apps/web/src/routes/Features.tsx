@@ -475,6 +475,48 @@ export default function Features() {
           </div>
         </section>
 
+        {/* ── EVENT INTEGRATIONS: BUILT VS BUILDING ── */}
+        <section className="py-16 px-4 sm:px-6 lg:px-8">
+          <div className="max-w-5xl mx-auto">
+            <div className="text-center mb-12">
+              <Pill text="Event integrations" />
+              <h2 className="text-2xl sm:text-3xl font-bold text-white mt-4 mb-3">
+                Your shows are chapters — built vs building, honestly
+              </h2>
+              <p className="text-white/60 max-w-2xl mx-auto">
+                No platform offers a consumer “my tickets” API except Luma (iCal/MCP) and
+                Partiful (calendar-sync ICS). Where sync is fallback only, we say so —
+                no fake native sync.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="rounded-xl border border-green-500/20 bg-black/40 p-6">
+                <h3 className="text-white font-semibold text-lg mb-3">Built</h3>
+                <ul className="space-y-2 text-sm text-white/60 leading-relaxed">
+                  <li>Paste/email import: Ticketmaster/Live Nation, Eventbrite, Meetup, Luma, DICE, Partiful, Posh, Plots — preview first, provenance kept.</li>
+                  <li>Lifecycle: discovered → planned/option → RSVP/ticketed → attended/skipped/missed. Only attended-confirmed becomes a past story; multiple same-day events kept.</li>
+                  <li>Dedupe across platforms by name + date + venue. Order numbers, barcodes, prices, and guest lists never become lore.</li>
+                  <li>Guided own-account sign-in + agent prompts. Credentials are session-only, never stored or filed.</li>
+                </ul>
+              </div>
+              <div className="rounded-xl border border-amber-500/20 bg-black/40 p-6">
+                <h3 className="text-white font-semibold text-lg mb-3">Building</h3>
+                <ul className="space-y-2 text-sm text-white/60 leading-relaxed">
+                  <li>Daily Luma iCal + Partiful ICS poll with permanent snapshot (secret feed URLs are credentials, never lore).</li>
+                  <li>Luma official MCP for past + upcoming attending.</li>
+                  <li>Ticketmaster Discovery enrichment on import (venue/image only — it cannot read your account).</li>
+                  <li>Fallback only, by design: Eventbrite/Meetup organizer/Pro APIs, DICE/Posh/Plots email/paste, Instagram flyer paste/OCR + export, Facebook Events export only.</li>
+                </ul>
+              </div>
+            </div>
+            <p className="text-center text-sm text-white/50 mt-8">
+              Sync schedule: daily ICS snapshot · weekly discovery crawl · confirmation-email
+              import on purchase/RSVP · day-after attendance check · monthly deduped re-import.
+              Full guide: docs/guides/event-integrations.md
+            </p>
+          </div>
+        </section>
+
         {/* ── PRIVACY ── */}
         <section className="py-16 px-4 sm:px-6 lg:px-8 bg-black/20">
           <div className="max-w-5xl mx-auto">
