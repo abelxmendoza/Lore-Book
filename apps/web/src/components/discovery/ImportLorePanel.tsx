@@ -8,7 +8,7 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { Briefcase, Camera, CheckCircle2, Clapperboard, Copy, FileText, FileUp, HeartPulse, Import, Loader2, Mail, MessageSquare, MessagesSquare, MapPin, Music2, Plane, Sparkles } from 'lucide-react';
+import { Briefcase, Camera, CheckCircle2, Clapperboard, Copy, FileText, FileUp, HeartPulse, Import, Loader2, Mail, MessageSquare, MessagesSquare, MapPin, Music2, Plane, Sparkles, Video } from 'lucide-react';
 
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
@@ -24,6 +24,7 @@ import { isMessagesFile, isMessagesZipMember, parseMessagesHistory } from './mes
 import { isMediaFile, isMediaZipMember, parseMediaHistory } from './mediaHistoryParse';
 import { isTravelFile, parseTravelHistory } from './travelHistoryParse';
 import { isSocialFile, parseSocialHistory } from './socialHistoryParse';
+import { isOwnContentFile, isOwnContentZipMember, ownYearSummary, parseOwnContent } from './ownContentParse';
 import { isMapsTimelineFile, parseMapsTimeline } from './mapsTimelineParse';
 import {
   parseSpotifyPlaylistChapters,
@@ -107,6 +108,12 @@ export function ImportLorePanel() {
   const copyTravelPrompt = async () => { try { await navigator.clipboard.writeText(travelAgentPrompt); setCopiedTravel(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const socialAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then audit the social accounts I have already connected (Instagram, Facebook, Threads, X) read-only and turn my own posts and profile history into lore fast: preview dated stories with me first, ingest only the ones I approve via LoreBook MCP with import:social provenance, and let duplicates merge and the Memory Review Queue guard canon. Privacy: my own posts only — never DMs, never other people\'s private content, no precise locations, no codes, password resets, or secrets, and flag stale/public profile info instead of importing it as fact.';
   const copySocialPrompt = async () => { try { await navigator.clipboard.writeText(socialAgentPrompt); setCopiedSocial(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  const [ownEntries, setOwnEntries] = useState<ReturnType<typeof parseOwnContent>['entries'] | null>(null);
+  const [ownCount, setOwnCount] = useState(0);
+  const [ownYears, setOwnYears] = useState<ReturnType<typeof ownYearSummary>>([]);
+  const [copiedOwn, setCopiedOwn] = useState(false);
+  const ownAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import content I created myself — my own X posts/threads, my own TikTok videos/captions, and my own YouTube channel videos (titles/descriptions/dates, captions/transcripts where my export has them): guide me to export my data myself (X Settings, Download an archive; TikTok Settings, Download your data; Google Takeout, YouTube — never ask for or type my passwords), then drop the export .zip/files into LoreBook Import Lore as-is. Own content only: never DMs, followers/following, likers, comments by others, saved/liked content, watch history, precise locations, codes, or secrets. Preview the dated stories by year/theme with me first and ingest only the ones I approve via LoreBook MCP with import:x / import:tiktok / import:youtube-own provenance. Importing is lore storage only — it does not grant training/replication consent (per-source opt-in, default OFF, separate; replication is not live today). Duplicates merge and the Memory Review Queue guards canon.';
+  const copyOwnPrompt = async () => { try { await navigator.clipboard.writeText(ownAgentPrompt); setCopiedOwn(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const [dragging, setDragging] = useState(false);
   const [playlistRaw, setPlaylistRaw] = useState('');
   const [playlistsMine, setPlaylistsMine] = useState(false);
@@ -128,7 +135,7 @@ export function ImportLorePanel() {
         : [],
     [playlistPreview, playlistsMine],
   );
-  const entries = healthEntries ?? messagesEntries ?? mediaEntries ?? travelEntries ?? memEntries ?? linkedinEntries ?? mapsEntries ?? claudeEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
+  const entries = healthEntries ?? messagesEntries ?? mediaEntries ?? travelEntries ?? ownEntries ?? memEntries ?? linkedinEntries ?? mapsEntries ?? claudeEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
   const tooLongCount = entries.filter((e) => e.text.length > MAX_IMPORT_ENTRY_CHARS).length;
 
   const onFile = async (file: File | undefined) => {
@@ -152,6 +159,7 @@ export function ImportLorePanel() {
       setLinkedinEntries(null);
       setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
       setRaw('');
+      setOwnEntries(null);
       if (stories.length === 0) setError('No dated conversations found in that ChatGPT export — only your own messages are read, codes and secrets are dropped, and the file never leaves your browser.');
     };
     const showClaude = (texts: string[], skippedMembers: number) => {
@@ -167,6 +175,7 @@ export function ImportLorePanel() {
       setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
       setChatgptEntries(null);
       setRaw('');
+      setOwnEntries(null);
       trackActivation('activation_import_preview_ready', { source: 'claude', entryCount: stories.length, noteCount: conversations.length });
       if (stories.length === 0) setError('No dated conversations found in that Claude export — only your own (human) messages are read, codes and secrets are dropped, and the file never leaves your browser. Honest note: this importer is new and not yet tested against a real Claude export; if your preview is empty or wrong, nothing was imported — the format may differ from what we expect.');
     };
@@ -182,6 +191,7 @@ export function ImportLorePanel() {
       setLinkedinEntries(null);
       setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
       setRaw('');
+      setOwnEntries(null);
       if (stories.length === 0) setError('No dated life stories found in that mailbox — headers only are read, bodies never leave your browser.');
     };
     const showLinkedin = (files: Array<{ name: string; text: string }>) => {
@@ -196,6 +206,7 @@ export function ImportLorePanel() {
       setChatgptEntries(null);
       setClaudeEntries(null);
       setRaw('');
+      setOwnEntries(null);
       if (stories.length === 0) setError('No career stories found in that LinkedIn export — only your own profile sections (positions, education, projects, skills…) are read; connections, messages, and contact info are never touched, and the file never leaves your browser.');
     };
     const showMem = (files: Array<{ name: string; text: string }>) => {
@@ -209,13 +220,25 @@ export function ImportLorePanel() {
       setChatgptEntries(null);
       setClaudeEntries(null);
       setRaw('');
+      setOwnEntries(null);
       trackActivation('activation_import_preview_ready', { source: 'mem', entryCount: stories.length, noteCount: notes });
       if (stories.length === 0) setError('No readable Markdown notes found in that export — drop the .zip of .md notes from your Mem export, or a single .md note; the file never leaves your browser.');
+    };
+    const showOwn = (files: Array<{ name: string; text: string }>) => {
+      const { items, entries: stories } = parseOwnContent(files);
+      setOwnCount(items.length);
+      setOwnYears(ownYearSummary(items));
+      setOwnEntries(stories);
+      setEmailEntries(null); setSocialEntries(null); setMapsEntries(null);
+      setLinkedinEntries(null); setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setChatgptEntries(null); setClaudeEntries(null);
+      setRaw('');
+      trackActivation('activation_import_preview_ready', { source: 'own-content', entryCount: stories.length, noteCount: items.length });
+      if (stories.length === 0) setError('No own posts/videos found in that export — only content you created is read (no DMs, followers, likers, comments by others, or watch history), codes/secrets are dropped, and the file never leaves your browser. This importer is new and not yet tested against real X/TikTok/YouTube exports; if the preview is empty or wrong, nothing was imported.');
     };
     const clearOthers = () => {
       setEmailEntries(null); setSocialEntries(null); setMapsEntries(null);
       setLinkedinEntries(null); setMemEntries(null); setChatgptEntries(null); setClaudeEntries(null);
-      setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
+      setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setOwnEntries(null);
       setRaw('');
     };
     const showHealth = (name: string, text: string) => {
@@ -282,6 +305,15 @@ export function ImportLorePanel() {
       if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
         setFileProgress(`Reading the directory of ${file.name} (${(file.size / 1e9).toFixed(2)} GB)…`);
         const members = await listZipMembers(file);
+        // Own-content export zip (X archive / TikTok data / YouTube
+        // Takeout): extract only allowlisted own-content members; DMs,
+        // followers, likers, comments, watch history, media skipped unread.
+        if (members.some((m) => isOwnContentZipMember(m.name))) {
+          const { texts, extracted, skippedMembers } = await extractZipMembers(file, (m) => isOwnContentZipMember(m.name));
+          setFileProgress(`Read ${extracted.length} own-content file${extracted.length === 1 ? '' : 's'} (${extracted.map((n) => n.split('/').pop()).join(', ')}); skipped ${skippedMembers} other files unread.`);
+          showOwn(extracted.map((name, i) => ({ name, text: texts[i] })));
+          return;
+        }
         if (members.some((m) => isHealthZipMember(m.name))) {
           const { texts, extracted, skippedMembers } = await extractZipMembers(file, (m) => isHealthZipMember(m.name));
           setFileProgress(`Read ${extracted.length} health export file; skipped ${skippedMembers} other files unread. Aggregates only — raw measurements never become lore.`);
@@ -366,7 +398,7 @@ export function ImportLorePanel() {
       if (isMapsTimelineFile(file.name, text)) {
         const { visits, entries: stories } = parseMapsTimeline(text);
         setMapsCount(visits.length);
-        setMapsEntries(stories);
+        setMapsEntries(stories); setOwnEntries(null);
         setLinkedinEntries(null);
         setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
         setEmailEntries(null);
@@ -377,11 +409,15 @@ export function ImportLorePanel() {
         if (stories.length === 0) setError('No named places found in that Timeline file — Home visits and coordinates are always dropped, and the file never leaves your browser.');
         return;
       }
+      if (isOwnContentFile(file.name, text)) {
+        showOwn([{ name: file.name, text }]);
+        return;
+      }
       if (isSocialFile(file.name, text)) {
         const { platform, posts, entries: stories } = parseSocialHistory(file.name, text);
         setSocialPlatform(platform);
         setSocialCount(posts.length);
-        setSocialEntries(stories);
+        setSocialEntries(stories); setOwnEntries(null);
         setMapsEntries(null);
         setLinkedinEntries(null);
         setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
@@ -440,6 +476,7 @@ export function ImportLorePanel() {
       setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
       setChatgptEntries(null);
       setClaudeEntries(null);
+      setOwnEntries(null);
       setPlaylistRaw('');
       setPlaylistsMine(false);
       setFileProgress(null);
@@ -732,7 +769,7 @@ export function ImportLorePanel() {
         <label htmlFor="import-travel-paste" className="block text-sm font-medium text-white/80">Paste a receipt or itinerary</label>
         <textarea id="import-travel-paste" value={travelRaw} onChange={(event)=>setTravelRaw(event.target.value)} rows={5} placeholder={'Airbnb reservation confirmed in Austin, Texas\nCheck-in: Mar 4, 2024\nCheck-out: Mar 9, 2024'} className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm leading-relaxed text-white placeholder:text-white/30 focus:border-cyan-400/50 focus:outline-none" />
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" className="gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" disabled={!travelRaw.trim()} onClick={()=>{ setError(null); const result = parseTravelHistory([{ name: 'pasted-receipt.txt', text: travelRaw }]); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setMemEntries(null); setLinkedinEntries(null); setMapsEntries(null); setClaudeEntries(null); setChatgptEntries(null); setSocialEntries(null); setEmailEntries(null); setTravelEntries(result.entries); setTravelSummary(`${result.trips} trip ${result.trips === 1 ? 'chapter' : 'chapters'} previewed (${result.provenance})${result.planned > 0 ? `, including ${result.planned} planned (not yet taken)` : ''}. Codes, prices, payment, and exact addresses were never read.`); trackActivation('activation_import_preview_ready', { source: 'travel', entryCount: result.entries.length, noteCount: result.trips }); if (result.entries.length === 0) setError('No dated trips found in that paste — include a destination and dates. Nothing was imported.'); }}>Preview trip chapters</Button>
+          <Button variant="outline" className="gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" disabled={!travelRaw.trim()} onClick={()=>{ setError(null); const result = parseTravelHistory([{ name: 'pasted-receipt.txt', text: travelRaw }]); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setMemEntries(null); setLinkedinEntries(null); setMapsEntries(null); setClaudeEntries(null); setChatgptEntries(null); setSocialEntries(null); setEmailEntries(null); setOwnEntries(null); setTravelEntries(result.entries); setTravelSummary(`${result.trips} trip ${result.trips === 1 ? 'chapter' : 'chapters'} previewed (${result.provenance})${result.planned > 0 ? `, including ${result.planned} planned (not yet taken)` : ''}. Codes, prices, payment, and exact addresses were never read.`); trackActivation('activation_import_preview_ready', { source: 'travel', entryCount: result.entries.length, noteCount: result.trips }); if (result.entries.length === 0) setError('No dated trips found in that paste — include a destination and dates. Nothing was imported.'); }}>Preview trip chapters</Button>
           <span className="text-xs text-white/50">or drop a TripIt/Airbnb/airline export file here{dragging ? ' — release to preview!' : ''}, or <button type="button" className="text-cyan-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button></span>
         </div>
         <p className="rounded-xl border border-cyan-400/30 bg-black/20 px-3 py-2 text-xs leading-relaxed text-cyan-100/90"><strong>Honest note:</strong> receipt formats vary and this importer is not yet tested against real receipts from every provider — check the preview, drop anything cancelled, and import only what you approve.</p>
@@ -755,6 +792,28 @@ export function ImportLorePanel() {
           <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-rose-300" /> Or let your AI do it</p>
           <p className="mt-1 text-xs text-white/55">Copy this prompt into your connected AI. It guides your Mem export, previews the dated stories with you, and imports only what you approve.</p>
           <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyMemPrompt()}><Copy className="h-4 w-4" />{copiedMem ? 'Copied ✓' : 'Copy Mem rescue agent prompt'}</Button>
+        </div>
+      </section>
+
+
+      <section aria-label="Import your own X TikTok YouTube content" className="space-y-4 rounded-2xl border border-cyan-400/30 bg-cyan-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><Video className="h-5 w-5 text-cyan-300" /><h3 className="text-lg font-semibold">What you made is your voice</h3></div>
+        <p className="text-sm text-white/65">Your own X posts and threads, your own TikTok videos and captions, and your own YouTube uploads (titles, descriptions, dates, captions/transcripts where your export has them) become dated stories with <strong className="text-white/85">import:x</strong>, <strong className="text-white/85">import:tiktok</strong>, and <strong className="text-white/85">import:youtube-own</strong> provenance — parsed right in your browser and previewed by year/theme before anything is filed. <strong className="text-white/85">Own content only:</strong> no DMs, no followers/following, no likers, no comments by others, no saved/liked content, no watch history, no precise locations (named places only), no codes or secrets.</p>
+        <div className="rounded-xl border border-cyan-400/30 bg-black/20 px-3 py-2 text-xs leading-relaxed text-cyan-100/90">
+          <p><strong>Digital-self rules, plainly:</strong> importing here is lore storage only — it does <strong>not</strong> grant training or replication consent. Training a digital self is <strong>not live today</strong>; this is corpus collection plus a consent foundation. If it is ever offered, it will require explicit per-source opt-in (default OFF, separate from storage), be revocable, deletion/exclusion will remove items from future training, every item keeps its provenance, generated output will be labeled AI-generated (never impersonating you), your corpus will never be sold, and you can export it anytime.</p>
+          <p className="mt-1"><strong>Honest note:</strong> this importer is new and not yet tested against real X/TikTok/YouTube exports — check the preview carefully; nothing is filed until you approve it.</p>
+        </div>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>Export your own data: X Settings → Download an archive of your data; TikTok Settings → Download your data; YouTube via <a className="text-cyan-300 underline" href="https://takeout.google.com/settings/takeout/custom/youtube" target="_blank" rel="noreferrer">Google Takeout (YouTube)</a>. No password is ever typed into LoreBook.</li>
+          <li>Drop the export .zip here{dragging ? ' — release to preview!' : ''} as-is (no need to unzip) or <button type="button" className="text-cyan-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button> — tweets.js, a TikTok data .json, a YouTube videos.csv, or a captions .srt/.vtt works too. Only own-content files inside the zip are read; the rest are skipped unread.</li>
+          <li>Review the dated stories by year below, then Import. Duplicates merge; the review queue guards canon.</li>
+        </ol>
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-cyan-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Copy this prompt into your connected AI — it guides the exports, previews your own-content stories, and imports only what you approve via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyOwnPrompt()}><Copy className="h-4 w-4" />{copiedOwn ? 'Copied ✓' : 'Copy own-content agent prompt'}</Button>
         </div>
       </section>
 
@@ -792,6 +851,7 @@ export function ImportLorePanel() {
             setMapsEntries(null);
             setLinkedinEntries(null);
       setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
+            setOwnEntries(null);
             setResult(null);
           }}
           rows={12}
@@ -826,7 +886,7 @@ export function ImportLorePanel() {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".zip,.txt,.md,.json,.csv,.mbox,.eml,.xml,.html,application/zip,text/plain,text/markdown,application/json,text/csv,text/xml,text/html"
+            accept=".zip,.txt,.md,.json,.csv,.mbox,.eml,.js,.srt,.vtt,.xml,.html,application/zip,text/plain,text/markdown,application/json,text/csv,text/xml,text/html"
             className="hidden"
             aria-label="Upload a lore file"
             onChange={(event) => void onFile(event.target.files?.[0])}
@@ -945,6 +1005,29 @@ export function ImportLorePanel() {
             <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
               {mapsEntries.map((e) => (
                 <li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {ownEntries && ownEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              What you made is your voice: {ownCount} own items became {ownEntries.length} dated
+              stories below. Own content only — DMs, followers, likers, comments by others, watch
+              history, precise locations, codes and secrets were dropped, and the export never left
+              your browser. Importing is lore storage only, not training consent. Review, then
+              import; the review queue guards canon.
+            </p>
+            <ul className="flex flex-wrap gap-2 text-xs text-white/60">
+              {ownYears.map((y) => (
+                <li key={`${y.year}-${y.platform}`} className="rounded-full border border-cyan-400/30 bg-cyan-400/[0.08] px-2.5 py-1">
+                  {y.year} {y.platform}: {y.items} {y.items === 1 ? 'item' : 'items'}
+                </li>
+              ))}
+            </ul>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {ownEntries.map((e) => (
+                <li key={`${e.source}-${e.occurredAt ?? 'undated'}-${e.text}`}>{e.occurredAt ?? 'undated'} [{e.source}] — {e.text}</li>
               ))}
             </ul>
           </div>

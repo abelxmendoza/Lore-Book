@@ -40,6 +40,7 @@ export const ACTIVATION_SOURCES = [
   'youtube',
   'music',
   'travel',
+  'own-content',
   'markdown',
   'paste',
   'zip',
