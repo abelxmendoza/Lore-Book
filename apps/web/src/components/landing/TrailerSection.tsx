@@ -54,7 +54,7 @@ export function TrailerSection() {
             playsInline
             controls={playing}
             onError={() => setUnavailable(true)}
-            aria-label="LoreBook product trailer: Wisp the Lorekeeper gathers a life into eras"
+            aria-label="LoreBook product trailer: an AI that has to ask who Jordan is, then Wisp gathers a life into chapters so the next AI already knows"
           />
           {!playing && (
             <button
