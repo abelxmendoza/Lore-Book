@@ -8,7 +8,7 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { Briefcase, Camera, CheckCircle2, Clapperboard, Copy, FileText, FileUp, HeartPulse, Import, Loader2, Mail, MessageSquare, MessagesSquare, MapPin, Music2, Plane, Sparkles, Video } from 'lucide-react';
+import { Briefcase, Camera, CheckCircle2, Clapperboard, Copy, FileText, FileUp, HeartPulse, Import, Loader2, Mail, MessageSquare, MessagesSquare, MapPin, Music2, Plane, Sparkles, Ticket, Video } from 'lucide-react';
 
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
@@ -24,6 +24,13 @@ import { isMessagesFile, isMessagesZipMember, parseMessagesHistory } from './mes
 import { isMediaFile, isMediaZipMember, parseMediaHistory } from './mediaHistoryParse';
 import { isTravelFile, parseTravelHistory } from './travelHistoryParse';
 import { isSocialFile, parseSocialHistory } from './socialHistoryParse';
+import {
+  EVENT_PLATFORMS,
+  eventPlatform,
+  eventPlatformForFile,
+  parseEventHistory,
+  type EventPlatformId,
+} from './eventHistoryParse';
 import { isOwnContentFile, isOwnContentZipMember, ownYearSummary, parseOwnContent } from './ownContentParse';
 import { isMapsTimelineFile, parseMapsTimeline } from './mapsTimelineParse';
 import {
@@ -63,6 +70,20 @@ export function ImportLorePanel() {
   const [copiedMem, setCopiedMem] = useState(false);
   const memAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me rescue my Mem notes before Mem shuts down on January 15, 2027: guide me to export my notes from Mem myself (never ask for or type my Mem password), then drop the export .zip of Markdown notes into LoreBook Import Lore as-is. Each note becomes a dated story with import:mem provenance — titles and note dates preserved, undated notes stay undated, nothing invented. Preview the stories with me first and ingest only the ones I approve via LoreBook MCP. Never import codes, password resets, API keys, or secrets; duplicates merge and the Memory Review Queue guards canon.';
   const copyMemPrompt = async () => { try { await navigator.clipboard.writeText(memAgentPrompt); setCopiedMem(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  const [eventPlatformId, setEventPlatformId] = useState<EventPlatformId>('ticketmaster');
+  const [eventEntries, setEventEntries] = useState<ReturnType<typeof parseEventHistory>['entries'] | null>(null);
+  const [eventPast, setEventPast] = useState(0);
+  const [eventUpcoming, setEventUpcoming] = useState(0);
+  const [eventDuplicates, setEventDuplicates] = useState(0);
+  const [eventRaw, setEventRaw] = useState('');
+  const [eventMine, setEventMine] = useState(false);
+  const [copiedEvents, setCopiedEvents] = useState(false);
+  const selectedPlatform = eventPlatform(eventPlatformId);
+  const eventAgentPrompt = `Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my ${selectedPlatform.label} events as lore. Sign-in flow: I sign in to my own ${selectedPlatform.label} account myself — never ask for, type, store, or file my password, token, or any credential; credentials are never lore, and the session lives only in that browser session. Read-only, pull my past events and upcoming tickets/RSVPs (event name, date, venue, city, group/host/calendar only — never order numbers, barcodes, seat/row, prices, payment details, guest lists, or other people's emails). Honest API limits: ${selectedPlatform.apiNote} If automated reading is blocked, stop, do not bypass bot protection or risk my account, and guide me to paste the event list into LoreBook Import Lore manually instead. Preview the dated stories with me first (past as attended/RSVP chapters, upcoming as plans, duplicates deduped) and ingest only the ones I approve via LoreBook MCP with ${selectedPlatform.source} provenance. Duplicates merge and the Memory Review Queue guards canon.`;
+  const copyEventPrompt = async () => { try { await navigator.clipboard.writeText(eventAgentPrompt); setCopiedEvents(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  const [copiedPlanning, setCopiedPlanning] = useState(false);
+  const planningLoopPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then run my event planning loop: crawl Ticketmaster/Live Nation, Eventbrite, Meetup, DICE, Partiful, Posh, Plots, and Luma, plus Instagram flyers and Facebook Events, read-only. I sign in to my own accounts myself — never ask for, type, store, or file credentials, and never bypass bot protection. Apply my rules: goth/darkwave and robotics/tech interests, in-person only (no virtual events), no UCI venues/events, no ska. Verify date, start time, venue, city, price/fees, and source link/flyer before presenting any option; label anything unverified. Lifecycle: discovered -> planned/option -> RSVP/ticketed -> attended (confirmed) / skipped / missed; multiple events the same day are fine. Present options, let me pick, track the pick as planned/RSVP/ticketed, and after the event confirm attendance with me before filing. Only attended-confirmed events become past lore stories with import:<platform> provenance; upcoming RSVP/ticketed/planned become plan stories; discovered/option/skipped/missed never become attended stories.';
+  const copyPlanningPrompt = async () => { try { await navigator.clipboard.writeText(planningLoopPrompt); setCopiedPlanning(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const [copiedLinkedin, setCopiedLinkedin] = useState(false);
   const linkedinAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my LinkedIn profile as career lore: guide me to export my own data myself (LinkedIn Settings & Privacy, Data privacy, Get a copy of your data — never ask for or type my LinkedIn password), then drop the export .zip into LoreBook Import Lore as-is. Only my own profile becomes lore: positions, education, projects, certifications, honors, volunteering, organizations, publications, my own posts, skills, languages, and courses, as dated career stories. Never import connections, messages, invitations, recommendations about other people, email addresses, phone numbers, my street address, birth date, or license numbers, and flag stale profile info instead of importing it as fact. Preview the dated stories with me first and ingest only the ones I approve via LoreBook MCP with import:linkedin provenance. Duplicates merge and the Memory Review Queue guards canon.';
   const copyLinkedinPrompt = async () => { try { await navigator.clipboard.writeText(linkedinAgentPrompt); setCopiedLinkedin(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
@@ -135,7 +156,12 @@ export function ImportLorePanel() {
         : [],
     [playlistPreview, playlistsMine],
   );
-  const entries = healthEntries ?? messagesEntries ?? mediaEntries ?? travelEntries ?? ownEntries ?? memEntries ?? linkedinEntries ?? mapsEntries ?? claudeEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
+  const eventPreview = useMemo(
+    () => (eventRaw.trim() ? parseEventHistory(eventRaw, eventPlatformId) : null),
+    [eventRaw, eventPlatformId],
+  );
+  const eventPasteEntries = eventMine && eventPreview ? eventPreview.entries : [];
+  const entries = eventEntries ?? healthEntries ?? messagesEntries ?? mediaEntries ?? travelEntries ?? ownEntries ?? memEntries ?? linkedinEntries ?? mapsEntries ?? claudeEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
   const tooLongCount = entries.filter((e) => e.text.length > MAX_IMPORT_ENTRY_CHARS).length;
 
   const onFile = async (file: File | undefined) => {
@@ -157,7 +183,9 @@ export function ImportLorePanel() {
       setSocialEntries(null);
       setMapsEntries(null);
       setLinkedinEntries(null);
-      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
+      setMemEntries(null);
+      setEventEntries(null);
+      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
       setRaw('');
       setOwnEntries(null);
       if (stories.length === 0) setError('No dated conversations found in that ChatGPT export — only your own messages are read, codes and secrets are dropped, and the file never leaves your browser.');
@@ -172,7 +200,9 @@ export function ImportLorePanel() {
       setSocialEntries(null);
       setMapsEntries(null);
       setLinkedinEntries(null);
-      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
+      setMemEntries(null);
+      setEventEntries(null);
+      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
       setChatgptEntries(null);
       setRaw('');
       setOwnEntries(null);
@@ -185,11 +215,12 @@ export function ImportLorePanel() {
       setSocialEntries(null);
       setMapsEntries(null);
       setLinkedinEntries(null);
-      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
+      setMemEntries(null);
+      setEventEntries(null);
       setChatgptEntries(null);
       setClaudeEntries(null);
       setLinkedinEntries(null);
-      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
+      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
       setRaw('');
       setOwnEntries(null);
       if (stories.length === 0) setError('No dated life stories found in that mailbox — headers only are read, bodies never leave your browser.');
@@ -197,7 +228,9 @@ export function ImportLorePanel() {
     const showLinkedin = (files: Array<{ name: string; text: string }>) => {
       const { entries: stories, items, sections } = parseLinkedInHistory(files);
       setLinkedinCount(items);
-      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
+      setMemEntries(null);
+      setEventEntries(null);
+      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
       setLinkedinSections(sections);
       setLinkedinEntries(stories);
       setEmailEntries(null);
@@ -213,6 +246,7 @@ export function ImportLorePanel() {
       const { entries: stories, notes } = parseMemMarkdownNotes(files);
       setMemCount(notes);
       setMemEntries(stories);
+      setEventEntries(null);
       setEmailEntries(null);
       setSocialEntries(null);
       setMapsEntries(null);
@@ -224,13 +258,33 @@ export function ImportLorePanel() {
       trackActivation('activation_import_preview_ready', { source: 'mem', entryCount: stories.length, noteCount: notes });
       if (stories.length === 0) setError('No readable Markdown notes found in that export — drop the .zip of .md notes from your Mem export, or a single .md note; the file never leaves your browser.');
     };
+    const showEvents = (text: string, platformId: EventPlatformId) => {
+      const result = parseEventHistory(text, platformId);
+      setEventPlatformId(platformId);
+      setEventEntries(result.entries);
+      setEventPast(result.pastCount);
+      setEventUpcoming(result.upcomingCount);
+      setEventDuplicates(result.duplicateCount);
+      setOwnEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
+      setEmailEntries(null);
+      setSocialEntries(null);
+      setMapsEntries(null);
+      setLinkedinEntries(null);
+      setMemEntries(null);
+      setChatgptEntries(null);
+      setClaudeEntries(null);
+      setRaw('');
+      trackActivation('activation_import_preview_ready', { source: platformId, entryCount: result.entries.length, noteCount: result.pastCount + result.upcomingCount });
+      if (result.entries.length === 0) setError(`No dated events found in that ${eventPlatform(platformId).label} list — each event needs a name and a real show date; order numbers, barcodes, prices, and seats are always dropped, and the file never leaves your browser.`);
+    };
     const showOwn = (files: Array<{ name: string; text: string }>) => {
       const { items, entries: stories } = parseOwnContent(files);
       setOwnCount(items.length);
       setOwnYears(ownYearSummary(items));
       setOwnEntries(stories);
+      setEventEntries(null);
       setEmailEntries(null); setSocialEntries(null); setMapsEntries(null);
-      setLinkedinEntries(null); setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setChatgptEntries(null); setClaudeEntries(null);
+      setLinkedinEntries(null); setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setChatgptEntries(null); setClaudeEntries(null); setEventEntries(null);
       setRaw('');
       trackActivation('activation_import_preview_ready', { source: 'own-content', entryCount: stories.length, noteCount: items.length });
       if (stories.length === 0) setError('No own posts/videos found in that export — only content you created is read (no DMs, followers, likers, comments by others, or watch history), codes/secrets are dropped, and the file never leaves your browser. This importer is new and not yet tested against real X/TikTok/YouTube exports; if the preview is empty or wrong, nothing was imported.');
@@ -238,7 +292,7 @@ export function ImportLorePanel() {
     const clearOthers = () => {
       setEmailEntries(null); setSocialEntries(null); setMapsEntries(null);
       setLinkedinEntries(null); setMemEntries(null); setChatgptEntries(null); setClaudeEntries(null);
-      setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setOwnEntries(null);
+      setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setOwnEntries(null); setEventEntries(null);
       setRaw('');
     };
     const showHealth = (name: string, text: string) => {
@@ -387,6 +441,11 @@ export function ImportLorePanel() {
         showLinkedin([{ name: file.name, text }]);
         return;
       }
+      const filePlatform = eventPlatformForFile(file.name, text);
+      if (filePlatform) {
+        showEvents(text, filePlatform);
+        return;
+      }
       if (isClaudeFileName(file.name) || looksLikeClaudeExport(text)) {
         showClaude([text], 0);
         return;
@@ -400,7 +459,9 @@ export function ImportLorePanel() {
         setMapsCount(visits.length);
         setMapsEntries(stories); setOwnEntries(null);
         setLinkedinEntries(null);
-        setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
+        setMemEntries(null);
+      setEventEntries(null);
+        setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
         setEmailEntries(null);
         setSocialEntries(null);
         setChatgptEntries(null);
@@ -420,7 +481,9 @@ export function ImportLorePanel() {
         setSocialEntries(stories); setOwnEntries(null);
         setMapsEntries(null);
         setLinkedinEntries(null);
-        setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
+        setMemEntries(null);
+      setEventEntries(null);
+        setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
         setEmailEntries(null);
         setChatgptEntries(null);
       setClaudeEntries(null);
@@ -437,7 +500,9 @@ export function ImportLorePanel() {
       setSocialEntries(null);
       setMapsEntries(null);
       setLinkedinEntries(null);
-      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
+      setMemEntries(null);
+      setEventEntries(null);
+      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
       setChatgptEntries(null);
       setClaudeEntries(null);
       setRaw(text);
@@ -473,9 +538,13 @@ export function ImportLorePanel() {
       setSocialEntries(null);
       setMapsEntries(null);
       setLinkedinEntries(null);
-      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
+      setMemEntries(null);
+      setEventEntries(null);
+      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
       setChatgptEntries(null);
       setClaudeEntries(null);
+      setEventRaw('');
+      setEventMine(false);
       setOwnEntries(null);
       setPlaylistRaw('');
       setPlaylistsMine(false);
@@ -769,7 +838,7 @@ export function ImportLorePanel() {
         <label htmlFor="import-travel-paste" className="block text-sm font-medium text-white/80">Paste a receipt or itinerary</label>
         <textarea id="import-travel-paste" value={travelRaw} onChange={(event)=>setTravelRaw(event.target.value)} rows={5} placeholder={'Airbnb reservation confirmed in Austin, Texas\nCheck-in: Mar 4, 2024\nCheck-out: Mar 9, 2024'} className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm leading-relaxed text-white placeholder:text-white/30 focus:border-cyan-400/50 focus:outline-none" />
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" className="gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" disabled={!travelRaw.trim()} onClick={()=>{ setError(null); const result = parseTravelHistory([{ name: 'pasted-receipt.txt', text: travelRaw }]); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setMemEntries(null); setLinkedinEntries(null); setMapsEntries(null); setClaudeEntries(null); setChatgptEntries(null); setSocialEntries(null); setEmailEntries(null); setOwnEntries(null); setTravelEntries(result.entries); setTravelSummary(`${result.trips} trip ${result.trips === 1 ? 'chapter' : 'chapters'} previewed (${result.provenance})${result.planned > 0 ? `, including ${result.planned} planned (not yet taken)` : ''}. Codes, prices, payment, and exact addresses were never read.`); trackActivation('activation_import_preview_ready', { source: 'travel', entryCount: result.entries.length, noteCount: result.trips }); if (result.entries.length === 0) setError('No dated trips found in that paste — include a destination and dates. Nothing was imported.'); }}>Preview trip chapters</Button>
+          <Button variant="outline" className="gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" disabled={!travelRaw.trim()} onClick={()=>{ setError(null); const result = parseTravelHistory([{ name: 'pasted-receipt.txt', text: travelRaw }]); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setMemEntries(null); setLinkedinEntries(null); setMapsEntries(null); setClaudeEntries(null); setChatgptEntries(null); setSocialEntries(null); setEmailEntries(null); setOwnEntries(null); setTravelEntries(result.entries); setTravelSummary(`${result.trips} trip ${result.trips === 1 ? 'chapter' : 'chapters'} previewed (${result.provenance})${result.planned > 0 ? `, including ${result.planned} planned (not yet taken)` : ''}. Codes, prices, payment, and exact addresses were never read.`); trackActivation('activation_import_preview_ready', { source: 'travel', entryCount: result.entries.length, noteCount: result.trips }); if (result.entries.length === 0) setError('No dated trips found in that paste — include a destination and dates. Nothing was imported.'); }}>Preview trip chapters</Button> setEventEntries(null);
           <span className="text-xs text-white/50">or drop a TripIt/Airbnb/airline export file here{dragging ? ' — release to preview!' : ''}, or <button type="button" className="text-cyan-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button></span>
         </div>
         <p className="rounded-xl border border-cyan-400/30 bg-black/20 px-3 py-2 text-xs leading-relaxed text-cyan-100/90"><strong>Honest note:</strong> receipt formats vary and this importer is not yet tested against real receipts from every provider — check the preview, drop anything cancelled, and import only what you approve.</p>
@@ -795,6 +864,105 @@ export function ImportLorePanel() {
         </div>
       </section>
 
+      <section aria-label="Import event platform history" className="space-y-4 rounded-2xl border border-cyan-400/30 bg-cyan-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><Ticket className="h-5 w-5 text-cyan-300" /><h3 className="text-lg font-semibold">Your shows and events are chapters too</h3></div>
+        <p className="text-sm text-white/65">Concerts, meetups, parties, games — every event you went to is a dated chapter with a venue, a city, and an era. Pick the platform; LoreBook guides the sign-in, previews your past events and upcoming tickets/RSVPs, dedupes them, and files only what you approve. Order numbers, barcodes, seat/row, prices, payment details, guest lists, and other people's emails are always dropped. Lifecycle: discovered → planned/option → RSVP/ticketed → attended/skipped/missed — multiple same-day events are kept, and only attended-confirmed past events become stories.</p>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Event platform">
+          {EVENT_PLATFORMS.map((platform) => (
+            <button
+              key={platform.id}
+              type="button"
+              aria-pressed={eventPlatformId === platform.id}
+              onClick={() => { setEventPlatformId(platform.id); setCopiedEvents(false); }}
+              className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${eventPlatformId === platform.id ? 'border-cyan-300/70 bg-cyan-400/20 text-cyan-100' : 'border-white/15 bg-white/[0.03] text-white/65 hover:bg-white/10'}`}
+            >
+              {platform.label}
+            </button>
+          ))}
+        </div>
+        <div className="rounded-xl border border-cyan-400/30 bg-black/20 p-3">
+          <p className="text-sm font-medium">1 · Sign in yourself — credentials are never lore</p>
+          <ol className="mt-1 list-decimal space-y-1 pl-5 text-xs leading-relaxed text-white/60">
+            <li>Open <a className="text-cyan-300 underline" href={selectedPlatform.signInUrl} target="_blank" rel="noreferrer">{selectedPlatform.signInLabel}</a> and sign in to <em>your own</em> {selectedPlatform.label} account yourself. Never type that password or any token into LoreBook or give it to an AI — LoreBook never asks for, stores, or files credentials.</li>
+            <li>{selectedPlatform.pullNote} Any session lives only in that browser session and is never saved to your lore.</li>
+            <li>Preview past + upcoming below, then import only what you approve, with <strong className="text-white/85">{selectedPlatform.source}</strong> provenance. Duplicates dedupe and merge; the review queue guards canon.</li>
+          </ol>
+          <p className="mt-2 text-xs leading-relaxed text-cyan-100/80"><strong>Honest API limits:</strong> {selectedPlatform.apiNote} If automated reading is blocked, use the manual fallback below; it always works.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button variant="outline" className="gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyEventPrompt()}><Copy className="h-4 w-4" />{copiedEvents ? 'Copied ✓' : `Copy ${selectedPlatform.label} agent prompt`}</Button>
+            <Button variant="outline" className="gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyPlanningPrompt()}><Sparkles className="h-4 w-4" />{copiedPlanning ? 'Copied ✓' : 'Copy Muse planning-loop prompt'}</Button>
+          </div>
+          <p className="mt-1 text-xs text-white/50">Planning loop: your AI crawls all platforms + Instagram flyers + Facebook Events, verifies date/venue/price/source, applies your rules (example in the prompt: goth/robotics, in-person only, no UCI, no ska — edit to yours), and only files attended-confirmed events as stories.</p>
+        </div>
+        <p className="text-sm font-medium text-white/80">2 · Manual fallback: paste your event list</p>
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-white/65">
+          <li>Select your past + upcoming list in {selectedPlatform.label} and copy it.</li>
+          <li>Paste it below — one event per line works best: <span className="text-cyan-200/90">2025-06-14 | Artist — Venue, City, ST</span>. A saved .csv / .json / .txt list can also be dropped here{dragging ? ' — release to preview!' : ''} or <button type="button" className="text-cyan-300 underline" onClick={()=>fileInputRef.current?.click()}>chosen as a file</button>; it is parsed in your browser and never uploaded raw.</li>
+          <li>Review the preview — past events become chapters, upcoming become plans — then import.</li>
+        </ol>
+        <label htmlFor="import-event-platform-events" className="block text-sm font-medium text-white/80">Your {selectedPlatform.label} past + upcoming events, one per line</label>
+        <textarea
+          id="import-event-platform-events"
+          value={eventRaw}
+          onChange={(event) => { setEventRaw(event.target.value); setResult(null); }}
+          rows={5}
+          placeholder={'2025-06-14 | Artist Name — Venue, City, ST\n2027-03-20 | Upcoming Show — Stadium, City, ST'}
+          className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm leading-relaxed text-white placeholder:text-white/30 focus:border-cyan-400/50 focus:outline-none"
+        />
+        {eventPreview && eventPreview.events.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-black/20 px-4 py-3">
+            <p className="text-xs text-white/60">
+              {eventPreview.pastCount} past + {eventPreview.upcomingCount} upcoming
+              {eventPreview.duplicateCount > 0 ? `; ${eventPreview.duplicateCount} duplicate${eventPreview.duplicateCount === 1 ? '' : 's'} deduped` : ''}{eventPreview.excludedCount > 0 ? `; ${eventPreview.excludedCount} excluded (discovered/option/skipped/missed or past RSVP without attended confirmation — never filed as attended)` : ''}.
+              Order numbers, barcodes, prices, and seats were dropped. Review, then import; the review queue guards canon.
+            </p>
+            <ul className="max-h-48 space-y-1 overflow-auto text-xs text-white/60">
+              {eventPreview.events.map((event) => (
+                <li key={`${event.date}-${event.name}-${event.venue ?? ''}`}>
+                  <span className="text-cyan-200/90">{event.date}</span> — {event.name}
+                  {event.group ? ` (${event.group})` : ''}
+                  {event.venue ? ` at ${event.venue}` : ''}{event.city ? `, ${event.city}` : ''}{event.state ? `, ${event.state}` : ''}
+                  <span className="text-white/40"> ({event.when})</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {eventPreview && eventPreview.rejected.length > 0 && (
+          <ul className="space-y-1 text-xs text-red-300/90">
+            {eventPreview.rejected.map((rejected, index) => (
+              <li key={`${index}-${rejected.line}`}>Skipped “{rejected.line}” — {rejected.reason}</li>
+            ))}
+          </ul>
+        )}
+        <label className="flex items-start gap-2 text-sm text-white/75">
+          <input
+            type="checkbox"
+            checked={eventMine}
+            onChange={(event) => setEventMine(event.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-cyan-400"
+          />
+          <span>These are my own {selectedPlatform.label} events from my own account.</span>
+        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            onClick={() => void runImport(eventPasteEntries)}
+            disabled={importing || eventPasteEntries.length === 0}
+            className="gap-2"
+          >
+            {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ticket className="h-4 w-4" />}
+            {importing
+              ? 'Importing…'
+              : eventPreview && eventPreview.events.length > 0 && !eventMine
+                ? 'Tick “my own events” to import'
+                : eventPasteEntries.length > 0
+                  ? `Import ${eventPasteEntries.length} ${eventPasteEntries.length === 1 ? 'event' : 'events'}`
+                  : 'Import events'}
+          </Button>
+        </div>
+      </section>
 
       <section aria-label="Import your own X TikTok YouTube content" className="space-y-4 rounded-2xl border border-cyan-400/30 bg-cyan-400/[0.06] p-5"
         onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
@@ -850,7 +1018,9 @@ export function ImportLorePanel() {
             setSocialEntries(null);
             setMapsEntries(null);
             setLinkedinEntries(null);
-      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null);
+      setMemEntries(null);
+      setEventEntries(null);
+      setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
             setOwnEntries(null);
             setResult(null);
           }}
@@ -974,6 +1144,22 @@ export function ImportLorePanel() {
             <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
               {memEntries.map((e) => (
                 <li key={`${e.occurredAt ?? 'undated'}-${e.text}`}>{e.occurredAt ?? 'undated'} — {e.text.split('\n')[0]}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {eventEntries && eventEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              Your events are chapters too ({selectedPlatform.label}): {eventPast} past + {eventUpcoming} upcoming
+              {eventDuplicates > 0 ? `, ${eventDuplicates} duplicate${eventDuplicates === 1 ? '' : 's'} deduped` : ''} became {eventEntries.length} dated
+              {eventEntries.length === 1 ? ' story' : ' stories'} below. Order numbers, barcodes, prices, and seats were
+              dropped in your browser — review, then import; the review queue guards canon.
+            </p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {eventEntries.map((e) => (
+                <li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>
               ))}
             </ul>
           </div>
