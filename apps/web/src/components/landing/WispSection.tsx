@@ -9,9 +9,10 @@ import { Wisp, type WispMood } from '../Wisp';
  * represents the user's soul in the machine: the ghost of who they have been,
  * kept in their lore, so every AI they connect meets the same person.
  *
- * The ghost itself is the shared `Wisp` component — the same pearl-white
- * ghost with amber eyes and a golden thread that appears in the trailer,
- * onboarding, empty states, and anywhere else Wisp shows up in the app.
+ * The ghost itself is the shared `Wisp` component — the same glowing soul
+ * rising from the LoreBook, with amber eyes and a golden thread, that appears
+ * on the landing page, in onboarding, empty states, and anywhere else Wisp
+ * shows up in the app.
  */
 const WISP_STATES: { mood: WispMood; label: string; meaning: string }[] = [
   { mood: 'weaving', label: 'Weaving', meaning: 'New lore is being woven into your record' },
@@ -66,7 +67,7 @@ export function WispSection() {
               key={state.label}
               className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left"
             >
-              <Wisp mood={state.mood} labelled={false} className="h-12 w-12 shrink-0" />
+              <Wisp mood={state.mood} labelled={false} book={false} className="h-12 w-12 shrink-0" />
               <div>
                 <p className="text-sm font-semibold text-white">{state.label}</p>
                 <p className="text-xs leading-relaxed text-white/55">{state.meaning}</p>
