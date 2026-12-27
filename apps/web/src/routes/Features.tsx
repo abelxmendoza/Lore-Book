@@ -326,7 +326,7 @@ export default function Features() {
                 'Built: ChatGPT and Claude exports (your own messages only), Gmail/Yahoo headers streamed in-browser at multi-GB, Instagram/Facebook/Threads/X/TikTok/YouTube own posts and uploads (no DMs), LinkedIn career chapters, Spotify playlists you created, Google Maps Timeline places (opt-in, never live tracking), Mem/Markdown notes, your own website',
                 'Built, new and untested against real exports yet — preview carefully: health aggregates (never raw measurements), your own WhatsApp/Discord/Messenger/iMessage messages, YouTube/music taste chapters, TripIt/Airbnb/airline travel chapters',
                 'Built: event platforms (Ticketmaster/Live Nation, Eventbrite, Meetup, DICE, Partiful, Posh, Plots, Luma) via confirmation email, ICS feed, paste, or guided own-account read — no fan my-tickets API exists except Luma/Partiful feeds, credentials never filed',
-                'Building, not live yet: calendar, photos metadata, notes/docs, and GitHub importers',
+                'Building, not live yet: calendar, photos metadata, notes/docs, and GitHub importers, plus movie ticket sellers (Fandango, AMC, Regal, Cinemark, Atom) — today a connected agent can file an approved story from your confirmation email',
                 'Handles attach to people only when you confirm the account is theirs, so @someone resolves to a real person',
               ]}
               example="2019 · First headline show (own posts) — 2021 · School-and-work years (ChatGPT export) — 2023–now · Studio Launch playlist chapter. Synthetic preview; nothing is filed until you approve it."

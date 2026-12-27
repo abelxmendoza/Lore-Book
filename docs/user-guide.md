@@ -81,6 +81,7 @@ been run against a real export from that service, so preview carefully.
 
 | Source | What it will do | Status |
 | --- | --- | --- |
+| Movie tickets (Fandango, AMC Theatres, Regal, Cinemark, Atom Tickets) | Dedicated importer not live yet. Working route today: your connected agent files an approved story from your confirmation email/paste, and Gmail/Yahoo header import already captures the sender/subject/date | Planned: past screenings become attended dated stories (film + theatre + date), upcoming tickets become plans; order/confirmation codes, barcodes/QR, seat/row, prices, and payment details never become lore; credentials are never asked, typed, stored, or filed — no consumer my-tickets API is claimed for any of these sellers | Building — next in the event-platform family, not on `main` yet |
 | Calendar (Google / Apple) | `.ics` / Takeout export clustered by month into dated stories; attendee emails, meeting links, and passcodes never become lore | Building — integrations slice A branch, pending merge |
 | Photos metadata (Apple / Google) | Metadata only from Takeout/privacy exports: image/video files never read or uploaded, no face recognition, precise coordinates dropped; photos cluster by month | Building — integrations slice A branch, pending merge |
 | Notes / Docs (Apple Notes / Notion / Obsidian / Google Docs) | Export .zip of Markdown/text/HTML notes; each note a dated story, attachments/config skipped unread | Building — integrations slice A branch, pending merge |

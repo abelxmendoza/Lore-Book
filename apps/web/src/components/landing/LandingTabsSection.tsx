@@ -62,7 +62,7 @@ const TABS: Array<{
     wispLine: 'Your life already left a trail. I preview everything with you before a single story is kept.',
     heading: 'Your life already left a trail',
     intro:
-      'ChatGPT, Claude, Gmail/Yahoo, Instagram/Facebook/Threads/X/TikTok/YouTube, LinkedIn, Maps, Spotify, Mem, health, your own messages, taste, travel, and your event platforms — importers parse in your browser, show dated stories first, and file only what you approve, with provenance. Calendar, photos, notes, and GitHub are building, not live yet.',
+      'ChatGPT, Claude, Gmail/Yahoo, Instagram/Facebook/Threads/X/TikTok/YouTube, LinkedIn, Maps, Spotify, Mem, health, your own messages, taste, travel, and your event platforms — importers parse in your browser, show dated stories first, and file only what you approve, with provenance. Calendar, photos, notes, GitHub, and movie tickets (Fandango, AMC, Regal, Cinemark, Atom) are building, not live yet.',
   },
   {
     id: 'connected',

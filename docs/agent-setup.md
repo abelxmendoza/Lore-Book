@@ -200,7 +200,7 @@ a user their import consented to training.
   `ingest_story`. Event platforms (Ticketmaster/Live Nation, Eventbrite,
   Meetup, DICE, Partiful, Posh, Plots, Luma) merged in PR #692 and are
   built — paste/email/ICS/guided own-account read, preview first; daily
-  Luma iCal + Partiful ICS snapshot sync is still building.
+  Luma iCal + Partiful ICS snapshot sync is still building. Movie ticket sellers (Fandango, AMC Theatres, Regal, Cinemark, Atom Tickets) are likewise building, not built: no dedicated importer and no consumer my-tickets API claimed; today a connected agent files an approved story from the confirmation email/paste.
 - **Deployment lag:** the Railway backend tracks main; the Vercel frontend
   bundle can lag main under deploy rate limits, and the landing trailer
   video asset is not serving yet (its section hides itself). Do not claim
