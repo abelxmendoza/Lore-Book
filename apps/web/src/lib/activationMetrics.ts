@@ -43,6 +43,7 @@ export const ACTIVATION_SOURCES = [
   'posh',
   'plots',
   'luma',
+  'own-content',
   'markdown',
   'paste',
   'zip',
