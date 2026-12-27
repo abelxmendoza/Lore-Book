@@ -4,16 +4,18 @@ import { useRef, useState } from 'react';
 import { Play } from 'lucide-react';
 
 /**
- * Product trailer — Wisp wakes, gathers a life's exports, playlists, and
- * places into eras, and carries them into every connected AI.
+ * Product trailer v4 — a fictional life collected into swimlane eras,
+ * woven into an autobiography, and carried into every connected AI.
+ * The digital-replica and robot beats are framed in the film as future
+ * vision, not current capability.
  *
  * The video file lives in apps/web/public/trailer/ and is served as a static
  * asset. Nothing downloads until the visitor presses play (preload="none"
  * plus a poster frame). If the asset is ever missing, the section removes
  * itself instead of showing a broken player.
  */
-export const TRAILER_SRC = '/trailer/lorebook-trailer.mp4';
-export const TRAILER_POSTER = '/trailer/lorebook-trailer-poster.jpg';
+export const TRAILER_SRC = '/trailer/lorebook-trailer-v4.mp4';
+export const TRAILER_POSTER = '/trailer/lorebook-trailer-v4-poster.jpg';
 
 export function TrailerSection() {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -35,12 +37,12 @@ export function TrailerSection() {
             Watch the trailer
           </p>
           <h2 id="trailer-heading" className="text-3xl sm:text-4xl font-bold text-white mb-4">
-            Your ghost in the <span className="text-primary">machine</span>
+            Put your soul into the <span className="text-primary">AI</span>
           </h2>
           <p className="text-base sm:text-lg text-white/70 max-w-2xl mx-auto leading-relaxed">
-            Wisp gathers your exports, playlists, people, and places into the chapters
-            of your life — then carries them into every AI you connect, so you never
-            start over.
+            Collect your lore, weave the chapters, write and publish your
+            autobiography — then carry yourself into every AI you connect, so
+            you never start over.
           </p>
         </div>
 
@@ -54,7 +56,7 @@ export function TrailerSection() {
             playsInline
             controls={playing}
             onError={() => setUnavailable(true)}
-            aria-label="LoreBook product trailer: Wisp the Lorekeeper gathers a life into eras"
+            aria-label="LoreBook trailer: collect your lore, publish your autobiography, carry yourself into every AI"
           />
           {!playing && (
             <button
@@ -67,7 +69,7 @@ export function TrailerSection() {
                 <Play className="h-9 w-9 fill-white text-white" aria-hidden="true" />
               </span>
               <span className="text-sm font-mono uppercase tracking-widest text-white/85">
-                Play trailer · 0:36
+                Play trailer · 1:20
               </span>
             </button>
           )}
