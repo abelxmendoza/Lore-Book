@@ -14,6 +14,7 @@ import {
   MapPin,
   Music,
   ScrollText,
+  Ticket,
   ShieldCheck,
   Trash2,
   Unplug,
@@ -61,7 +62,7 @@ const TABS: Array<{
     wispLine: 'Your life already left a trail. I preview everything with you before a single story is kept.',
     heading: 'Your life already left a trail',
     intro:
-      'ChatGPT, Claude, Gmail, socials, LinkedIn, Maps, Spotify, Mem — importers parse in your browser, show dated stories first, and file only what you approve, with provenance.',
+      'ChatGPT, Claude, Gmail, socials, LinkedIn, Maps, Spotify, Mem, and your event platforms — importers parse in your browser, show dated stories first, and file only what you approve, with provenance.',
   },
   {
     id: 'connected',
@@ -129,6 +130,14 @@ const HOW_STEPS = [
     body: 'Compiled chapters become a readable biography in your library — download it as a PDF to print or keep offline. The same record carries into every AI you connect, so you stop re-explaining your own life. Honest limit: LoreBook gives you the PDF; it does not print or ship a physical book.',
     demo: 'You ask a new AI: “What chapters of my life do you know?” It answers from your eras — Garage Band Years, Night Shift Degree, Studio Launch.',
     demoLabel: 'The magic moment',
+  },
+  {
+    id: 'ticketmaster',
+    icon: Ticket,
+    label: 'Events',
+    body: 'Built: paste/email import for Ticketmaster, Eventbrite, Meetup, Luma, DICE, Partiful, Posh, Plots — past shows and upcoming tickets/RSVPs become dated chapters, preview first. Building: daily Luma iCal + Partiful ICS snapshot sync. No platform offers a consumer my-tickets API (Ticketmaster Discovery is enrichment only; Eventbrite/Meetup are organizer/Pro), so the rest is honest fallback — confirmation emails and paste, never fake native sync. Credentials and secret feed URLs are never typed into lore. Order numbers, barcodes, and prices never become lore.',
+    preview: ['2019 · First headline show, Hollywood Palladium', '2027 · Upcoming stadium show (tickets held)'],
+    provenance: 'import:ticketmaster · import:eventbrite · import:meetup · guided sign-in, manual fallback',
   },
 ] as const;
 
