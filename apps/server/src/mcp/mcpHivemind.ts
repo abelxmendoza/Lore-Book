@@ -89,6 +89,15 @@ export const hivemindToolDescriptions: Record<HivemindToolName, string> = {
     'Hivemind: log a shipped engineering milestone (e.g. a feature merged) to the user ledger. Only for work that actually shipped.',
 };
 
+export const hivemindToolTitles: Record<HivemindToolName, string> = {
+  hivemind_where_i_left_off: 'Hivemind: where I left off',
+  hivemind_recall: 'Hivemind: recall',
+  hivemind_milestones: 'Hivemind: milestones',
+  hivemind_checkpoint: 'Hivemind: checkpoint',
+  hivemind_record_memory: 'Hivemind: record memory',
+  hivemind_log_milestone: 'Hivemind: log milestone',
+};
+
 const READ_TOOLS = new Set<HivemindToolName>([
   'hivemind_where_i_left_off',
   'hivemind_recall',

@@ -113,6 +113,34 @@ export async function mcpSearchMemories(
   });
 }
 
+/**
+ * Fetch one journal memory by id — the ids `search`/`search_memories`
+ * return. User-scoped; non-UUID ids return null without querying (the
+ * column is uuid, so PostgREST would error instead of missing).
+ */
+export async function mcpGetMemory(
+  ctx: McpAuthContext,
+  input: { id: string }
+): Promise<McpToolResult<{ memory: MemoryEntry | null }>> {
+  return withAudit<{ memory: MemoryEntry | null }>(ctx, 'fetch', input, async () => {
+    if (!UUID_RE.test(input.id)) {
+      return { result: wrapResult(ctx, { memory: null }, emptyProvenance()) };
+    }
+    const { data } = await supabaseAdmin
+      .from('journal_entries')
+      .select(JOURNAL_COLS)
+      .eq('user_id', ctx.user.id)
+      .eq('id', input.id)
+      .maybeSingle();
+    const memory = (data as MemoryEntry | null) ?? null;
+    if (!memory) {
+      return { result: wrapResult(ctx, { memory: null }, emptyProvenance()) };
+    }
+    const provenance = bundleFromSources([sourceFromJournalEntry(memory, 'fetched')]);
+    return { result: wrapResult(ctx, { memory }, provenance), artifactIds: [memory.id] };
+  });
+}
+
 export async function mcpSearchEntities(
   ctx: McpAuthContext,
   input: SearchEntitiesInput

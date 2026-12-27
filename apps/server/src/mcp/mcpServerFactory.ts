@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import {
   mcpGetEntity,
+  mcpGetMemory,
   mcpGetEras,
   mcpGetRelationships,
   mcpGetTimeline,
@@ -14,6 +15,7 @@ import {
   HIVEMIND_TOOL_NAMES,
   hivemindInputSchemas,
   hivemindToolDescriptions,
+  hivemindToolTitles,
   isHivemindReadTool,
   runHivemindTool,
 } from './mcpHivemind';
@@ -83,7 +85,7 @@ export function createMcpServerForUser(
 
   // ChatGPT deep research / company knowledge only call tools named exactly
   // `search` and `fetch` (OpenAI MCP docs). These are read-only aliases over
-  // search_memories / get_entity; the richer LoreBook tools stay primary.
+  // search_memories / get_memory+get_entity; the richer tools stay primary.
   server.registerTool(
     'search',
     {
@@ -98,7 +100,7 @@ export function createMcpServerForUser(
       return jsonText({
         results: memories.map((m) => ({
           id: String(m.id ?? ''),
-          title: String(m.title ?? m.date ?? 'Memory'),
+          title: String(m.title ?? m.summary ?? m.date ?? 'Memory').slice(0, 120),
           url: `https://lorebookai.com/memories/${String(m.id ?? '')}`,
         })),
       });
@@ -109,11 +111,30 @@ export function createMcpServerForUser(
     'fetch',
     {
       title: 'Fetch lore entry',
-      description: 'Fetch one LoreBook entry by id from search results.',
+      description: 'Fetch one LoreBook entry by id from search results (memory ids from search; entity ids also resolve).',
       inputSchema: { id: z.string().min(1) },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async ({ id }) => {
+      // `search` returns journal memory ids, so resolve those first;
+      // entity ids (from search_entities) still resolve as a fallback.
+      const memRes = await mcpGetMemory(ctx, { id });
+      const memory = memRes.data?.memory ?? null;
+      if (memory) {
+        return jsonText({
+          id,
+          title: String(memory.summary ?? memory.date ?? 'Memory').slice(0, 120),
+          text: memory.content ?? '',
+          url: `https://lorebookai.com/memories/${id}`,
+          metadata: {
+            source: 'lorebook',
+            kind: 'memory',
+            date: memory.date ?? null,
+            tags: memory.tags ?? [],
+            entry_source: memory.source ?? null,
+          },
+        });
+      }
       const res = await mcpGetEntity(ctx, { id });
       const entity = (res.data?.entity ?? null) as Record<string, unknown> | null;
       return jsonText({
@@ -121,7 +142,7 @@ export function createMcpServerForUser(
         title: String(entity?.name ?? 'LoreBook entry'),
         text: entity ? JSON.stringify(entity, null, 2) : 'No entry found for that id.',
         url: `https://lorebookai.com/memories/${id}`,
-        metadata: { source: 'lorebook' },
+        metadata: { source: 'lorebook', kind: entity ? 'entity' : 'not_found' },
       });
     }
   );
@@ -294,11 +315,14 @@ export function createMcpServerForUser(
     server.registerTool(
       name,
       {
+        title: hivemindToolTitles[name],
         description: hivemindToolDescriptions[name],
         inputSchema: hivemindInputSchemas[name],
         annotations: {
           readOnlyHint: readOnly,
-          destructiveHint: false,
+          // checkpoint replaces the project's previous checkpoint and
+          // record_memory updates in place on the same title.
+          destructiveHint: name === 'hivemind_checkpoint' || name === 'hivemind_record_memory',
           idempotentHint: readOnly || name !== 'hivemind_log_milestone',
           openWorldHint: false,
         },
