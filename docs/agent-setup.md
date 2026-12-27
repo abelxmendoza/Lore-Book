@@ -95,6 +95,7 @@ exports and logs in themselves.
 | YouTube (own channel) | Google Takeout (YouTube) videos.csv / channel export, captions .srt/.vtt | Own uploads only: titles/descriptions/dates, captions/transcripts where in export. Watch/search history is a separate source and is never read here; comments by others, subscribers, liked videos never read. New importer, not yet tested against a real export — preview carefully | `import:youtube-own` |
 | Instagram / Facebook / Threads / X | Platform data download, or audit connected accounts read-only | Own dated posts only; DMs, comments, follower lists, precise locations dropped | `import:social` |
 | LinkedIn | Settings & Privacy -> Data privacy -> Get a copy of your data (.zip), or a single export .csv | Own profile only: positions/education/projects/certifications/honors/volunteering/organizations/publications/own posts become dated career stories, skills/languages/courses cluster undated; connections, messages, invitations, recommendations about others, email/phone/address/birth date/license numbers never read | `import:linkedin` |
+| Mem / Markdown notes | Export notes from Mem before it shuts down Jan 15, 2027 (.zip of .md files, or a single .md note); any Markdown-notes export works the same way | Each note becomes a dated story — title and note date (frontmatter/filename/heading) preserved, undated notes stay undated, long notes split under the import cap; parsed in-browser, previewed before filing | `import:mem` |
 | Spotify | Connect Spotify in LoreBook (OAuth, invite-only Personal tier — 5 users) or paste own playlist links | Playlists the user created become dated era chapters; followed/editorial excluded | `import:spotify-playlist` |
 | User's own website/blog | User pastes a public URL they own; agent maps it (Firecrawl `/v2/map`, 1 credit), previews the URL list with a hard page cap, user confirms, then batch-scrapes markdown only (1 credit/page) | Dated posts/pages become stories with source URL + date provenance; hash-dedupe against existing lore | `import:website` |
 | Mem / Markdown notes | Export notes from Mem before it shuts down Jan 15, 2027 (.zip of .md files, or a single .md note); any Markdown-notes export works the same way | Each note becomes a dated story — title and note date (frontmatter/filename/heading) preserved, undated notes stay undated, long notes split under the import cap; parsed in-browser, previewed before filing | `import:mem` |
@@ -171,6 +172,39 @@ per-source opt-in (default OFF), revocability, exclusion/deletion,
 per-item provenance, anti-impersonation labeling, no sale, and corpus
 export are governed by `docs/digital-self-corpus-rules.md`. Never tell
 a user their import consented to training.
+
+## Biography outputs and digital self (honest status)
+
+- **Biography versions — built.** From any compiled lorebook in the
+  library (Biography versions on a book card), LoreBook assembles six
+  versions: full memoir outline, short bio, professional bio (work/
+  education chapters only), family legacy, era chapter book, and timeline.
+  Deterministic, no model call, no invented facts: body text is copied or
+  excerpted verbatim from compiled chapters, provenance on every section,
+  gaps named ("Not in your lore yet") instead of filled. Draft -> edit ->
+  approve -> download Markdown or PDF. "Print" is a PDF to print or keep;
+  LoreBook does not print, bind, or ship a physical book. Detail:
+  `biography-outputs.md`
+- **Digital twin — planned, does not exist today.** No photo-realistic
+  avatar, voice clone, or face/body scanning exists, and importing own
+  content grants no training/replication consent (training is not live;
+  per-source opt-in default OFF). Roadmap + consent model:
+  `digital-twin-roadmap.md`
+- **Building — not on main yet, do not guide a user to these as if they
+  exist:** calendar (Google/Apple .ics), photos metadata (Apple/Google,
+  metadata only, no face recognition), notes/docs (Apple Notes/Notion/
+  Obsidian/Google Docs), and GitHub (account export/paste, never a token)
+  importers are on the integrations slice A branch pending merge. Until
+  they merge, the honest answer is "building", and the working route for
+  those records is a connected agent filing approved stories via
+  `ingest_story`. Event platforms (Ticketmaster/Live Nation, Eventbrite,
+  Meetup, DICE, Partiful, Posh, Plots, Luma) merged in PR #692 and are
+  built — paste/email/ICS/guided own-account read, preview first; daily
+  Luma iCal + Partiful ICS snapshot sync is still building.
+- **Deployment lag:** the Railway backend tracks main; the Vercel frontend
+  bundle can lag main under deploy rate limits, and the landing trailer
+  video asset is not serving yet (its section hides itself). Do not claim
+  a just-merged frontend change is live without checking.
 
 ## Truth rules (confidence, provenance, contradictions)
 
