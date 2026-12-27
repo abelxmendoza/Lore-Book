@@ -4,7 +4,7 @@
     "title": "v1 · Muse · Original Wisp trailer",
     "date": "2026-12-26",
     "length": "0:36",
-    "status": "live on landing page",
+    "status": "live on landing page (until PR #700 merges)",
     "summary": "All-cinematic AI footage of Wisp waking, gathering cards into an arc, a person on a phone, and a LoreBook end card.",
     "keep": [
       "Gorgeous Wisp footage",
@@ -175,5 +175,46 @@
       ]
     ],
     "model": "Antigravity"
+  },
+  {
+    "id": "v4-fused-muse-codex",
+    "model": "Codex + Muse (fused)",
+    "title": "v4 · Fused Muse + Codex story cut",
+    "date": "2026-12-26",
+    "length": "0:36",
+    "status": "candidate in PR #700 (landing swap)",
+    "summary": "1080p fused cut: Codex's v4 story film (Jordan question, Wisp wakes, The Studio Year, chapters, cited answer, control) with Muse v1's card sweep into the arc. Same music as v1.",
+    "keep": [
+      "Same-question bookend: forgets, then remembers",
+      "The Studio Year chapter card over a real scene",
+      "Muse's card sweep replacing the empty chapter path",
+      "Cited answer with source chips",
+      "Approve / revoke control panels"
+    ],
+    "drop": [
+      "Codex v4 standalone isn't tracked here yet"
+    ],
+    "scenes": [
+      [
+        "0:00",
+        "Hook",
+        "'What should I say to Jordan tonight?' with no memory"
+      ],
+      [
+        "0:16.4",
+        "Arc",
+        "Muse v1 20.6–23.2s card sweep"
+      ],
+      [
+        "0:22",
+        "Remembers",
+        "Same question, cited answer"
+      ],
+      [
+        "0:33",
+        "End",
+        "LoreBook logo card"
+      ]
+    ]
   }
 ]
