@@ -21,6 +21,13 @@ describe('EVENT_PLATFORMS', () => {
       'partiful',
       'posh',
       'plots',
+      'fandango',
+      'amc',
+      'regal',
+      'cinemark',
+      'atom',
+      'instagram-flyer',
+      'facebook-events',
     ]);
     for (const platform of EVENT_PLATFORMS) {
       expect(platform.source).toBe(`import:${platform.id}`);
@@ -222,5 +229,54 @@ describe('event lifecycle model', () => {
       { name: 'Rust Study Night', date: '2025-11-17', status: 'rsvp' },
     ]);
     expect(result.entries[0].text).toContain('Went to Robotics Social');
+  });
+});
+
+describe('parseEventHistory — movie sellers (Fandango first)', () => {
+  it('Fandango paste: attended only confirmed, dedupe, provenance, scrub', () => {
+    const raw = [
+      '2025-06-14 | Synthetic Space Movie — Example Theatre, Anaheim, CA | Order 123456789 $18.50 Seat F7',
+      '2025-06-14 | Synthetic Space Movie — Example Theatre, Anaheim, CA',
+      '2027-03-20 | Upcoming Synthetic Sequel — Example Theatre, Anaheim, CA',
+      '2025-07-01 | Skipped Synthetic Film — Example Theatre, Anaheim, CA | skipped',
+    ].join('\n');
+    const r = parseEventHistory(raw, 'fandango', TODAY);
+    expect(r.duplicateCount).toBe(1);
+    expect(r.pastCount).toBe(1);
+    expect(r.upcomingCount).toBe(1);
+    expect(r.excludedCount).toBe(1);
+    expect(r.entries[0].source).toBe('import:fandango');
+    expect(r.entries.map((e) => e.text).join(' ')).not.toMatch(/123456789|18\.50|Seat F7/);
+  });
+
+  it('movie sellers are ticketed with honest fallback notes', () => {
+    for (const id of ['fandango', 'amc', 'regal', 'cinemark', 'atom'] as const) {
+      const platform = EVENT_PLATFORMS.find((p) => p.id === id);
+      expect(platform?.kind).toBe('ticketed');
+      expect(platform?.source).toBe(`import:${id}`);
+      expect(platform?.apiNote).toMatch(/No consumer my-tickets API/);
+      expect(platform?.apiNote).toMatch(/confirmation emails or paste/);
+    }
+    expect(eventPlatformForFile('fandango-purchases.csv', '')).toBe('fandango');
+  });
+});
+
+describe('event flyers', () => {
+  it('flyer sources: OCR-first provenance, honest API notes', () => {
+    for (const id of ['instagram-flyer', 'facebook-events'] as const) {
+      const platform = EVENT_PLATFORMS.find((p) => p.id === id);
+      expect(platform?.source).toBe(`import:${id}`);
+      expect(platform?.apiNote).toMatch(/No logged-in scraping product/);
+    }
+    const ig = EVENT_PLATFORMS.find((p) => p.id === 'instagram-flyer');
+    expect(ig?.apiNote).toMatch(/OCR first/);
+    expect(ig?.apiNote).toMatch(/Business Discovery is a prototype/);
+    const r = parseEventHistory(
+      '2027-01-15 | Synthetic Goth Night — Example Club, Los Angeles, CA | planned',
+      'instagram-flyer',
+      TODAY,
+    );
+    expect(r.entries[0].source).toBe('import:instagram-flyer');
+    expect(r.upcomingCount).toBe(1);
   });
 });
