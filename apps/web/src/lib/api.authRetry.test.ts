@@ -10,8 +10,8 @@ vi.mock('./supabase', () => ({
 }));
 
 vi.mock('./security', () => ({
-  addCsrfHeaders: (h: Record<string, string>) => h,
-  acquireCsrfToken: vi.fn().mockResolvedValue(undefined),
+  addCsrfHeaders: (h: Record<string, string>) => ({ ...h, 'X-CSRF-Token': 'csrf' }),
+  acquireCsrfToken: vi.fn().mockResolvedValue('csrf-fresh'),
   getCsrfToken: () => 'csrf',
   invalidateCsrfToken: vi.fn(),
 }));
@@ -56,6 +56,7 @@ vi.mock('../contexts/MockDataContext', () => ({
 
 import { fetchJson } from './api';
 import { supabase } from './supabase';
+import { acquireCsrfToken, invalidateCsrfToken } from './security';
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -158,6 +159,33 @@ describe('fetchJson 401 self-heal', () => {
 
     await expect(requests).resolves.toEqual([{ ok: true }, { ok: true }, { ok: true }]);
     expect(supabase.auth.refreshSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-acquires CSRF and retries a document upload once on CSRF rejection', async () => {
+    mockSession('tok123');
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(403, { error: 'CSRF token required' }))
+      .mockResolvedValueOnce(jsonResponse(200, { message: 'Document processed.' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const formData = new FormData();
+    formData.append('file', new Blob(['# Draft'], { type: 'text/markdown' }), 'draft.md');
+    formData.append('category', 'autobiographies');
+
+    const result = await fetchJson<{ message: string }>('/api/documents/upload', {
+      method: 'POST',
+      body: formData,
+    });
+
+    expect(result).toEqual({ message: 'Document processed.' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(invalidateCsrfToken).toHaveBeenCalledTimes(1);
+    expect(acquireCsrfToken).toHaveBeenCalledWith('tok123', '');
+    // Same FormData body is resent; no JSON content-type clobbers multipart.
+    expect(fetchMock.mock.calls[1][1].body).toBe(formData);
+    expect(fetchMock.mock.calls[1][1].headers['X-CSRF-Token']).toBe('csrf');
+    expect(fetchMock.mock.calls[1][1].headers['Content-Type']).toBeUndefined();
   });
 
   it('keeps Authorization when caller passes its own headers', async () => {
