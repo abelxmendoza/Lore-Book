@@ -13,8 +13,8 @@ import './Wisp.css';
  * kept in their lore, so every AI they connect meets the same person.
  *
  * Canonical look (the logo's ghost with Wisp's kind face): a pearl-white soul
- * that burns purple at the crown and pours down into an open LoreBook, inside
- * a purple aura with a white glow, carrying the golden thread he weaves
+ * orb wreathed in wispy purple soul fire, its tail pouring down into an open
+ * LoreBook, with a white glow, carrying the golden thread he weaves
  * through the record. Use this component everywhere Wisp appears — do not
  * redraw the ghost.
  *
@@ -56,8 +56,46 @@ const MOOD_LABEL: Record<WispMood, string> = {
   lost: 'Wisp the Lorekeeper looking for a page that is not here',
 };
 
+/** The soul orb: a round glowing orb whose wispy tail pours down into the book. */
 const BODY =
-  'M30 56C30 30 48 10 70 10S110 30 110 56V82C110 97 101 105 92 109C85 112 80 116 77 121C75 125 72 129 70 133C68 129 65 125 63 121C60 116 55 112 48 109C39 105 30 97 30 82Z';
+  'M32 56A38 38 0 1 1 108 56C108 76 98 88 86 95C79 99 77 106 75 114C74 120 72 126 70 132C68 125 66 118 63 111C60 103 53 98 46 92C37 84 32 71 32 56Z';
+
+/**
+ * Soul fire around the orb: wispy tongues of purple flame.
+ * Each is [x, y, rotate (deg), height, width, delay (s), layer]. Layer 0 is the
+ * deep outer fire, layer 1 the brighter inner fire hugging the orb.
+ */
+const SOULFIRE: [number, number, number, number, number, number, 0 | 1][] = [
+  [70, 22, 0, 62, 12, 0, 0],
+  [52, 27, -18, 50, 10, 0.5, 0],
+  [88, 27, 18, 50, 10, 0.9, 0],
+  [38, 42, -42, 40, 9, 1.3, 0],
+  [102, 42, 42, 40, 9, 0.2, 0],
+  [32, 64, -72, 28, 8, 0.7, 0],
+  [108, 64, 72, 28, 8, 1.1, 0],
+  [40, 88, -108, 18, 6, 0.4, 0],
+  [100, 88, 108, 18, 6, 1.5, 0],
+  [63, 21, -6, 42, 7, 0.3, 1],
+  [77, 21, 6, 42, 7, 1.0, 1],
+  [46, 33, -30, 30, 6, 0.8, 1],
+  [94, 33, 30, 30, 6, 0.1, 1],
+  [35, 52, -58, 20, 5, 1.2, 1],
+  [105, 52, 58, 20, 5, 0.6, 1],
+];
+
+/** Wispy flame tongue with its base at 0,0, pointing up, the tip curling over. */
+const tongue = (h: number, w: number) =>
+  `M${-w} 0C${-w * 1.15} ${-h * 0.42} ${w * 0.35} ${-h * 0.5} ${-w * 0.25} ${-h}C${w * 0.95} ${-h * 0.68} ${w * 1.1} ${-h * 0.32} ${w} 0Q0 ${w * 0.5} ${-w} 0Z`;
+
+/** Soul motes drifting up out of the fire: x, y, r, delay (s). */
+const MOTES: [number, number, number, number][] = [
+  [40, 30, 1.6, 0],
+  [100, 26, 1.3, 1.1],
+  [58, 8, 1.1, 2.0],
+  [86, 4, 1.5, 0.6],
+  [26, 60, 1.2, 1.6],
+  [114, 62, 1.1, 2.4],
+];
 
 /** Columns of glyphs for the digital rain: x, delay (s), glyphs top to bottom. */
 const RAIN: [number, number, string][] = [
@@ -161,12 +199,6 @@ export function Wisp({ mood = 'idle', face = 'kind', rain, book = true, classNam
           <stop offset=".62" stopColor="#fff" stopOpacity="0" />
           <stop offset="1" stopColor="#a78bfa" stopOpacity=".5" />
         </radialGradient>
-        <linearGradient id={`flame-${id}`} x1="0" y1="1" x2="0" y2="0">
-          <stop offset="0" stopColor="#ddd6fe" />
-          <stop offset=".35" stopColor="#a78bfa" />
-          <stop offset=".75" stopColor="#7c3aed" />
-          <stop offset="1" stopColor="#5b21b6" stopOpacity=".2" />
-        </linearGradient>
         <linearGradient id={`cover-${id}`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#4c1d95" />
           <stop offset="1" stopColor="#1e0b3a" />
@@ -188,6 +220,22 @@ export function Wisp({ mood = 'idle', face = 'kind', rain, book = true, classNam
           <stop offset=".5" stopColor="#a78bfa" stopOpacity=".35" />
           <stop offset="1" stopColor="#a78bfa" stopOpacity="0" />
         </radialGradient>
+        <linearGradient id={`fireOuter-${id}`} x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0" stopColor="#7c3aed" stopOpacity=".85" />
+          <stop offset=".55" stopColor="#6d28d9" stopOpacity=".55" />
+          <stop offset="1" stopColor="#4c1d95" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id={`fireInner-${id}`} x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0" stopColor="#f5f3ff" />
+          <stop offset=".35" stopColor="#c4b5fd" />
+          <stop offset=".8" stopColor="#8b5cf6" stopOpacity=".6" />
+          <stop offset="1" stopColor="#7c3aed" stopOpacity="0" />
+        </linearGradient>
+        <radialGradient id={`core-${id}`} cx=".5" cy=".42" r=".55">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset=".55" stopColor="#f3efff" />
+          <stop offset=".85" stopColor="#ddd6fe" stopOpacity=".0" />
+        </radialGradient>
         <radialGradient id={`aura-${id}`} cx=".5" cy=".5" r=".5">
           <stop offset="0" stopColor="#8b5cf6" stopOpacity=".5" />
           <stop offset=".7" stopColor="#7c3aed" stopOpacity=".18" />
@@ -195,8 +243,8 @@ export function Wisp({ mood = 'idle', face = 'kind', rain, book = true, classNam
         </radialGradient>
       </defs>
 
-      {/* Purple aura behind the soul */}
-      <ellipse className="wisp-aura" cx="70" cy="62" rx="64" ry="66" fill={url('aura')} />
+      {/* Soft purple glow behind the soul fire */}
+      <ellipse className="wisp-aura" cx="70" cy="58" rx="58" ry="58" fill={url('aura')} />
 
       {book && (
         <>
@@ -215,20 +263,30 @@ export function Wisp({ mood = 'idle', face = 'kind', rain, book = true, classNam
         </>
       )}
 
-      {/* The soul: purple flame crown and smoke curls, pearl body pouring into the book */}
+      {/* The soul: a pearl orb in purple soul fire, its tail pouring into the book */}
       <g className="wisp-soul">
         <g className="wisp-float">
           <g className="wisp-sway">
-            <path className="wisp-curl" d="M33 50C24 44 30 36 24 28C20 22 22 16 26 12C26 20 32 24 34 32C36 38 36 44 33 50Z" fill={url('flame')} opacity=".7" />
-            <path className="wisp-curl wisp-curl-2" d="M107 50C116 44 110 36 116 28C120 22 118 16 114 12C114 20 108 24 106 32C104 38 104 44 107 50Z" fill={url('flame')} opacity=".7" />
-            <path className="wisp-curl wisp-curl-3" d="M31 92C22 90 18 82 12 80C8 78 6 72 8 68C12 74 18 74 24 78C28 82 31 86 31 92Z" fill={url('flame')} opacity=".45" />
-            <path className="wisp-curl wisp-curl-4" d="M109 92C118 90 122 82 128 80C132 78 134 72 132 68C128 74 122 74 116 78C112 82 109 86 109 92Z" fill={url('flame')} opacity=".45" />
-            <path className="wisp-flame wisp-flame-2" d="M52 22C46 14 50 6 46 -2C54 2 58 10 58 18Z" fill={url('flame')} opacity=".9" />
-            <path className="wisp-flame wisp-flame-3" d="M88 22C94 14 90 6 94 -2C86 2 82 10 82 18Z" fill={url('flame')} opacity=".9" />
-            <path className="wisp-flame" d="M58 20C54 10 62 6 60 -4C58 -12 64 -18 66 -24C68 -16 74 -12 72 -4C71 2 76 2 78 -4C82 4 80 10 82 20Z" fill={url('flame')} />
+            {/* Soul fire: wispy purple flames licking up around the orb */}
+            <g className="wisp-soulfire" aria-hidden="true">
+              {SOULFIRE.map(([x, y, rot, h, w, delay, layer], index) => (
+                <g key={index} transform={`translate(${x} ${y}) rotate(${rot})`}>
+                  <path
+                    className={layer ? 'wisp-fire wisp-fire-inner' : 'wisp-fire'}
+                    d={tongue(h, w)}
+                    fill={url(layer ? 'fireInner' : 'fireOuter')}
+                    style={{ animationDelay: `${-delay}s` }}
+                  />
+                </g>
+              ))}
+              {MOTES.map(([x, y, r, delay]) => (
+                <circle key={`${x}-${y}`} className="wisp-mote" cx={x} cy={y} r={r} fill="#ede9fe" style={{ animationDelay: `${-delay}s` }} />
+              ))}
+            </g>
             <path className="wisp-body" d={BODY} fill={url('body')} />
             <path d={BODY} fill={url('rim')} />
-            <ellipse cx="52" cy="26" rx="11" ry="5" fill="#fff" opacity=".85" transform="rotate(-24 52 26)" />
+            <circle className="wisp-core" cx="70" cy="54" r="34" fill={url('core')} />
+            <ellipse cx="54" cy="32" rx="10" ry="5" fill="#fff" opacity=".9" transform="rotate(-30 54 32)" />
             <Face mood={mood} face={face} />
           </g>
         </g>
