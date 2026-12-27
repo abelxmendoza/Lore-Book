@@ -17,9 +17,9 @@ export default function Landing() {
       <main>
         <HeroSection />
 
-        <WispSection />
-
         <TrailerSection />
+
+        <WispSection />
 
         <LandingTabsSection />
 
