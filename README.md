@@ -4,7 +4,9 @@ Live: https://lorebookai.com
 
 ## Status (Dec 26, 2026)
 
-Active development on `main`. The Dec 25, 2026 build-out (PRs #640-#661) shipped collection importers for Gmail, ChatGPT, Spotify, and Google Maps Timeline, plus eras/chapters, simple privacy controls, character deduplication, a streaming multi-GB mailbox import, an agent playbook with a truth gate, and **Wisp the Lorekeeper**, the ghost mascot. Dec 26 merges added LinkedIn career import (#667), Spotify/Gmail import fixes (#668), and social handles on characters (#669). Imports preview first and only save what you approve; contradictions are kept on both sides for review rather than silently overwritten. No user, revenue, or performance figures are claimed here — none are documented in this repo.
+Active development on `main`. The Dec 25, 2026 build-out (PRs #640-#661) shipped collection importers for Gmail, ChatGPT, Spotify, and Google Maps Timeline, plus eras/chapters, simple privacy controls, character deduplication, a streaming multi-GB mailbox import, an agent playbook with a truth gate, and **Wisp the Lorekeeper**, the ghost mascot. Dec 26 merges added LinkedIn career import (#667), social handles on characters (#669), Claude import + landing tabs (#685), X/TikTok/YouTube own-content import (#687), biography outputs + digital-twin consent roadmap (#688), and integrations slice B — health aggregates, own messages, YouTube/music taste chapters, travel chapters (#690). Event-platform import merged in #692. **Building, not on `main` yet:** calendar/photos-metadata/notes-docs/GitHub importers (integrations slice A branch). The frontend bundle (Vercel) can lag `main` under deploy rate limits, and the landing trailer asset is not serving yet. Imports preview first and only save what you approve; contradictions are kept on both sides for review rather than silently overwritten. No user, revenue, or performance figures are claimed here — none are documented in this repo.
+
+**User guide:** [docs/user-guide.md](docs/user-guide.md) — features, every importer with built/building/planned labels, eras, biography outputs, digital-self roadmap, privacy/trust, and agent/MCP setup. It also appears as the landing tabs, [/features](https://lorebookai.com/features), the signed-in [/guide](https://lorebookai.com/guide), and the agent references [llms.txt](https://lorebookai.com/llms.txt) / [llms-full.txt](https://lorebookai.com/llms-full.txt).
 
 The conversational system inside LoreBook is called Lorekeeper; Wisp is its mascot.
 
@@ -31,11 +33,14 @@ When you send a message, two things happen simultaneously:
 2. The message passes through an ingestion pipeline that extracts people, events, decisions, patterns, and recurring themes — and persists them to your record
 
 The record accumulates across threads and sessions — and from the records
-you already have. Connected AIs collect your lore automatically: ChatGPT
-exports, Gmail/Yahoo mailboxes (multi-GB Takeout zips streamed headers-only
-in the browser, never unzipped or uploaded), Instagram/Facebook/Threads/X own posts (no DMs), LinkedIn career
-chapters, Spotify playlists you created as era chapters, and opt-in Google
-Maps Timeline places attached to eras (places only, never live tracking).
+you already have. Connected AIs collect your lore automatically: ChatGPT and Claude
+exports (your own messages only), Gmail/Yahoo mailboxes (multi-GB Takeout zips streamed headers-only
+in the browser, never unzipped or uploaded), Instagram/Facebook/Threads/X/TikTok/YouTube own posts and uploads (no DMs),
+LinkedIn career chapters, Spotify playlists you created as era chapters,
+opt-in Google Maps Timeline places attached to eras (places only, never
+live tracking), Mem/Markdown notes, your own website, health aggregates
+(never raw measurements), your own messages (WhatsApp/Discord/Messenger/
+iMessage), music/video taste chapters, and travel chapters. Event-platform import (Ticketmaster/Eventbrite/Meetup/DICE/Partiful/Posh/Plots/Luma via email/ICS/paste) is built; calendar, photos-metadata, notes/docs, and GitHub importers are building on a branch, not on `main` yet — see the user guide for the full built/building/planned table.
 Social handles attach to characters, so @someone resolves to a real person. Every
 import previews first, carries provenance, and only saves what you approve. The assistant reads from it on every response, so mentions of "my sister" eventually resolve to a specific person with a history rather than an anonymous noun. Over time, behavioral patterns crystallize into durable knowledge claims — explainable conclusions drawn from evidence, not inference.
 

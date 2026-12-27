@@ -315,6 +315,26 @@ export default function Features() {
           </div>
         </section>
 
+        {/* ── IMPORTERS ── */}
+        <section className="py-16 px-4 sm:px-6 lg:px-8">
+          <div className="max-w-5xl mx-auto">
+            <FeatureRow
+              pill="Importers — Built / Building / Planned"
+              headline="Your life already left a trail. Bring it with you."
+              body="Importers parse your exports in your browser, preview dated stories first, and file only what you approve — your own content only, provenance on every story, and LoreBook never asks for a password. The full table, with honest status per source, is the user guide linked from the repo README."
+              bullets={[
+                'Built: ChatGPT and Claude exports (your own messages only), Gmail/Yahoo headers streamed in-browser at multi-GB, Instagram/Facebook/Threads/X/TikTok/YouTube own posts and uploads (no DMs), LinkedIn career chapters, Spotify playlists you created, Google Maps Timeline places (opt-in, never live tracking), Mem/Markdown notes, your own website',
+                'Built, new and untested against real exports yet — preview carefully: health aggregates (never raw measurements), your own WhatsApp/Discord/Messenger/iMessage messages, YouTube/music taste chapters, TripIt/Airbnb/airline travel chapters',
+                'Built: event platforms (Ticketmaster/Live Nation, Eventbrite, Meetup, DICE, Partiful, Posh, Plots, Luma) via confirmation email, ICS feed, paste, or guided own-account read — no fan my-tickets API exists except Luma/Partiful feeds, credentials never filed',
+                'Building, not live yet: calendar, photos metadata, notes/docs, and GitHub importers',
+                'Handles attach to people only when you confirm the account is theirs, so @someone resolves to a real person',
+              ]}
+              example="2019 · First headline show (own posts) — 2021 · School-and-work years (ChatGPT export) — 2023–now · Studio Launch playlist chapter. Synthetic preview; nothing is filed until you approve it."
+              accentColor="from-purple-500/10 to-pink-500/10"
+            />
+          </div>
+        </section>
+
         {/* ── BIOGRAPHY ── */}
         <section className="py-16 px-4 sm:px-6 lg:px-8">
           <div className="max-w-5xl mx-auto">

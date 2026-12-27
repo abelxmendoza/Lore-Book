@@ -9,6 +9,12 @@
 
 | Doc | What it covers |
 | --- | -------------- |
+| [user-guide.md](user-guide.md) | **Start here for users/agents.** Features, every importer with built/building/planned labels, eras, biography outputs, digital-self/twin roadmap, privacy/trust, agent/MCP setup; where the guide appears (landing tabs, /features, /guide, llms.txt) |
+| [agent-setup.md](agent-setup.md) | Connect LoreBook to an agent over MCP: per-client setup, importer table, truth rules |
+| [digital-self-corpus-rules.md](digital-self-corpus-rules.md) | Own-content corpus rules: import is storage only, no training consent, per-source opt-in default OFF |
+| [user-guide.md](user-guide.md) | **Start here for users/agents.** Features, every importer with built/building/planned labels, eras, biography outputs, digital-self/twin roadmap, privacy/trust, agent/MCP setup; where the guide appears (landing tabs, /features, /guide, llms.txt) |
+| [agent-setup.md](agent-setup.md) | Connect LoreBook to an agent over MCP: per-client setup, importer table, truth rules |
+| [digital-self-corpus-rules.md](digital-self-corpus-rules.md) | Own-content corpus rules: import is storage only, no training consent, per-source opt-in default OFF |
 | [living-memory-and-life-chronicle.md](product/living-memory-and-life-chronicle.md) | ChatGPT Memories/Chronicle → LoreBook Living Memory & Life Chronicle |
 | [biography-outputs.md](biography-outputs.md) | Biography versions of a compiled lorebook (memoir outline, short/professional/family bios, era book, timeline) — provenance-only drafts, Markdown/PDF |
 | [digital-twin-roadmap.md](digital-twin-roadmap.md) | Digital twin FUTURE roadmap + consent model (capture types, scopes, revocation, deletion, anti-impersonation, estate) — no twin exists today |
