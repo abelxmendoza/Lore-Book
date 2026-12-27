@@ -21,6 +21,8 @@ vi.mock('../../src/mcp/mcpDomainService', () => ({
   mcpSearchMemories: vi.fn(),
   mcpSearchEntities: vi.fn(),
   mcpGetEntity: vi.fn(),
+  mcpGetMemory: vi.fn(),
+  mcpGetEras: vi.fn(),
   mcpGetTimeline: vi.fn(),
   mcpGetRelationships: vi.fn(),
 }));
@@ -77,6 +79,26 @@ describe('Hivemind MCP tool registration', () => {
 
   it('hivemind:read + hivemind:write unlocks all six tools', async () => {
     await expect(toolNames(ctx(['memory:read', 'hivemind:read', 'hivemind:write'], true))).resolves.toEqual(HIVEMIND_ALL);
+  });
+});
+
+describe('Hivemind MCP tool metadata', () => {
+  it('every hivemind tool has a title; overwriting writes are destructive', async () => {
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const server = createMcpServerForUser(ctx(['memory:read', 'hivemind:read', 'hivemind:write'], true));
+    const client = new Client({ name: 't', version: '1.0.0' });
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    try {
+      const tools = (await client.listTools()).tools.filter((t) => t.name.startsWith('hivemind_'));
+      expect(tools).toHaveLength(6);
+      for (const t of tools) expect(t.title, t.name).toBeTruthy();
+      const destructive = tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name).sort();
+      expect(destructive).toEqual(['hivemind_checkpoint', 'hivemind_record_memory']);
+    } finally {
+      await client.close();
+      await server.close();
+    }
   });
 });
 

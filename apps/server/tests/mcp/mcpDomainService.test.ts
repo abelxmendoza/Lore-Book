@@ -8,6 +8,8 @@ const mockListCertified = vi.fn();
 const mockGetTimeline = vi.fn();
 const mockGetEntityRelationships = vi.fn();
 const mockAudit = vi.fn();
+const mockJournalRow = vi.fn();
+const mockFrom = vi.fn();
 
 vi.mock('../../src/services/chat/memoryRetriever', () => ({
   MemoryRetriever: class {
@@ -37,11 +39,11 @@ vi.mock('../../src/services/conversationCentered/entityRelationshipDetector', ()
 
 vi.mock('../../src/services/supabaseClient', () => ({
   supabaseAdmin: {
-    from: () => ({
+    from: (table: string) => { mockFrom(table); return ({
       select: () => ({
         eq: () => ({
           eq: () => ({
-            maybeSingle: async () => ({ data: null }),
+            maybeSingle: async () => ({ data: table === 'journal_entries' ? mockJournalRow() : null }),
           }),
           maybeSingle: async () => ({ data: null }),
           or: () => ({ limit: async () => ({ data: [] }) }),
@@ -52,7 +54,7 @@ vi.mock('../../src/services/supabaseClient', () => ({
           }),
         }),
       }),
-    }),
+    }); },
   },
 }));
 
@@ -60,7 +62,7 @@ vi.mock('../../src/mcp/mcpAuditService', () => ({
   auditMcpToolCall: (...args: unknown[]) => mockAudit(...args),
 }));
 
-import { mcpGetTimeline, mcpSearchMemories, mcpSearchEntities } from '../../src/mcp/mcpDomainService';
+import { mcpGetMemory, mcpGetTimeline, mcpSearchMemories, mcpSearchEntities } from '../../src/mcp/mcpDomainService';
 
 const ctx: McpAuthContext = {
   user: { id: 'user-1', email: 'a@b.com' },
@@ -96,6 +98,28 @@ describe('mcpDomainService', () => {
     expect(mockAudit).toHaveBeenCalledWith(
       expect.objectContaining({ toolName: 'search_memories', status: 'ok' })
     );
+  });
+
+  it('get_memory fetches a journal entry by the id search returns', async () => {
+    const id = '22222222-2222-4222-8222-222222222222';
+    mockJournalRow.mockReturnValue({
+      id, user_id: 'user-1', date: '2026-06-01', content: 'Met Alice at the park',
+      summary: 'Park with Alice', tags: ['friends'], source: 'manual',
+    });
+    const result = await mcpGetMemory(ctx, { id });
+    expect(mockFrom).toHaveBeenCalledWith('journal_entries');
+    expect(result.data.memory?.content).toBe('Met Alice at the park');
+    expect(result.provenance.sources[0]).toMatchObject({ artifact_type: 'journal_entry', artifact_id: id, relation: 'fetched' });
+    expect(mockAudit).toHaveBeenCalledWith(expect.objectContaining({ toolName: 'fetch', status: 'ok' }));
+  });
+
+  it('get_memory returns null for a missing or non-UUID id without querying the latter', async () => {
+    mockJournalRow.mockReturnValue(null);
+    await expect(mcpGetMemory(ctx, { id: '33333333-3333-4333-8333-333333333333' }))
+      .resolves.toMatchObject({ data: { memory: null } });
+    mockFrom.mockClear();
+    await expect(mcpGetMemory(ctx, { id: 'not-a-uuid' })).resolves.toMatchObject({ data: { memory: null } });
+    expect(mockFrom).not.toHaveBeenCalled();
   });
 
   it('search_entities maps entity search results', async () => {

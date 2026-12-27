@@ -42,8 +42,8 @@ the same PR as this doc.
 - **Per-tool `title`** on all 12 tools (Claude directory requirement).
 - **`search` + `fetch` tools** — ChatGPT deep research/company knowledge
   only call these exact names. Read-only aliases over
-  `search_memories`/`get_entity`. Caveat: `fetch` resolves entity ids;
-  memory-entry fetch is a follow-up.
+  `search_memories`/`get_entity`. (Follow-up shipped: `fetch` now
+  resolves the memory ids `search` returns, with entity ids as fallback.)
   https://developers.openai.com/api/docs/mcp
 - **Spotify invite-only honesty** in the connect panel (Personal tier,
   5 users) + paste-links fallback.

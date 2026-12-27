@@ -10,7 +10,11 @@ vi.mock('../../src/mcp/mcpAuditService', () => ({
 vi.mock('../../src/mcp/mcpDomainService', () => ({
   mcpSearchMemories: vi.fn(async () => ({ ok: true, data: [] })),
   mcpSearchEntities: vi.fn(async () => ({ ok: true, data: [] })),
-  mcpGetEntity: vi.fn(async () => ({ ok: true, data: null })),
+  mcpGetEntity: vi.fn(async () => ({ ok: true, data: { entity: null } })),
+  mcpGetMemory: vi.fn(async () => ({
+    ok: true,
+    data: { memory: { id: 'mem-1', content: 'Met Alice at the park', summary: 'Park with Alice', date: '2026-06-01', tags: [], source: 'manual' } },
+  })),
   mcpGetTimeline: vi.fn(async () => ({ ok: true, data: [] })),
   mcpGetRelationships: vi.fn(async () => ({ ok: true, data: [] })),
   mcpGetEras: vi.fn(async () => ({ ok: true, data: [] })),
@@ -187,5 +191,27 @@ describe('MCP scope enforcement — session-token auth path', () => {
     expect(next).toHaveBeenCalledTimes(1);
     expect(req.mcpContext?.scopes).toEqual(['memory:read']);
     expect(req.mcpContext?.clientId).toBe('lorebook-session');
+  });
+});
+
+describe('MCP search/fetch aliases', () => {
+  it('fetch resolves a memory id returned by search', async () => {
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const server = createMcpServerForUser(ctxWithScopes(['memory:read']));
+    const client = new Client({ name: 'fetch-test-client', version: '1.0.0' });
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    try {
+      const res = await client.callTool({ name: 'fetch', arguments: { id: 'mem-1' } });
+      expect(res.structuredContent).toMatchObject({
+        id: 'mem-1',
+        title: 'Park with Alice',
+        text: 'Met Alice at the park',
+        metadata: { source: 'lorebook', kind: 'memory' },
+      });
+    } finally {
+      await client.close();
+      await server.close();
+    }
   });
 });
