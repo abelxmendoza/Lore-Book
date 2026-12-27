@@ -84,6 +84,7 @@ import perceptionsRouter from './perceptions';
 import reactionsRouter from './reactions';
 import perceptionReactionEngineRouter from './perceptionReactionEngine';
 import skillsRouter from './skills';
+import { aboutYouRouter } from './aboutYou';
 import { revealedPreferenceRouter } from './revealedPreference';
 import { contradictionsRouter } from './contradictions';
 import resumeRouter from './resume';
@@ -1187,6 +1188,12 @@ export const routeRegistry: RouteEntry[] = [
     router: skillsRouter,
     classification: 'CORE_RUNTIME',
     description: 'Skill tracking, suggestions, and skill profile intelligence',
+  },
+  {
+    path: '/api/about-you',
+    router: aboutYouRouter,
+    classification: 'CORE_RUNTIME',
+    description: 'About you: revealed priorities, quoted statements and goals, from stored data',
   },
   {
     path: '/api/revealed-self',

@@ -38,7 +38,6 @@ import { openChatWithFocus } from '../../lib/openChatWithFocus';
 import { MOCK_NARRATIVE_ANCHORS } from '../../mocks/narrativeAnchors';
 import { CHAT_FOCUS_SOURCE_LABELS } from '../../types/chatFocus';
 import { LorebookContentMeter } from '../lorebook/LorebookContentMeter';
-import { StorySurfaceLinks } from '../story/StorySurfaceLinks';
 import { Button } from '../ui/button';
 import {
   GridListViewToolbar,
@@ -495,7 +494,6 @@ export function NarrativeAnchorsBook() {
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/55 sm:text-base">
                 Recurring patterns and evidence worth exploring.
               </p>
-              <StorySurfaceLinks current="anchors" className="mt-3" />
             </div>
             <Button onClick={() => void rebuild()} disabled={rebuilding} className="w-full border border-cyan-400/20 bg-cyan-400/10 text-cyan-100 hover:bg-cyan-400/15 sm:w-auto">
               <RefreshCw className={cn('mr-2 h-4 w-4', rebuilding && 'animate-spin')} />

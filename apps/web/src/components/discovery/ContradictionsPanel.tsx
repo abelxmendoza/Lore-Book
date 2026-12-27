@@ -36,7 +36,7 @@ export const ContradictionsPanel = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try { setReport(await fetchJson<ContradictionReport>('/api/contradictions')); }
-    catch { /* surfaced via empty state */ }
+    catch { /* no report: the retry message below */ }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -48,7 +48,16 @@ export const ContradictionsPanel = () => {
   };
 
   if (loading) return <div className="text-sm text-white/50 py-12 text-center">Comparing what you say to what you do…</div>;
-  if (!report) return <div className="text-sm text-white/50 py-12 text-center">No data yet.</div>;
+  if (!report) {
+    return (
+      <div role="alert" className="py-12 text-center text-sm text-white/60">
+        <p>Your contradictions could not load.</p>
+        <button type="button" onClick={() => void load()} className="mt-3 min-h-[44px] rounded-md border border-white/15 px-4 text-white hover:bg-white/5">
+          Try again
+        </button>
+      </div>
+    );
+  }
 
   const byId = (id: string) => report.contradictions.find((c) => c.id === id);
   const byKey = (k: string) => report.assessments.find((a) => a.key === k);

@@ -37,7 +37,6 @@ import {
 import { OmniTimelineErrorBanner } from './OmniTimelineErrorBanner';
 import { UniversalTimelineSearch } from './UniversalTimelineSearch';
 import { KnowledgeBaseCreator, type LorebookCreatorPrefill } from '../lorebook/KnowledgeBaseCreator';
-import { StorySurfaceLinks } from '../story/StorySurfaceLinks';
 import { lorebookLibraryUrl } from '../../lib/lorebookLibrary';
 import { stitchedItemsToChronology } from '../../lib/unifiedTimeline';
 import { useLoreReadiness } from '../../hooks/useLoreReadiness';
@@ -963,7 +962,6 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
               {genQuery && (
                 <p className="omni-timeline-gen-label">Showing: {genQuery}</p>
               )}
-              <StorySurfaceLinks current="timeline" className="mt-1.5" />
             </div>
             <button
               type="button"
@@ -1022,7 +1020,6 @@ export const OmniTimeline = ({ onOpenAppSidebar }: OmniTimelineProps) => {
                     : `${displayEntries.length} memories`}
                 </p>
               )}
-              <StorySurfaceLinks current="timeline" className="mt-2" />
             </div>
 
             <div className="omni-timeline-view-tabs" role="tablist" aria-label="Timeline views">

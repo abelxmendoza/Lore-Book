@@ -110,7 +110,7 @@ export function ReviewQueueCard() {
               <button
                 type="button"
                 data-testid="review-queue-proposals"
-                onClick={() => navigate('/discovery/memory-review')}
+                onClick={() => navigate('/review')}
                 className="group flex items-center justify-between gap-3 rounded-xl border border-white/8 bg-black/20 px-3 py-2 text-left transition-colors hover:border-amber-500/40"
               >
                 <span className="text-xs text-white/70">

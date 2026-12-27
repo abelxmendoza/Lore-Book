@@ -21,7 +21,6 @@ import {
   subDays,
   endOfDay,
 } from 'date-fns';
-import { StorySurfaceLinks } from '../story/StorySurfaceLinks';
 import { buildEventsBookClipboardText } from '../../lib/eventsBookClipboard';
 import {
   CATEGORY_SUB_TABS,
@@ -932,7 +931,6 @@ export const EventsBook: React.FC = () => {
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/55 sm:text-base">
               Scenes from your conversations — and events you post with a date, place, and story.
             </p>
-            <StorySurfaceLinks current="moments" className="mt-3" />
           </div>
           <Button
             type="button"

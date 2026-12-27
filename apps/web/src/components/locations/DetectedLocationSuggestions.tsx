@@ -45,8 +45,8 @@ const DEMO_SUGGESTIONS: LocationSuggestion[] = [
     context: 'Where you mentioned going twice a week',
   },
   {
-    id: 'sug:location:kforce office:office',
-    name: 'KForce office',
+    id: 'sug:location:vanguard robotics office:office',
+    name: 'Vanguard Robotics office',
     type: 'office',
     mentionCount: 2,
     confidence: 0.74,

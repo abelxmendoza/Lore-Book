@@ -139,7 +139,7 @@ describe('EventsBook', () => {
     expect(searchInput).toBeInTheDocument();
   });
 
-  it('keeps Moments and Patterns as the only primary tabs and shares the Timeline/Anchors nav', async () => {
+  it('keeps Moments and Patterns as the only primary tabs', async () => {
     render(<EventsBook />);
     await screen.findByText('Night out with Jamie');
 
@@ -149,14 +149,6 @@ describe('EventsBook', () => {
     expect(screen.queryByRole('button', { name: /^Search facts$/i })).toBeInTheDocument();
     expect(screen.getByText(/Scenes from your conversations/i)).toBeInTheDocument();
     expect(screen.queryByText(/Timeline puts them in order/i)).not.toBeInTheDocument();
-    // Moments now shares StorySurfaceLinks with Timeline/Anchors instead of a
-    // one-off "Also see" nav, so the page chrome matches across all three.
-    expect(screen.queryByLabelText(/Also see/i)).not.toBeInTheDocument();
-    const storyNav = screen.getByLabelText(/Connected story views/i);
-    expect(storyNav).toBeInTheDocument();
-    expect(within(storyNav).getByText(/^Moments$/i).closest('[aria-current="page"]')).toBeTruthy();
-    expect(within(storyNav).getByRole('button', { name: /Timeline/i })).toBeInTheDocument();
-    expect(within(storyNav).getByRole('button', { name: /Anchors/i })).toBeInTheDocument();
     // Header stat tile mirrors Anchors' pattern: count and label are separate
     // nodes (a big number over a small caption), not one combined text run.
     expect(screen.getByText(/moment captured|moments captured/i)).toBeInTheDocument();

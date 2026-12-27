@@ -42,9 +42,6 @@ describe('NarrativeAnchorsBook', () => {
     expect(await screen.findByText('The college years')).toBeInTheDocument();
     expect(screen.getByText('2018–2022')).toBeInTheDocument();
     expect(screen.getByText('Strong match')).toBeInTheDocument();
-    expect(screen.getByLabelText(/Connected story views/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Moments/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Timeline$/i })).toBeInTheDocument();
   });
 
   it('reveals the evidence behind an anchor', async () => {

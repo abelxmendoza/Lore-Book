@@ -33,7 +33,7 @@ type RevealedSpec =
   | { kind: 'activity'; pattern: RegExp }     // matching alone = a behavior
   | { kind: 'cooccur'; term: RegExp };        // behavior only if a doing-verb is also present
 
-interface Category {
+export interface Category {
   key: string;
   label: string;
   type: PreferenceType;
@@ -149,6 +149,29 @@ export const CATEGORIES: Category[] = [
   },
 ];
 
+const MAX_PERSONAL_CATEGORIES = 40;
+
+/**
+ * Topics drawn from one person's own interests, so the report is not limited to
+ * the built-in list. Names a built-in topic already covers are skipped.
+ */
+export function buildPersonalCategories(interestNames: readonly string[]): Category[] {
+  const byKey = new Map<string, Category>();
+  for (const raw of interestNames) {
+    const label = raw.trim().replace(/\s+/g, ' ');
+    // `\b` needs a word character on both edges; very short names match noise.
+    if (label.length < 3 || label.length > 40 || !/^\w.*\w$/.test(label)) continue;
+    if (CATEGORIES.some((c) => c.topic.test(label))) continue;
+    const key = `interest:${label.toLowerCase().replace(/\W+/g, '-')}`;
+    if (byKey.has(key)) continue;
+    const pattern = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
+    const topic = re([pattern]);
+    byKey.set(key, { key, label, type: 'interest', topic, revealed: [{ kind: 'cooccur', term: topic }] });
+    if (byKey.size >= MAX_PERSONAL_CATEGORIES) break;
+  }
+  return [...byKey.values()];
+}
+
 const SENTENCE_SPLIT = /[.!?\n]+/;
 
 /**
@@ -157,7 +180,7 @@ const SENTENCE_SPLIT = /[.!?\n]+/;
  * Returns at most one match per (category, signalType) per call (one episode supports
  * a signal once per type — matching the evidence uniqueness constraint).
  */
-export function extractSignals(text: string): RawMatch[] {
+export function extractSignals(text: string, categories: readonly Category[] = CATEGORIES): RawMatch[] {
   if (!text || text.trim().length === 0) return [];
   const sentences = text.split(SENTENCE_SPLIT);
   const seen = new Set<string>(); // `${categoryKey}:${signalType}`
@@ -169,7 +192,7 @@ export function extractSignals(text: string): RawMatch[] {
     const stated = STATED_CUE.test(sentence);
     const hasDoingVerb = DOING_VERB.test(sentence);
 
-    for (const cat of CATEGORIES) {
+    for (const cat of categories) {
       const topicMatch = sentence.match(cat.topic);
 
       // STATED: an explicit value/goal statement that names this topic.
@@ -212,13 +235,13 @@ export function extractSignals(text: string): RawMatch[] {
  * Self-attributed LIKE  → `stated`   (positive preference; adds recall the coarse STATED_CUE misses)
  * Self-attributed DISLIKE → `disliked` (negative preference; persisted separately so alignment math stays honest)
  */
-export function preferenceStanceSignals(text: string): RawMatch[] {
+export function preferenceStanceSignals(text: string, categories: readonly Category[] = CATEGORIES): RawMatch[] {
   if (!text || !text.trim()) return [];
   const out: RawMatch[] = [];
   const seen = new Set<string>();
   for (const stance of detectPreferenceStances(text)) {
     if (!stance.attributedToSelf) continue;
-    const cat = CATEGORIES.find((c) => c.topic.test(stance.target));
+    const cat = categories.find((c) => c.topic.test(stance.target));
     if (!cat) continue;
 
     if (stance.polarity === 'LIKE') {

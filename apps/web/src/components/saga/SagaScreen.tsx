@@ -8,7 +8,6 @@ import { buildLifeSagaClipboardText } from '../../lib/sagaClipboard';
 import { Button } from '../ui/button';
 import { ChapterDetailDrawer, type ChapterContext } from './ChapterDetailDrawer';
 import type { SagaOverview, SagaStoryline } from '../../api/saga';
-import { StorySurfaceLinks } from '../story/StorySurfaceLinks';
 import { openChatWithFocus } from '../../lib/openChatWithFocus';
 
 // ─── Mock data ───────────────────────────────────────────────────────────────
@@ -370,7 +369,6 @@ export const SagaScreen = ({ onOpenAppSidebar }: { onOpenAppSidebar?: () => void
                   ? 'Demo story — synthetic examples only.'
                   : 'Derived from your stored moments. Open the sources before treating an interpretation as fact.'}
               </p>
-              <StorySurfaceLinks current="saga" className="mt-3" />
             </div>
 
             <div className="flex items-center gap-2 shrink-0 mt-1">

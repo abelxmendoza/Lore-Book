@@ -8,6 +8,9 @@ type LocationState = {
 
 const SURFACE_LABELS: Record<SurfaceKey, string> = {
   home: 'Home',
+  'about-you': 'About you',
+  recent: 'Recent moments',
+  review: 'Review',
   chat: 'Chat',
   timeline: 'Omni Timeline',
   characters: 'Characters',
@@ -36,6 +39,7 @@ const SURFACE_LABELS: Record<SurfaceKey, string> = {
   saga: 'Life Saga',
   documents: 'Documents',
   intelligence: 'Intelligence Health',
+  anchors: 'Narrative Anchors',
 };
 
 export function backLabelForPath(path?: string): string {

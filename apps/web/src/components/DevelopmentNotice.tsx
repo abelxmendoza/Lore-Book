@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 
 import { config } from '../config/env';
+import { isDemoRuntimeActive } from '../lib/demoRuntime';
 import { CONNECT_PATH } from '../lib/mcpConnect';
 import {
   formatWhatsNewDate,
@@ -26,9 +27,10 @@ type NoticeState = {
 };
 
 function readNoticeState(): NoticeState {
-  // Keep the update window from covering an AI's approval screen.
+  // Keep the update window from covering an AI's approval screen, and out of
+  // the public demo: visitors came to look around, not to read release notes.
   const approving = typeof window !== 'undefined' && window.location.pathname === CONNECT_PATH;
-  if (!config.dev.showDevNotice || approving || typeof localStorage === 'undefined') {
+  if (!config.dev.showDevNotice || approving || isDemoRuntimeActive() || typeof localStorage === 'undefined') {
     return { open: false, returning: false, unseenIds: new Set() };
   }
   return {

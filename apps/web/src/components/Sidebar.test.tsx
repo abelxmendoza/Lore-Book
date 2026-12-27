@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { render } from '../test/utils';
 import { Sidebar } from './Sidebar';
+import { NAV_SECTIONS } from '../utils/navSections';
 
 const { mockNavigate, demoRuntime, mockClearDemoSession, entityCounts } = vi.hoisted(() => ({
   mockNavigate: vi.fn(),
@@ -74,34 +75,9 @@ vi.mock('../lib/demoRuntime', async (importOriginal) => ({
   clearDemoSession: mockClearDemoSession,
 }));
 
-vi.mock('../utils/routeMapping', () => ({
-  surfaceToRoute: {
-    chat: '/chat',
-    characters: '/characters',
-    locations: '/locations',
-    timeline: '/timeline',
-    discovery: '/discovery',
-    perceptions: '/perceptions',
-    events: '/events',
-    love: '/love',
-    quests: '/quests',
-    memoir: '/memoir',
-    lorebook: '/lorebook/library',
-    photos: '/photos',
-    entities: '/entities',
-    organizations: '/organizations',
-    skills: '/skills',
-    subscription: '/subscription',
-    security: '/security',
-    guide: '/guide',
-  },
-  getRouteFromSurface: (s: string) => `/${s}`,
-}));
-
 describe('Sidebar', () => {
   const defaultProps = {
     activeSurface: 'chat' as const,
-    onSurfaceChange: vi.fn(),
     onMobileDrawerClose: vi.fn(),
   };
 
@@ -110,24 +86,32 @@ describe('Sidebar', () => {
     demoRuntime.current = false;
   });
 
-  it('renders Chat with "Your story starts here" tagline', () => {
+  /** Desktop and mobile drawers both render the menu; read the first. */
+  const menu = () => {
+    const [desktop] = screen.getAllByTestId('sidebar-scroll');
+    return within(desktop);
+  };
+
+  it('lists the eleven menu entries in order', () => {
     render(<Sidebar {...defaultProps} />);
-    expect(screen.getAllByText('Chat').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Your story starts here').length).toBeGreaterThanOrEqual(1);
+    const entries = NAV_SECTIONS.map((section) => menu().getByTestId(`sidebar-${section.id}`));
+    expect(entries.map((entry) => entry.querySelector('span')?.textContent)).toEqual([
+      'Home', 'Chat', 'People', 'Places', 'Timeline', 'Projects & Skills',
+      'LoreBooks', 'Files', 'Review', 'Connected AIs', 'Account',
+    ]);
   });
 
-  it('renders section labels: Focus on…, Beliefs & evidence, Explore your story', () => {
+  it('leaves Quests, Discovery Hub and Entities out of the menu', () => {
     render(<Sidebar {...defaultProps} />);
-    expect(screen.getAllByText('Focus on…').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Beliefs & evidence').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Explore your story').length).toBeGreaterThanOrEqual(1);
+    for (const name of [/quests/i, /discovery/i, /entit/i]) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
   });
 
-  it('renders section labels: Your content, Data, Account & help', () => {
-    render(<Sidebar {...defaultProps} />);
-    expect(screen.getAllByText('Your content').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Data').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Account & help').length).toBeGreaterThanOrEqual(1);
+  it('marks the entry that owns the open page', () => {
+    render(<Sidebar {...defaultProps} activeSurface="family" />);
+    expect(menu().getByTestId('sidebar-people')).toHaveAttribute('aria-current', 'page');
+    expect(menu().getByTestId('sidebar-chat')).not.toHaveAttribute('aria-current');
   });
 
   it('locks the mobile drawer to vertical scrolling only', () => {
@@ -143,94 +127,30 @@ describe('Sidebar', () => {
     }
   });
 
-  it('renders story-entity nav: Characters, Family, Dating & Romance, then Groups', () => {
+  it('shows the canonical counts', () => {
     render(<Sidebar {...defaultProps} />);
-    expect(screen.getAllByRole('button', { name: /Open chat interface/i }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByRole('button', { name: /Open characters view/i }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByRole('button', { name: /Open family view/i }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByRole('button', { name: /Open love and relationships/i }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByRole('button', { name: /Open groups view/i }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByRole('button', { name: /Open locations view/i }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByRole('button', { name: /Open life log/i }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByRole('button', { name: /Open skills view/i }).length).toBeGreaterThanOrEqual(1);
-
-    const focusButtons = screen
-      .getAllByRole('button')
-      .map((btn) => btn.getAttribute('aria-label') ?? '')
-      .filter((label) =>
-        [
-          'Open characters view',
-          'Open family view',
-          'Open love and relationships',
-          'Open groups view',
-        ].includes(label),
-      );
-    // Desktop + mobile drawers both render the Focus on… cluster; assert the first cluster order.
-    expect(focusButtons.slice(0, 4)).toEqual([
-      'Open characters view',
-      'Open family view',
-      'Open love and relationships',
-      'Open groups view',
-    ]);
+    expect(menu().getByTestId('sidebar-people')).toHaveTextContent('11');
+    expect(menu().getByTestId('sidebar-places')).toHaveTextContent('15');
+    expect(menu().getByTestId('sidebar-timeline')).toHaveTextContent('16');
+    expect(menu().getByTestId('sidebar-work')).toHaveTextContent('17');
   });
 
-  it('shows the canonical count for every Focus on book', () => {
-    render(<Sidebar {...defaultProps} />);
-
-    const expected = [
-      ['Open characters view', '11'],
-      ['Open family view', '12'],
-      ['Open love and relationships', '13'],
-      ['Open groups view', '14'],
-      ['Open locations view', '15'],
-      ['Open life log', '16'],
-      ['Open projects view', '17'],
-      ['Open skills view', '18'],
-      ['Open narrative anchors', '19'],
-    ];
-    for (const [label, count] of expected) {
-      expect(screen.getAllByRole('button', { name: label })[0]).toHaveTextContent(count);
-    }
-  });
-
-  it('navigates when Chat is clicked', async () => {
+  it('navigates and closes the mobile drawer', async () => {
     const user = userEvent.setup();
     render(<Sidebar {...defaultProps} />);
-    const chatButtons = screen.getAllByRole('button', { name: /Open chat interface/i });
-    await user.click(chatButtons[0]);
-    expect(mockNavigate).toHaveBeenCalledWith('/chat');
+    await user.click(screen.getAllByTestId('sidebar-review')[1]); // the drawer's copy
+    expect(mockNavigate).toHaveBeenCalledWith('/review');
+    expect(defaultProps.onMobileDrawerClose).toHaveBeenCalled();
   });
 
-  it('keeps Character Book navigation inside the public demo runtime', async () => {
+  it('stays inside the demo, and leaves out the account pages it has no account for', async () => {
     demoRuntime.current = true;
     const user = userEvent.setup();
     render(<Sidebar {...defaultProps} />);
-
-    const characterButtons = screen.getAllByRole('button', { name: /Open characters view/i });
-    await user.click(characterButtons[0]);
-
+    await user.click(menu().getByTestId('sidebar-people'));
     expect(mockNavigate).toHaveBeenCalledWith('/demo/characters');
-  });
-
-  it('opens the populated demo-1 interface from the Editor link in demo runtime', async () => {
-    demoRuntime.current = true;
-    const user = userEvent.setup();
-    render(<Sidebar {...defaultProps} />);
-
-    await user.click(screen.getAllByRole('button', { name: /open lorebook editor/i })[0]);
-
-    expect(mockNavigate).toHaveBeenCalledWith('/memoir?book=demo-1');
-    expect(defaultProps.onSurfaceChange).toHaveBeenCalledWith('memoir');
-  });
-
-  it('keeps the bare Editor route for real users so their default compiled book resolves', async () => {
-    demoRuntime.current = false;
-    const user = userEvent.setup();
-    render(<Sidebar {...defaultProps} />);
-
-    await user.click(screen.getAllByRole('button', { name: /open lorebook editor/i })[0]);
-
-    expect(mockNavigate).toHaveBeenCalledWith('/memoir');
+    expect(menu().queryByTestId('sidebar-connected')).not.toBeInTheDocument();
+    expect(menu().queryByTestId('sidebar-account')).not.toBeInTheDocument();
   });
 
   it('clears the demo session before navigating to login when Exit is clicked', async () => {
@@ -247,46 +167,5 @@ describe('Sidebar', () => {
 
     expect(mockClearDemoSession).toHaveBeenCalled();
     expect(mockNavigate).toHaveBeenCalledWith('/login');
-  });
-
-  it('lists Quests above Omni Timeline under Explore your story', () => {
-    render(<Sidebar {...defaultProps} />);
-
-    const exploreButtons = screen
-      .getAllByRole('button')
-      .map((btn) => btn.getAttribute('aria-label') ?? '')
-      .filter((label) => ['Open quests', 'Open timeline view', 'Open Timelines Library'].includes(label));
-
-    // Desktop + mobile drawers both render the cluster; assert the first one.
-    expect(exploreButtons.slice(0, 3)).toEqual([
-      'Open quests',
-      'Open timeline view',
-      'Open Timelines Library',
-    ]);
-  });
-
-  it('nests Timelines Library under Omni Timeline and deep-links to the library view', async () => {
-    const user = userEvent.setup();
-    render(<Sidebar {...defaultProps} />);
-
-    expect(screen.getAllByRole('button', { name: /Open timeline view/i }).length).toBeGreaterThanOrEqual(1);
-    const libraryButtons = screen.getAllByTestId('sidebar-timelines-library');
-    expect(libraryButtons.length).toBeGreaterThanOrEqual(1);
-
-    await user.click(libraryButtons[0]);
-    expect(mockNavigate).toHaveBeenCalledWith('/timeline?view=library');
-  });
-
-  it('groups under Your Lore / Connected AIs without removing surfaces', async () => {
-    const user = userEvent.setup();
-    render(<Sidebar {...defaultProps} />);
-    expect(screen.getAllByTestId('sidebar-section-your-lore').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByTestId('sidebar-section-connected').length).toBeGreaterThanOrEqual(1);
-    // Previously-existing surfaces all still present
-    for (const name of [/Open characters view/i,/Open discovery hub/i,/Open photo album/i,/Open entity resolution/i,/Open user guide/i,/Open account center/i]) {
-      expect(screen.getAllByRole('button',{name}).length).toBeGreaterThanOrEqual(1);
-    }
-    await user.click(screen.getAllByTestId('sidebar-connected-ais')[0]);
-    expect(mockNavigate).toHaveBeenCalledWith('/account?tab=connected');
   });
 });

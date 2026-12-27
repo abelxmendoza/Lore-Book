@@ -23,6 +23,7 @@ import { AuthGate } from '../components/AuthGate';
 import { SkipLink } from '../components/SkipLink';
 import { AgentPanel } from '../components/AgentPanel';
 import { CreateChapterModal } from '../components/CreateChapterModal';
+import { SectionTabs } from '../components/SectionTabs';
 import { Sidebar } from '../components/Sidebar';
 import { Button } from '../components/ui/button';
 import { Logo } from '../components/Logo';
@@ -70,11 +71,15 @@ import { QuestBoard } from '../components/quests/QuestBoard';
 import { KnowledgeGapDashboard } from '../components/voids/KnowledgeGapDashboard';
 import { SagaScreen } from '../components/saga/SagaScreen';
 import { ContinuityDashboard } from '../components/continuity/ContinuityDashboard';
+import { ReviewHub } from '../components/review/ReviewHub';
+import { AboutYouPage } from '../components/aboutYou/AboutYouPage';
+import { LifeArcPanel } from '../components/discovery/LifeArcPanel';
 import { HomeScreen } from '../components/HomeScreen';
 import { PhotoGallery } from '../components/PhotoGallery';
 import { GlobalEntityModalHost } from '../components/entity/GlobalEntityModalHost';
 import { ChatGPTImportDemoSimulator } from '../components/account/ChatGPTImportDemoSimulator';
 import { OnboardingDemoSimulator } from '../components/onboarding/OnboardingDemoSimulator';
+import { getNavSection } from '../utils/navSections';
 import { getSurfaceFromRoute, getRuntimeRouteFromSurface, type SurfaceKey } from '../utils/routeMapping';
 import { isLorebookLibraryRoute } from '../lib/lorebookLibrary';
 import { scrollToTop } from '../lib/scrollToTop';
@@ -307,7 +312,10 @@ const AppContent = ({ defaultSurface: _defaultSurface }: AppContentProps) => {
     'privacy-settings',
     'privacy-policy',
   ]);
+  const navSection = getNavSection(activeSurface);
   const isViewportLocked = VIEWPORT_LOCKED_SURFACES.has(activeSurface);
+  // Locked surfaces bring their own top bar on phones.
+  const showMobileHeader = !isViewportLocked;
   const showAppFooter = FOOTER_SURFACES.has(activeSurface);
   const isHome = activeSurface === 'home';
   const isGuide = activeSurface === 'guide';
@@ -317,6 +325,9 @@ const AppContent = ({ defaultSurface: _defaultSurface }: AppContentProps) => {
   const getSurfaceName = (surface: SurfaceKey): string => {
     const names: Record<SurfaceKey, string> = {
       home: 'Home',
+      'about-you': 'About you',
+      recent: 'Recent moments',
+      review: 'Review',
       chat: 'Chat',
       timeline: 'Omni Timeline',
       characters: 'Characters',
@@ -364,7 +375,7 @@ const AppContent = ({ defaultSurface: _defaultSurface }: AppContentProps) => {
       <DemoModeBootstrap />
 
       {/* Mobile Header — hidden in surfaces with their own top bars */}
-      <header className={`fixed top-0 left-0 right-0 z-40 flex items-center justify-between border-b border-border/60 bg-black/80 backdrop-blur-lg px-4 py-3 lg:hidden${(activeSurface === 'chat' || activeSurface === 'lorebook' || activeSurface === 'memoir' || activeSurface === 'saga' || activeSurface === 'timeline' || activeSurface === 'discovery' || activeSurface === 'quests') ? ' hidden' : ''}`} style={{ paddingTop: 'env(safe-area-inset-top, 0.75rem)' }}>
+      <header className={`fixed top-0 left-0 right-0 z-40 flex items-center justify-between border-b border-border/60 bg-black/80 backdrop-blur-lg px-4 py-3 lg:hidden${showMobileHeader ? '' : ' hidden'}`} style={{ paddingTop: 'env(safe-area-inset-top, 0.75rem)' }}>
         <div className="flex items-center gap-3">
           <Button
             variant="ghost"
@@ -395,8 +406,18 @@ const AppContent = ({ defaultSurface: _defaultSurface }: AppContentProps) => {
           isViewportLocked || isBookScrollSurface ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
         }`}
       >
+      {/* Reserves the fixed mobile header's height so nothing below sits under it. */}
+      {showMobileHeader && (
+        <div aria-hidden className="h-[calc(env(safe-area-inset-top,0.75rem)+3.8125rem)] shrink-0 lg:hidden" />
+      )}
       <DemoModeBanner />
       {!user && isGuest ? <OpenAiAvailabilitySessionBar /> : null}
+      {navSection?.tabs && (
+        <SectionTabs
+          section={navSection}
+          surface={activeSurface}
+        />
+      )}
       <main
         ref={mainContentRef}
         id="main-content"
@@ -404,8 +425,8 @@ const AppContent = ({ defaultSurface: _defaultSurface }: AppContentProps) => {
           isViewportLocked
             ? 'p-0 overflow-hidden'
             : isHome || isGuide
-              ? 'p-0 pt-14 lg:pt-0 overflow-y-auto overscroll-y-contain'
-              : 'overflow-y-auto overscroll-y-contain flex flex-col p-4 sm:p-6 lg:p-8 xl:p-10 max-lg:pt-[calc(env(safe-area-inset-top,0.75rem)+2.75rem)] sm:pt-6 sm:pb-24'
+              ? 'p-0 overflow-y-auto overscroll-y-contain'
+              : 'overflow-y-auto overscroll-y-contain flex flex-col p-4 sm:p-6 lg:p-8 xl:p-10 sm:pt-6 sm:pb-24'
         }`}
         role="main"
       >
@@ -417,7 +438,7 @@ const AppContent = ({ defaultSurface: _defaultSurface }: AppContentProps) => {
         {/* Book surfaces own their chrome — keep the generic Home “Welcome back”
             header off Characters (and other books) so /demo/characters opens on
             the Character Book, not a Home-looking first viewport. */}
-        {activeSurface !== 'chat' && activeSurface !== 'home' && activeSurface !== 'guide' && activeSurface !== 'memoir' && activeSurface !== 'lorebook' && activeSurface !== 'saga' && activeSurface !== 'timeline' && activeSurface !== 'discovery' && activeSurface !== 'quests' && activeSurface !== 'characters' && activeSurface !== 'love' && activeSurface !== 'family' && activeSurface !== 'locations' && activeSurface !== 'organizations' && activeSurface !== 'events' && activeSurface !== 'anchors' && activeSurface !== 'gaps' && activeSurface !== 'projects' && activeSurface !== 'skills' && activeSurface !== 'photos' && activeSurface !== 'documents' && activeSurface !== 'continuity' && activeSurface !== 'perceptions' && activeSurface !== 'entities' && activeSurface !== 'intelligence' && (
+        {activeSurface !== 'chat' && activeSurface !== 'home' && activeSurface !== 'about-you' && activeSurface !== 'recent' && activeSurface !== 'review' && activeSurface !== 'guide' && activeSurface !== 'memoir' && activeSurface !== 'lorebook' && activeSurface !== 'saga' && activeSurface !== 'timeline' && activeSurface !== 'discovery' && activeSurface !== 'quests' && activeSurface !== 'characters' && activeSurface !== 'love' && activeSurface !== 'family' && activeSurface !== 'locations' && activeSurface !== 'organizations' && activeSurface !== 'events' && activeSurface !== 'anchors' && activeSurface !== 'gaps' && activeSurface !== 'projects' && activeSurface !== 'skills' && activeSurface !== 'photos' && activeSurface !== 'documents' && activeSurface !== 'continuity' && activeSurface !== 'perceptions' && activeSurface !== 'entities' && activeSurface !== 'intelligence' && (
           <>
             <header className="hidden lg:flex items-center justify-between rounded-2xl border border-border/60 bg-opacity-70 bg-[radial-gradient(circle_at_top,_rgba(126,34,206,0.35),_transparent)] p-4 shadow-panel">
               <div>
@@ -432,7 +453,7 @@ const AppContent = ({ defaultSurface: _defaultSurface }: AppContentProps) => {
           </>
         )}
         {/* Still surface guest/trial banners on book pages without the Home header. */}
-        {(activeSurface === 'characters' || activeSurface === 'love' || activeSurface === 'family' || activeSurface === 'locations' || activeSurface === 'organizations' || activeSurface === 'events' || activeSurface === 'anchors' || activeSurface === 'gaps' || activeSurface === 'projects' || activeSurface === 'skills') && (
+        {(activeSurface === 'about-you' || activeSurface === 'recent' || activeSurface === 'review' || activeSurface === 'characters' || activeSurface === 'love' || activeSurface === 'family' || activeSurface === 'locations' || activeSurface === 'organizations' || activeSurface === 'events' || activeSurface === 'anchors' || activeSurface === 'gaps' || activeSurface === 'projects' || activeSurface === 'skills') && (
           <>
             <GuestBanner />
             <TrialBanner />
@@ -440,13 +461,16 @@ const AppContent = ({ defaultSurface: _defaultSurface }: AppContentProps) => {
         )}
 
         {activeSurface === 'home' && <HomeScreen />}
+        {activeSurface === 'about-you' && <AboutYouPage />}
+        {activeSurface === 'recent' && <LifeArcPanel />}
+        {activeSurface === 'review' && <ReviewHub />}
         {activeSurface === 'chat' && (
           <div className="fixed inset-0 lg:relative lg:inset-auto h-full w-full overflow-hidden">
             <ChatFirstInterface onOpenAppSidebar={() => setIsMobileDrawerOpen(true)} />
           </div>
         )}
         {activeSurface === 'timeline' && (
-          <div className="fixed inset-0 z-10 lg:relative lg:inset-auto lg:z-auto h-full w-full overflow-hidden">
+          <div className="relative min-h-0 flex-1 w-full overflow-hidden">
             <OmniTimeline onOpenAppSidebar={() => setIsMobileDrawerOpen(true)} />
           </div>
         )}
@@ -549,7 +573,7 @@ const AppContent = ({ defaultSurface: _defaultSurface }: AppContentProps) => {
                         )}
         {activeSurface === 'guide' && <UserGuide />}
         {activeSurface === 'saga' && (
-          <div className="fixed inset-0 lg:relative lg:inset-auto h-full w-full overflow-hidden">
+          <div className="relative min-h-0 flex-1 w-full overflow-hidden">
             <SagaScreen onOpenAppSidebar={() => setIsMobileDrawerOpen(true)} />
           </div>
         )}
@@ -585,11 +609,10 @@ const AppContent = ({ defaultSurface: _defaultSurface }: AppContentProps) => {
 
         </div>
 
-        {activeSurface !== 'chat' && activeSurface !== 'quests' && (
+        {activeSurface !== 'chat' && activeSurface !== 'quests' && activeSurface !== 'timeline' && activeSurface !== 'saga' && (
           <div className="hidden sm:flex fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-30 flex flex-col gap-2">
             <Button size="lg" leftIcon={<PlusCircle className="h-4 w-4" />} onClick={navigateToChat} className="shadow-lg">
-              <span className="hidden sm:inline">+ New Entry</span>
-              <span className="sm:hidden">+</span>
+              New Entry
             </Button>
           </div>
         )}

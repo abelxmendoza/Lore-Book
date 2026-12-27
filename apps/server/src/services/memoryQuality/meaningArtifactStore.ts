@@ -94,12 +94,13 @@ export async function upsertMeaningArtifact(
       .select('id, status')
       .eq('user_id', input.userId)
       .eq('source_fingerprint', fingerprint)
-      .in('status', ['ACTIVE', 'USER_CORRECTED'])
+      .in('status', ['ACTIVE', 'USER_CORRECTED', 'REMOVED'])
+      .limit(1)
       .maybeSingle();
 
     if (existing?.id) {
-      if (existing.status === 'USER_CORRECTED') {
-        // Do not overwrite user corrections on replay
+      if (existing.status !== 'ACTIVE') {
+        // Do not overwrite user corrections, or bring back what they removed, on replay
         return { id: existing.id, isNew: false };
       }
       await supabaseAdmin

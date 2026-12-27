@@ -7,6 +7,9 @@
 
 export type SurfaceKey =
   | 'home'
+  | 'about-you'
+  | 'recent'
+  | 'review'
   | 'chat'
   | 'timeline'
   | 'characters'
@@ -43,6 +46,9 @@ export type SurfaceKey =
  */
 export const routeToSurface: Record<string, SurfaceKey> = {
   '/home': 'home',
+  '/about-you': 'about-you',
+  '/recent': 'recent',
+  '/review': 'review',
   '/chat': 'chat',
   '/timeline': 'timeline',
   '/characters': 'characters',
@@ -81,6 +87,9 @@ export const routeToSurface: Record<string, SurfaceKey> = {
  */
 export const surfaceToRoute: Record<SurfaceKey, string> = {
   home: '/home',
+  'about-you': '/about-you',
+  recent: '/recent',
+  review: '/review',
   chat: '/chat',
   timeline: '/timeline',
   characters: '/characters',
@@ -97,7 +106,7 @@ export const surfaceToRoute: Record<SurfaceKey, string> = {
   skills: '/skills',
   projects: '/projects',
   discovery: '/discovery',
-  continuity: '/discovery/continuity',
+  continuity: '/review/continuity',
   subscription: '/account?tab=profile',
   pricing: '/upgrade',
   security: '/security',

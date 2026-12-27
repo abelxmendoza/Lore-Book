@@ -59,7 +59,7 @@ function entityFromCompiled(
   existing?: MemoryEntity
 ): MemoryEntity {
   const romantic =
-    entity.id.includes('kelly') ||
+    entity.id.includes('dana') ||
     (entity.type === 'character' &&
       /\b(romantic partner|girlfriend|boyfriend|my partner)\b/i.test(content) &&
       new RegExp(`\\b${entity.name}\\b`, 'i').test(content));
@@ -164,7 +164,7 @@ function draftAtom(
 function domainsForContent(content: string, scenario: ConversationScenario | null): StoryDomain[] {
   const base = scenario?.domains ?? [];
   const extra: StoryDomain[] = [];
-  if (/romantic|partner|love|alex|kelly/i.test(content)) extra.push('romance');
+  if (/romantic|partner|love|alex|dana/i.test(content)) extra.push('romance');
   if (/marcus|vanguard|career|job|mentor/i.test(content)) extra.push('career');
   if (/t[ií]a|family|abuela/i.test(content)) extra.push('family');
   if (/san diego|mission beach|move/i.test(content)) extra.push('place');
@@ -256,7 +256,7 @@ export class StoryMemoryEngine {
     const atomType: NarrativeAtomDraft['type'] =
       /breakup|turning|move|launch|nailed|finally talked/i.test(content)
         ? 'turning_point'
-        : /mentor|partner|romantic|love|alex|kelly/i.test(content)
+        : /mentor|partner|romantic|love|alex|dana/i.test(content)
           ? 'relationship_moment'
           : /skill|speaking|presentation/i.test(content)
             ? 'skill_milestone'

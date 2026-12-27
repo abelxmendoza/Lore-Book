@@ -836,11 +836,12 @@ export const QuestBoard = ({ onOpenAppSidebar }: QuestBoardProps = {}) => {
                 const selected = selectedQuestId === quest.id;
 
                 return (
-                  <button
-                    type="button"
+                  // The title button is the keyboard target; its click bubbles here.
+                  // The card itself can't be a button because it holds buttons.
+                  <div
                     key={quest.id}
                     onClick={() => setSelectedQuestId(quest.id)}
-                    className={`relative w-full text-left rounded-xl border p-3 transition-all overflow-hidden touch-manipulation active:scale-[0.99] ${
+                    className={`relative w-full cursor-pointer text-left rounded-xl border p-3 transition-all overflow-hidden touch-manipulation active:scale-[0.99] ${
                       selected
                         ? 'border-amber-500/50 bg-amber-500/10 shadow-[0_0_20px_rgba(245,158,11,0.08)]'
                         : `${getStatusColor(quest.status)} hover:border-white/20 hover:bg-white/[0.03]`
@@ -908,7 +909,13 @@ export const QuestBoard = ({ onOpenAppSidebar }: QuestBoardProps = {}) => {
                     </div>
 
                     <h3 className="text-sm sm:text-base font-semibold text-white mb-1 leading-snug break-words pl-2">
-                      {quest.title}
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        className="text-left hover:underline underline-offset-2"
+                      >
+                        {quest.title}
+                      </button>
                     </h3>
 
                     {quest.description && (
@@ -940,7 +947,7 @@ export const QuestBoard = ({ onOpenAppSidebar }: QuestBoardProps = {}) => {
                         </div>
                       )}
                     </div>
-                  </button>
+                  </div>
                 );
               })
             )}

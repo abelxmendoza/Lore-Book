@@ -6,7 +6,7 @@ import {
   BookOpen, MessageSquare, CalendarDays, Users, MapPin,
   BookMarked, Sparkles, Heart, Shield, Lock, ChevronRight,
   Brain, Info, Zap, Compass, ScrollText, Edit3, Library,
-  Target, ArrowRight, ChevronLeft,
+  Target, ArrowRight, ChevronLeft, ClipboardCheck,
 } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { getRouteFromSurface } from '../../utils/routeMapping';
@@ -363,7 +363,8 @@ const QUICK_LINKS = [
   { label: 'Editor', route: getRouteFromSurface('memoir'), icon: Edit3 },
   { label: 'Timeline', route: getRouteFromSurface('timeline'), icon: CalendarDays },
   { label: 'Quests', route: getRouteFromSurface('quests'), icon: Target },
-  { label: 'Discovery', route: getRouteFromSurface('discovery'), icon: Sparkles },
+  { label: 'About you', route: getRouteFromSurface('about-you'), icon: Sparkles },
+  { label: 'Review', route: getRouteFromSurface('review'), icon: ClipboardCheck },
 ] as const;
 
 const MOBILE_LAYOUT_BP = 1024;
