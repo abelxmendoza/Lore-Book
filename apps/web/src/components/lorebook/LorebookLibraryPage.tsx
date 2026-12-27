@@ -35,6 +35,12 @@ import { LorebookLibraryHero } from './LorebookSectionTitles';
 import { NewContentMeter } from './NewContentMeter';
 import { VersionManager } from './VersionManager';
 import type { Biography } from '../../../server/src/services/biographyGeneration/types';
+import { BiographyOutputsPanel } from '../biography/BiographyOutputsPanel';
+import {
+  chaptersFromBiography,
+  chaptersFromSections,
+  type BiographySourceChapter,
+} from '../../lib/biographyOutputs';
 
 type LibraryBook = {
   id: string;
@@ -135,6 +141,11 @@ export const LorebookLibraryPage = ({ onOpenAppSidebar }: LorebookLibraryPagePro
   const [savingCoreId, setSavingCoreId] = useState<string | null>(null);
   const [recompilingId, setRecompilingId] = useState<string | null>(null);
   const [editionHistoryBookId, setEditionHistoryBookId] = useState<string | null>(null);
+  const [biographyOutputs, setBiographyOutputs] = useState<{
+    bookTitle: string;
+    chapters: BiographySourceChapter[];
+  } | null>(null);
+  const [loadingOutputsId, setLoadingOutputsId] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'core' | 'recent'>('all');
   const [actionError, setActionError] = useState<string | null>(null);
   const [demoStoreTick, setDemoStoreTick] = useState(0);
@@ -429,6 +440,37 @@ export const LorebookLibraryPage = ({ onOpenAppSidebar }: LorebookLibraryPagePro
     }
   };
 
+  const handleOpenBiographyOutputs = async (book: LibraryBook) => {
+    if (loadingOutputsId) return;
+    setLoadingOutputsId(book.id);
+    try {
+      if (useDemoLibrary) {
+        const demo = resolveDemoLorebookById(book.id);
+        if (!demo) throw new Error('Demo book not found');
+        const sections = flattenMemoirSections(demo.outline.sections ?? []);
+        setBiographyOutputs({
+          bookTitle: demo.outline.title || book.title,
+          chapters: chaptersFromSections(sections),
+        });
+        return;
+      }
+      let biography = book.biography;
+      if (!biography) {
+        const result = await fetchJson<{ biography: Biography }>(`/api/biography/${book.id}`);
+        biography = result.biography;
+      }
+      setBiographyOutputs({
+        bookTitle: biography.title || book.title,
+        chapters: chaptersFromBiography(biography),
+      });
+    } catch (error) {
+      console.error('Failed to load biography versions:', error);
+      setActionError('Could not load biography versions for this book. Open the book to read first, then try again.');
+    } finally {
+      setLoadingOutputsId(null);
+    }
+  };
+
   return (
     <div className="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain bg-gradient-to-br from-black via-[#0d0814] to-black">
       <div className="pointer-events-none absolute inset-0">
@@ -628,6 +670,21 @@ export const LorebookLibraryPage = ({ onOpenAppSidebar }: LorebookLibraryPagePro
                       </button>
                     </div>
                     <div className="grid grid-cols-1 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenBiographyOutputs(book)}
+                        disabled={loadingOutputsId === book.id}
+                        className="rounded-lg border border-white/10 bg-white/[0.03] text-white/55 text-[11px] font-medium py-2 transition-colors hover:border-emerald-500/40 hover:text-emerald-100 disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+                      >
+                        {loadingOutputsId === book.id ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <BookOpen className="h-3 w-3" />
+                        )}
+                        Biography versions — memoir, bios, timeline
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2">
                         {book.is_core_lorebook && book.lorebook_name ? (
                           <button
                             type="button"
@@ -687,6 +744,19 @@ export const LorebookLibraryPage = ({ onOpenAppSidebar }: LorebookLibraryPagePro
           </div>
         )}
       </div>
+
+      <Modal
+        isOpen={biographyOutputs != null}
+        onClose={() => setBiographyOutputs(null)}
+        maxWidth="3xl"
+      >
+        {biographyOutputs && (
+          <BiographyOutputsPanel
+            bookTitle={biographyOutputs.bookTitle}
+            chapters={biographyOutputs.chapters}
+          />
+        )}
+      </Modal>
 
       <Modal
         isOpen={editionHistoryBookId != null}
