@@ -48,7 +48,11 @@ export type PhotosParseResult = {
 export function isPhotosMetadataMember(name: string): boolean {
   const base = name.split('/').pop() ?? name;
   if (base.startsWith('._') || name.includes('__MACOSX/')) return false;
-  return /\.supplemental-metadata\.json$/i.test(base) || /metadata.*\.json$/i.test(base);
+  return (
+    /\.supplemental-metadata\.json$/i.test(base) ||
+    /metadata.*\.json$/i.test(base) ||
+    /\.(jpe?g|png|heic|heif|gif|webp|mp4|mov)\.json$/i.test(base)
+  );
 }
 
 /** Zip-level sniff: does this archive look like a photos export? */

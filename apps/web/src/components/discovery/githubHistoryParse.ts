@@ -201,14 +201,19 @@ function itemsToStories(items: GithubItem[]): ImportLoreEntry[] {
       month === 'undated'
         ? `GitHub — ${repo}: ${cluster.length} item${cluster.length === 1 ? '' : 's'}.`
         : `GitHub — ${repo}, ${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}: ${cluster.length} commit${cluster.length === 1 ? '' : 's'}/PRs/issues.`;
-    const lines = cluster
-      .slice(0, 40)
-      .map((item) => `${item.date ?? 'undated'} — ${item.kind === 'commit' ? '' : `${item.kind}: `}${item.title}`);
-    entries.push({
-      text: [label, ...lines].join('\n'),
-      occurredAt: dated[0]?.date,
-      source: GITHUB_IMPORT_SOURCE,
-    });
+    // Chunk large clusters into multiple stories — never truncate history.
+    for (let start = 0; start < cluster.length; start += 40) {
+      const chunk = cluster.slice(start, start + 40);
+      const part = cluster.length > 40 ? ` (part ${start / 40 + 1})` : '';
+      const lines = chunk.map(
+        (item) => `${item.date ?? 'undated'} — ${item.kind === 'commit' ? '' : `${item.kind}: `}${item.title}`,
+      );
+      entries.push({
+        text: [`${label}${part}`, ...lines].join('\n'),
+        occurredAt: chunk.find((item) => item.date)?.date ?? dated[0]?.date,
+        source: GITHUB_IMPORT_SOURCE,
+      });
+    }
   }
   entries.sort((a, b) => (a.occurredAt ?? '9999').localeCompare(b.occurredAt ?? '9999'));
   return entries;

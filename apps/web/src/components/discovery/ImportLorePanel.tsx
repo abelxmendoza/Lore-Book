@@ -304,6 +304,7 @@ export function ImportLorePanel() {
       setClaudeEntries(null);
       setRaw('');
       setOwnEntries(null);
+      setSliceEntries(null);
       trackActivation('activation_import_preview_ready', { source: 'mem', entryCount: stories.length, noteCount: notes });
       if (stories.length === 0) setError('No readable Markdown notes found in that export — drop the .zip of .md notes from your Mem export, or a single .md note; the file never leaves your browser.');
     };
@@ -322,6 +323,7 @@ export function ImportLorePanel() {
       setMemEntries(null);
       setChatgptEntries(null);
       setClaudeEntries(null);
+      setSliceEntries(null);
       setRaw('');
       trackActivation('activation_import_preview_ready', { source: platformId, entryCount: result.entries.length, noteCount: result.pastCount + result.upcomingCount });
       if (result.entries.length === 0) setError(`No dated events found in that ${eventPlatform(platformId).label} list — each event needs a name and a real show date; order numbers, barcodes, prices, and seats are always dropped, and the file never leaves your browser.`);
@@ -332,6 +334,7 @@ export function ImportLorePanel() {
       setOwnYears(ownYearSummary(items));
       setOwnEntries(stories);
       setEventEntries(null);
+      setSliceEntries(null);
       setEmailEntries(null); setSocialEntries(null); setMapsEntries(null);
       setLinkedinEntries(null); setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setChatgptEntries(null); setClaudeEntries(null); setEventEntries(null);
       setRaw('');
@@ -341,7 +344,7 @@ export function ImportLorePanel() {
     const clearOthers = () => {
       setEmailEntries(null); setSocialEntries(null); setMapsEntries(null);
       setLinkedinEntries(null); setMemEntries(null); setChatgptEntries(null); setClaudeEntries(null);
-      setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setOwnEntries(null); setEventEntries(null);
+      setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setOwnEntries(null); setEventEntries(null); setSliceEntries(null);
       setRaw('');
     };
     const showHealth = (name: string, text: string) => {
@@ -525,7 +528,7 @@ export function ImportLorePanel() {
         showSlice('github', 'GitHub items', items.length, `Repo/commit/PR metadata only — no code, and no token is ever accepted or stored${droppedSecrets > 0 ? ` (${droppedSecrets} secret-shaped item${droppedSecrets === 1 ? '' : 's'} dropped)` : ''}.`, stories, 'No repos/commits/PRs found in that GitHub export — paste a repo list or drop the account-export JSON; never paste a token.');
         return;
       }
-      if (isNotesFile(file.name)) {
+      if (isNotesFile(file.name) && (!/\.txt$/i.test(file.name) || /note|notion|obsidian|journal/i.test(file.name))) {
         const { entries: stories, notes, dated } = parseNotesDocs([{ name: file.name, text }]);
         showSlice('notes', 'notes/docs', notes, `${dated} dated, ${notes - dated} undated (kept undated — nothing invented); scripts and secret-shaped lines dropped.`, stories, 'No readable note/doc found in that file — .md, .txt, and .html exports work; the file never leaves your browser.');
         return;
