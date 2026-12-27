@@ -28,6 +28,7 @@ export type ActivationEvent = (typeof ACTIVATION_EVENTS)[number];
 /** Import sources / file kinds — enums, never filenames or note titles. */
 export const ACTIVATION_SOURCES = [
   'chatgpt',
+  'claude',
   'email',
   'social',
   'spotify',

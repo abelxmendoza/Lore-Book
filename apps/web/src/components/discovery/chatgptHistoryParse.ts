@@ -207,6 +207,7 @@ const THEME_LABEL: Record<ChatGptTheme, string> = {
 export function chatGptConversationsToStories(
   conversations: ChatGptConversation[],
   source = 'import:chatgpt',
+  providerLabel = 'ChatGPT',
 ): ImportLoreEntry[] {
   const clusters = new Map<string, ChatGptConversation[]>();
   for (const conv of conversations) {
@@ -224,7 +225,7 @@ export function chatGptConversationsToStories(
       const count = `${items.length} ${items.length === 1 ? 'conversation' : 'conversations'}`;
       return {
         text:
-          `In ${year}, my ChatGPT conversations show ${THEME_LABEL[theme]} (${count}, e.g. ${examples}).` +
+          `In ${year}, my ${providerLabel} conversations show ${THEME_LABEL[theme]} (${count}, e.g. ${examples}).` +
           (snippet ? ` I was asking things like: "${snippet.slice(0, 160)}"` : ''),
         occurredAt: earliest.date.toISOString().slice(0, 10),
         source,

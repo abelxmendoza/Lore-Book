@@ -94,6 +94,7 @@ exports and logs in themselves.
 | Source | Export | What becomes lore | Provenance |
 |---|---|---|---|
 | ChatGPT | Settings -> Data controls -> Export data (.zip) | User's own messages only, clustered by year+theme; media skipped unread, even multi-GB | `import:chatgpt` |
+| Claude | Settings -> Privacy -> Export data (.zip) | User's own (human) messages only, clustered by year+theme; projects/users/media skipped unread. New importer, not yet tested against a real Claude export — preview carefully | `import:claude` |
 | Gmail / Yahoo | Google Takeout Mail only (.zip) or .mbox via Thunderbird/Apple Mail | Headers only (From/Date/Subject), streamed in-browser even at several GB — never unzip/split/recompress; bodies/attachments never decoded or uploaded | `import:email` |
 | Instagram / Facebook / Threads / X | Platform data download, or audit connected accounts read-only | Own dated posts only; DMs, comments, follower lists, precise locations dropped | `import:social` |
 | LinkedIn | Settings & Privacy -> Data privacy -> Get a copy of your data (.zip), or a single export .csv | Own profile only: positions/education/projects/certifications/honors/volunteering/organizations/publications/own posts become dated career stories, skills/languages/courses cluster undated; connections, messages, invitations, recommendations about others, email/phone/address/birth date/license numbers never read | `import:linkedin` |
