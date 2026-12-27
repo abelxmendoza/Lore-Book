@@ -47,6 +47,9 @@ describe('OnboardingWizard golden path', () => {
     expect(screen.getByText(/1\. start your export first/i)).toBeTruthy();
     expect(screen.getByRole('link', { name: /request chatgpt export/i })).toBeTruthy();
     expect(screen.getByRole('link', { name: /start gmail takeout/i })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /request linkedin export/i })).toBeTruthy();
+    expect(screen.getByText(/linkedin golden path/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /copy linkedin agent prompt/i })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /skip this step/i }));
     // connect while waiting
     expect(screen.getByText(/2\. connect an ai while you wait/i)).toBeTruthy();
