@@ -14,6 +14,11 @@ describe('LandingTabsSection', () => {
     expect(screen.getByRole('tab', { name: 'How it works' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText(/Wisp, the Lorekeeper/i)).toBeInTheDocument();
     expect(screen.getByText(/Synthetic demo entry/i)).toBeInTheDocument();
+    // Vision arc, honestly labeled: collect, weave, print (PDF), carry.
+    expect(screen.getByText(/Collect\. Weave\. Print\. Carry\./i)).toBeInTheDocument();
+    expect(screen.getByText(/Print biography/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Print it, carry it/i }));
+    expect(screen.getByText(/does not print or ship a physical book/i)).toBeInTheDocument();
   });
 
   it('switches panels with synthetic mini demos', () => {

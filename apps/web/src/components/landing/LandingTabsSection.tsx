@@ -49,10 +49,10 @@ const TABS: Array<{
     id: 'how',
     label: 'How it works',
     mood: 'idle',
-    wispLine: 'I keep watch over one record of your life. Talk, import, connect — I weave it together.',
-    heading: 'Talk once. Carry it forward.',
+    wispLine: 'Collect your lore, and I weave it into chapters — a biography you can read, and a self you can carry into every AI.',
+    heading: 'Collect. Weave. Print. Carry.',
     intro:
-      'LoreBook is not a general assistant with memory bolted on. Continuity is the product: conversation and evidence in, lasting lore out, readable by every AI you connect.',
+      'The vision in one line: collect the lore your life already left, weave it into chapters, compile those chapters into a biography you can download and print, and carry yourself into every AI you connect. Each step below is labeled honestly — what exists today, and what is still proposal.',
   },
   {
     id: 'import',
@@ -79,7 +79,7 @@ const TABS: Array<{
     wispLine: 'I weave stories, people, places, and playlists into chapters — in order.',
     heading: 'Chapters of your life, in order',
     intro:
-      'Named eras sit on one timeline, so a connected AI answers “What chapters of my life do you know?” from your record, not from guesswork.',
+      'Named eras sit on one timeline, so a connected AI answers “What chapters of my life do you know?” from your record, not from guesswork. When enough is woven, chapters compile into a biography — a person, an era, a relationship, or your whole arc — downloadable as a PDF.',
   },
   {
     id: 'trust',
@@ -113,20 +113,20 @@ function tabFromHash(): TabId {
 
 const HOW_STEPS = [
   {
-    title: '1 · Talk naturally',
-    body: 'Journal, vent, think out loud. No tags, templates, or forms — just conversation.',
+    title: '1 · Collect your lore',
+    body: 'Talk naturally, or import the trail you already left — chats, email, socials, playlists. No tags, templates, or forms; preview before anything is kept.',
     demo: '“Moved to the night shift so I could finish my degree. Jamie thinks I’m crazy, but the studio dream is still alive.”',
     demoLabel: 'Synthetic demo entry',
   },
   {
-    title: '2 · Your record grows',
+    title: '2 · Weave chapters',
     body: 'People, events, decisions, and recurring scenes are extracted and connected behind the scenes — with provenance, and contradictions flagged for your review, never silently overwritten.',
     demo: 'Wisp filed: era “Night Shift Degree” · person Jamie · turning point “studio dream” · source: your words, dated today.',
     demoLabel: 'What Wisp weaves',
   },
   {
-    title: '3 · Context returns',
-    body: 'Every future conversation starts from what came before, with every AI you connect. You stop re-explaining your own life.',
+    title: '3 · Print it, carry it',
+    body: 'Compiled chapters become a readable biography in your library — download it as a PDF to print or keep offline. The same record carries into every AI you connect, so you stop re-explaining your own life. Honest limit: LoreBook gives you the PDF; it does not print or ship a physical book.',
     demo: 'You ask a new AI: “What chapters of my life do you know?” It answers from your eras — Garage Band Years, Night Shift Degree, Studio Launch.',
     demoLabel: 'The magic moment',
   },
@@ -635,6 +635,22 @@ export function LandingTabsSection() {
             One record. <span className="text-primary">Every AI.</span> Your call.
           </h2>
         </div>
+
+        <ol className="mx-auto mb-8 grid max-w-4xl grid-cols-2 gap-3 text-left lg:grid-cols-4" aria-label="The LoreBook vision">
+          {[
+            ['Collect lore', 'Talk, or import chats, email, socials, playlists — preview first.'],
+            ['Weave chapters', 'Stories, people, and places ordered into named eras.'],
+            ['Print biography', 'Compile chapters into a book; download the PDF to print or keep.'],
+            ['Carry yourself', 'The same self, readable by every AI you authorize.'],
+          ].map(([title, body], i) => (
+            <li key={title} className="rounded-2xl border border-white/10 bg-black/40 p-4">
+              <p className="text-xs font-mono uppercase tracking-widest text-amber-200/80">
+                {i + 1} · {title}
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-white/65">{body}</p>
+            </li>
+          ))}
+        </ol>
 
         <div
           role="tablist"

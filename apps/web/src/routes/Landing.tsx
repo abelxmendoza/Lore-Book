@@ -25,7 +25,7 @@ export default function Landing() {
 
         <CTASection
           title="Ready to stop starting over?"
-          description="Start a conversation — or explore the demo with no account. Your lore builds from there."
+          description="Collect your lore, weave your chapters, print your biography, carry yourself into every AI — or explore the demo with no account first."
           primaryAction={{
             label: 'Start a conversation',
             path: '/login',
