@@ -19,7 +19,7 @@ import { extractConversationsFromZip, extractZipMembers, isConversationsMember, 
 import { isMemMarkdownMember, parseMemMarkdownNotes } from './memMarkdownParse';
 import { trackActivation } from '../../lib/activationMetrics';
 import { isLinkedInFile, isLinkedInZipMember, parseLinkedInHistory } from './linkedinHistoryParse';
-import { isSocialFile, parseSocialHistory } from './socialHistoryParse';
+import { isMetaMediaZipMember, isSocialFile, parseSocialHistory, parseSocialHistoryFiles } from './socialHistoryParse';
 import { isMapsTimelineFile, parseMapsTimeline } from './mapsTimelineParse';
 import {
   parseSpotifyPlaylistChapters,
@@ -46,6 +46,7 @@ export function ImportLorePanel() {
   const [socialEntries, setSocialEntries] = useState<ReturnType<typeof parseSocialHistory>['entries'] | null>(null);
   const [socialCount, setSocialCount] = useState(0);
   const [socialPlatform, setSocialPlatform] = useState('');
+  const [socialSummary, setSocialSummary] = useState('');
   const [copiedSocial, setCopiedSocial] = useState(false);
   const [mapsEntries, setMapsEntries] = useState<ReturnType<typeof parseMapsTimeline>['entries'] | null>(null);
   const [mapsCount, setMapsCount] = useState(0);
@@ -79,7 +80,7 @@ export function ImportLorePanel() {
   const [copiedClaude, setCopiedClaude] = useState(false);
   const claudeAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my Claude history: guide me to export my data myself (Claude Settings, Privacy, Export data — never ask for or type my password), then drop the export .zip into LoreBook Import Lore as-is. Read only the conversations.json file (skip projects, users, and media), use only my own (human) messages, preview the dated stories grouped by year with me first, and ingest only the ones I approve via LoreBook MCP with import:claude provenance. Honest note: this importer is new and not yet tested against a real Claude export, so check the preview carefully and stop if it looks wrong. Never import codes, password resets, API keys, or secrets; duplicates merge and the Memory Review Queue guards canon.';
   const copyClaudePrompt = async () => { try { await navigator.clipboard.writeText(claudeAgentPrompt); setCopiedClaude(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
-  const socialAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then audit the social accounts I have already connected (Instagram, Facebook, Threads, X) read-only and turn my own posts and profile history into lore fast: preview dated stories with me first, ingest only the ones I approve via LoreBook MCP with import:social provenance, and let duplicates merge and the Memory Review Queue guard canon. Privacy: my own posts only — never DMs, never other people\'s private content, no precise locations, no codes, password resets, or secrets, and flag stale/public profile info instead of importing it as fact.';
+  const socialAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my own Instagram and Facebook content as lore. Guide me to download my information myself (Meta Accounts Center, Your information and permissions, Download your information — choose JSON, Content only, all time; never ask for or type my Meta password), then drop the whole export .zip into LoreBook Import Lore as-is. Only my own posts, reels, stories, highlights, photos, and videos become lore: captions, dates, media kind and filename, and tagged venue/city labels only — photo/video files themselves are never uploaded or stored. Never import DMs, comments by other people, likers, followers/following lists, saved posts, close-friends lists, precise locations or coordinates, codes, or secrets. Preview the dated stories grouped by year and theme with me first and ingest only the ones I approve via LoreBook MCP with import:social:instagram / import:social:facebook provenance; duplicates merge with any existing import:social lore and the Memory Review Queue guards canon. Honest note: this importer is not yet tested against a real Meta export, so check the preview carefully and stop if it looks wrong.';
   const copySocialPrompt = async () => { try { await navigator.clipboard.writeText(socialAgentPrompt); setCopiedSocial(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const [dragging, setDragging] = useState(false);
   const [playlistRaw, setPlaylistRaw] = useState('');
@@ -186,6 +187,23 @@ export function ImportLorePanel() {
       trackActivation('activation_import_preview_ready', { source: 'mem', entryCount: stories.length, noteCount: notes });
       if (stories.length === 0) setError('No readable Markdown notes found in that export — drop the .zip of .md notes from your Mem export, or a single .md note; the file never leaves your browser.');
     };
+    const showSocial = (files: Array<{ name: string; text: string }>, skippedMembers: number) => {
+      const { platform, posts, entries: stories, summary } = parseSocialHistoryFiles(files);
+      setSocialPlatform(platform);
+      setSocialCount(posts.length);
+      setSocialSummary(summary);
+      setSocialEntries(stories);
+      setMapsEntries(null);
+      setLinkedinEntries(null);
+      setMemEntries(null);
+      setEmailEntries(null);
+      setChatgptEntries(null);
+      setClaudeEntries(null);
+      setRaw('');
+      trackActivation('activation_import_preview_ready', { source: 'social', entryCount: stories.length, noteCount: posts.length });
+      if (stories.length === 0) setError('No dated posts or media found in that Meta export — only your own posts, reels, stories, highlights, photos, and videos are read (captions and dates only, never the photo/video files), DMs/comments/followers/saved and precise locations are dropped, and the file never leaves your browser. Honest note: this importer is not yet tested against a real Meta export; if your preview is empty or wrong, nothing was imported — the format may differ from what we expect.');
+      else if (skippedMembers > 0) setFileProgress(`Read ${files.length} own-content file${files.length === 1 ? '' : 's'} (${summary}); skipped ${skippedMembers} other files unread — media binaries, messages, followers, saved, and comments were never read.`);
+    };
     // Stream a mailbox (plain .mbox, or .mbox members inside a Takeout zip)
     // headers-only: bodies/attachments are scanned past, never decoded,
     // retained, or uploaded — so a multi-GB archive needs no unzipping,
@@ -243,6 +261,16 @@ export function ImportLorePanel() {
           showMem(extracted.map((name, i) => ({ name, text: texts[i] })));
           return;
         }
+        // Meta Accounts Center export zip: extract only allowlisted
+        // own-content metadata (posts/reels/stories/highlights/photos/
+        // videos/albums .json/.html); media binaries, messages, followers,
+        // saved/liked, and comments are skipped without reading their bytes.
+        if (members.some((m) => isMetaMediaZipMember(m.name))) {
+          let metaCount = 0;
+          const { texts, extracted, skippedMembers } = await extractZipMembers(file, (m) => isMetaMediaZipMember(m.name) && ++metaCount <= 300);
+          showSocial(extracted.map((name, i) => ({ name, text: texts[i] })), skippedMembers);
+          return;
+        }
         const { texts, skippedMembers, totalMembers } = await extractConversationsFromZip(file, (progress) => {
           setFileProgress(progress.phase === 'directory'
             ? `Found ${progress.total} files in the zip — reading only conversations, skipping media…`
@@ -291,18 +319,7 @@ export function ImportLorePanel() {
         return;
       }
       if (isSocialFile(file.name, text)) {
-        const { platform, posts, entries: stories } = parseSocialHistory(file.name, text);
-        setSocialPlatform(platform);
-        setSocialCount(posts.length);
-        setSocialEntries(stories);
-        setMapsEntries(null);
-        setLinkedinEntries(null);
-        setMemEntries(null);
-        setEmailEntries(null);
-        setChatgptEntries(null);
-      setClaudeEntries(null);
-        setRaw('');
-        if (stories.length === 0) setError('No dated posts found in that social export — your own posts only are read, DMs and locations are dropped, and the file never leaves your browser.');
+        showSocial([{ name: file.name, text }], 0);
         return;
       }
       if (isEmailFile(file.name, text)) {
@@ -549,12 +566,13 @@ export function ImportLorePanel() {
       <section aria-label="Import social history" className="space-y-4 rounded-2xl border border-violet-400/30 bg-violet-400/[0.06] p-5"
         onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
         onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
-        <div className="flex items-center gap-2"><Camera className="h-5 w-5 text-violet-300" /><h3 className="text-lg font-semibold">Your socials are your life history too</h3></div>
-        <p className="text-sm text-white/65">Fast, easy, private: your own posts only — no DMs, no other people's private content, no precise locations, no password. Preview every story before importing; duplicates merge and the review queue guards canon.</p>
+        <div className="flex items-center gap-2"><Camera className="h-5 w-5 text-violet-300" /><h3 className="text-lg font-semibold">Your Instagram &amp; Facebook are your life history too</h3></div>
+        <p className="text-sm text-white/65">Your own posts, reels, stories, highlights, photos, and videos become dated stories grouped by year and theme — captions, dates, and tagged venue/city labels only. <strong className="text-white/85">The photos and videos themselves are never uploaded or stored;</strong> stories reference their filenames and dates. No DMs, no comments by other people, no likers, followers, saved posts, or close-friends lists, no precise locations, no password. Preview every story before importing; duplicates merge with any existing social lore and the review queue guards canon.</p>
+        <p className="rounded-xl border border-violet-400/30 bg-black/20 px-3 py-2 text-xs leading-relaxed text-violet-100/90"><strong>Honest note:</strong> this importer is new and not yet tested against a real Meta export — it is built from the documented export format and synthetic fixtures. Check the preview carefully; if it is empty or looks wrong, do not import — nothing is filed until you approve the preview.</p>
         <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
-          <li>Fastest: let your connected AI audit Instagram / Facebook / Threads / X read-only (prompt below) — no export wait.</li>
-          <li>Or export: <a className="text-violet-300 underline" href="https://accountscenter.meta.com/info_and_permissions/dyi/" target="_blank" rel="noreferrer">Instagram/Facebook/Threads — Download your information</a> or your X archive, then drop the posts .json here{dragging ? ' — release to preview!' : ''} or <button type="button" className="text-violet-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button>.</li>
-          <li>Review the dated stories below, then Import. Stale or public profile info gets flagged, not imported as fact.</li>
+          <li>Export: <a className="text-violet-300 underline" href="https://accountscenter.meta.com/info_and_permissions/dyi/" target="_blank" rel="noreferrer">Meta Accounts Center → Your information and permissions → Download your information</a>. Pick Instagram and/or Facebook, choose <strong className="text-white/85">JSON</strong> format (HTML also works), select <strong className="text-white/85">Content</strong> (posts, reels, stories, photos, videos) for all time, and download the .zip when Meta emails you. No password is ever typed into LoreBook.</li>
+          <li>Drop the whole export .zip here{dragging ? ' — release to preview!' : ''} as-is (no need to unzip — media files inside are skipped unread) or <button type="button" className="text-violet-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button> — a single posts/reels/stories .json or .html works too, as do Threads/X post exports.</li>
+          <li>Review the dated stories by year and theme below, then Import. Stale or public profile info gets flagged, not imported as fact.</li>
         </ol>
         <div className="rounded-xl border border-white/10 bg-black/20 p-3">
           <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-violet-300" /> Easiest: let your AI do it</p>
@@ -658,12 +676,12 @@ export function ImportLorePanel() {
             disabled={importing}
           >
             <FileUp className="h-4 w-4 text-amber-300" />
-            Upload .zip / .json / .csv / .txt / .md / .mbox
+            Upload .zip / .json / .html / .csv / .txt / .md / .mbox
           </Button>
           <input
             ref={fileInputRef}
             type="file"
-            accept=".zip,.txt,.md,.json,.csv,.mbox,.eml,application/zip,text/plain,text/markdown,application/json,text/csv"
+            accept=".zip,.txt,.md,.json,.csv,.mbox,.eml,.html,.htm,application/zip,text/plain,text/markdown,application/json,text/csv,text/html"
             className="hidden"
             aria-label="Upload a lore file"
             onChange={(event) => void onFile(event.target.files?.[0])}
@@ -789,9 +807,11 @@ export function ImportLorePanel() {
         {socialEntries && socialEntries.length > 0 && (
           <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
             <p className="text-xs text-white/60">
-              Your socials are your life history: {socialCount} {socialPlatform} posts became {socialEntries.length} dated
-              stories below. Own posts only — DMs, locations, codes and secrets were dropped, and the
-              export never left your browser. Review, then import; the review queue guards canon.
+              Your socials are your life history: {socialCount} own items ({socialSummary || socialPlatform}) became {socialEntries.length} dated
+              stories below, grouped by year and theme. Captions, dates, and venue/city labels only — photo/video
+              files were not uploaded, and DMs, comments, followers, saved posts, precise locations, codes and
+              secrets were dropped. The export never left your browser. Review, then import; duplicates merge
+              with existing social lore and the review queue guards canon.
             </p>
             <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
               {socialEntries.map((e) => (
