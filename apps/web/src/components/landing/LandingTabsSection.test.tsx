@@ -16,8 +16,7 @@ describe('LandingTabsSection', () => {
     expect(screen.getByText(/Synthetic demo entry/i)).toBeInTheDocument();
     // Vision arc, honestly labeled: collect, weave, print (PDF), carry.
     expect(screen.getByText(/Collect\. Weave\. Print\. Carry\./i)).toBeInTheDocument();
-    expect(screen.getByText(/Print biography/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Print it, carry it/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Print biography/i }));
     expect(screen.getByText(/does not print or ship a physical book/i)).toBeInTheDocument();
   });
 

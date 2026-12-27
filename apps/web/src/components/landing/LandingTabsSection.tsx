@@ -1,33 +1,42 @@
 // © 2025 Abel Mendoza — Omega Technologies. All Rights Reserved.
 
-import { useEffect, useState, type ComponentType, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
 import {
   AtSign,
+  BookOpen,
   Briefcase,
   Check,
   Copy,
   Download,
   Eye,
   FileText,
+  Gem,
+  History,
+  Inbox,
   Instagram,
   Layers,
   MapPin,
   Music,
+  Plug,
   ScrollText,
   Ticket,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Unplug,
+  type LucideIcon,
 } from 'lucide-react';
 
 import { Wisp, type WispMood } from '../Wisp';
 import { lorebookAgentSetupPrompt } from '../../features/integrations/ConnectAiGuide';
 import { trackActivation, type ActivationTarget } from '../../lib/activationMetrics';
+import './LandingTabsSection.css';
 
 /**
- * Landing tabs redesign: one Wisp-guided explorer instead of a long scroll
- * of stacked sections. Each tab pairs a Wisp guide line (mood = real product
- * state) with a small interactive mini demo.
+ * Landing tabs: one Wisp-guided explorer laid out like chapters of a book.
+ * Each tab is a chapter in the rail; its panel is an open page with Wisp's
+ * line at the top, a short intro, an interactive mini demo, and one honest
+ * note at the foot of the page.
  *
  * Honesty rules: every demo is synthetic and labeled as such — nothing here
  * imports, connects, or charges. Pricing is a proposal only: no checkout,
@@ -41,6 +50,8 @@ type TabId = 'how' | 'import' | 'connected' | 'eras' | 'trust' | 'pricing';
 const TABS: Array<{
   id: TabId;
   label: string;
+  icon: LucideIcon;
+  chapter: string;
   mood: WispMood;
   wispLine: string;
   heading: string;
@@ -49,85 +60,148 @@ const TABS: Array<{
   {
     id: 'how',
     label: 'How it works',
+    icon: Sparkles,
+    chapter: 'Chapter I',
     mood: 'idle',
     wispLine: 'Collect your lore, and I weave it into chapters — a biography you can read, and a self you can carry into every AI.',
     heading: 'Collect. Weave. Print. Carry.',
-    intro:
-      'The vision in one line: collect the lore your life already left, weave it into chapters, compile those chapters into a biography you can download and print, and carry yourself into every AI you connect. Each step below is labeled honestly — what exists today, and what is still proposal.',
+    intro: 'Four steps from the trail your life already left to a self every AI can read.',
   },
   {
     id: 'import',
     label: 'Import',
+    icon: Inbox,
+    chapter: 'Chapter II',
     mood: 'weaving',
     wispLine: 'Your life already left a trail. I preview everything with you before a single story is kept.',
     heading: 'Your life already left a trail',
-    intro:
-      'ChatGPT, Claude, Gmail/Yahoo, Instagram/Facebook/Threads/X/TikTok/YouTube, LinkedIn, Maps, Spotify, Mem, health, your own messages, taste, travel, and your event platforms — importers parse in your browser, show dated stories first, and file only what you approve, with provenance. Calendar, photos, notes, GitHub, and movie tickets (Fandango, AMC, Regal, Cinemark, Atom) are building, not live yet.',
+    intro: 'Importers parse in your browser, show dated stories first, and file only what you approve — with provenance.',
   },
   {
     id: 'connected',
     label: 'Connected AIs',
+    icon: Plug,
+    chapter: 'Chapter III',
     mood: 'ready',
     wispLine: 'Connect an AI and it meets the same you. Disconnect it and its access stops.',
     heading: 'Every AI you connect knows your story',
-    intro:
-      'One whole-life record, scoped per AI and approved by you on a consent screen. Read-only or read-and-write — your call, revocable anytime.',
+    intro: 'One whole-life record, scoped per AI and approved by you. Read-only or read-and-write, revocable anytime.',
   },
   {
     id: 'eras',
     label: 'Eras',
+    icon: History,
+    chapter: 'Chapter IV',
     mood: 'ready',
     wispLine: 'I weave stories, people, places, and playlists into chapters — in order.',
     heading: 'Chapters of your life, in order',
-    intro:
-      'Named eras sit on one timeline, so a connected AI answers “What chapters of my life do you know?” from your record, not from guesswork. When enough is woven, chapters compile into a biography — a person, an era, a relationship, or your whole arc — downloadable as a PDF.',
+    intro: 'Named eras sit on one timeline. When enough is woven, they compile into a biography you can download as a PDF.',
   },
   {
     id: 'trust',
     label: 'Trust',
+    icon: ShieldCheck,
+    chapter: 'Chapter V',
     mood: 'idle',
     wispLine: 'Provenance kept, access logged, export never hostage. Check it yourself.',
     heading: 'Trust you can check, not just read',
-    intro:
-      'We do not claim SOC 2 or end-to-end encryption; we have neither, and saying so is part of the point. What you share with a connected AI is then covered by that AI’s privacy settings, and the app walks you through turning its training off.',
+    intro: 'Every read and write is logged, every connection is revocable, and your export is always one click away.',
   },
   {
     id: 'pricing',
     label: 'Pricing',
+    icon: Gem,
+    chapter: 'Chapter VI',
     mood: 'idle',
     wispLine: 'Proposal only for now — no checkout, no caps invented. Pay after the magic, not before.',
     heading: 'Pay after the magic, not before',
-    intro:
-      'First import something real, connect one AI, and ask it “What chapters of my life do you know?” The pricing below is the planned founding offer, published so you can judge it before it exists. This page takes no payment today.',
+    intro: 'Import something real, connect one AI, and ask it “What chapters of my life do you know?” Then decide.',
   },
 ];
 
+/** The one honest note at the foot of each page. */
+const HONEST_NOTES: Record<TabId, ReactNode> = {
+  how: 'Each step is labeled honestly: what exists today, and what is still proposal.',
+  import: 'The Claude importer is new and not yet tested against a real export; preview carefully.',
+  connected:
+    'What you share with a connected AI is then covered by that AI’s privacy settings; the app walks you through turning its training off.',
+  eras: 'Biographies are compiled from what you have woven so far; nothing is invented to fill a chapter.',
+  trust: 'We do not claim SOC 2 or end-to-end encryption; we have neither, and saying so is part of the point.',
+  pricing: 'The pricing below is the planned founding offer, published so you can judge it before it exists. This page takes no payment today.',
+};
+
 const TAB_IDS = TABS.map((t) => t.id);
 
-function tabFromHash(): TabId {
-  if (typeof window === 'undefined') return 'how';
+function tabFromHash(): TabId | null {
+  if (typeof window === 'undefined') return null;
   const hash = window.location.hash.replace('#', '') as TabId;
-  return TAB_IDS.includes(hash) ? hash : 'how';
+  return TAB_IDS.includes(hash) ? hash : null;
+}
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    : true;
+}
+
+function DemoLabel({ children, tone = 'amber' }: { children: ReactNode; tone?: 'amber' | 'emerald' }) {
+  return (
+    <p
+      className={`text-[11px] font-mono uppercase tracking-[0.2em] ${
+        tone === 'emerald' ? 'text-emerald-300/90' : 'text-amber-200/80'
+      }`}
+    >
+      {children}
+    </p>
+  );
+}
+
+function Chip({ active, onClick, children, label }: { active: boolean; onClick: () => void; children: ReactNode; label?: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      aria-label={label}
+      onClick={onClick}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition ${
+        active
+          ? 'border-amber-300/60 bg-amber-400/15 text-amber-100 shadow-[0_0_18px_-6px_rgba(245,197,66,0.6)]'
+          : 'border-white/15 bg-white/[0.03] text-white/75 hover:border-white/30 hover:bg-white/10 hover:text-white'
+      }`}
+    >
+      {children}
+    </button>
+  );
 }
 
 /* ------------------------------- mini demos ------------------------------ */
 
 const HOW_STEPS = [
   {
-    title: '1 · Collect your lore',
+    title: 'Collect your lore',
+    icon: Inbox,
     body: 'Talk naturally, or import the trail you already left — chats, email, socials, playlists. No tags, templates, or forms; preview before anything is kept.',
     demo: '“Moved to the night shift so I could finish my degree. Jamie thinks I’m crazy, but the studio dream is still alive.”',
     demoLabel: 'Synthetic demo entry',
   },
   {
-    title: '2 · Weave chapters',
+    title: 'Weave chapters',
+    icon: Layers,
     body: 'People, events, decisions, and recurring scenes are extracted and connected behind the scenes — with provenance, and contradictions flagged for your review, never silently overwritten.',
     demo: 'Wisp filed: era “Night Shift Degree” · person Jamie · turning point “studio dream” · source: your words, dated today.',
     demoLabel: 'What Wisp weaves',
   },
   {
-    title: '3 · Print it, carry it',
-    body: 'Compiled chapters become a readable biography in your library — download it as a PDF to print or keep offline. The same record carries into every AI you connect, so you stop re-explaining your own life. Honest limit: LoreBook gives you the PDF; it does not print or ship a physical book.',
+    title: 'Print biography',
+    icon: BookOpen,
+    body: 'Compiled chapters become a readable biography in your library — download it as a PDF to print or keep offline. Honest limit: LoreBook gives you the PDF; it does not print or ship a physical book.',
+    demo: 'Night Shift Degree · 2019–2022 — “The studio dream survived every 3 a.m. shift. Jamie called it crazy; the record calls it the turning point.”',
+    demoLabel: 'A page of your biography',
+  },
+  {
+    title: 'Carry yourself',
+    icon: Plug,
+    body: 'The same record carries into every AI you connect, so you stop re-explaining your own life.',
     demo: 'You ask a new AI: “What chapters of my life do you know?” It answers from your eras — Garage Band Years, Night Shift Degree, Studio Launch.',
     demoLabel: 'The magic moment',
   },
@@ -143,33 +217,64 @@ const HOW_STEPS = [
 
 function HowDemo() {
   const [step, setStep] = useState(0);
+  const [auto, setAuto] = useState(() => !prefersReducedMotion());
   const current = HOW_STEPS[step];
+
+  useEffect(() => {
+    if (!auto) return;
+    const timer = window.setInterval(() => setStep((s) => (s + 1) % HOW_STEPS.length), 5200);
+    return () => window.clearInterval(timer);
+  }, [auto]);
+
+  const pick = (i: number) => {
+    setAuto(false);
+    setStep(i);
+  };
+
   return (
     <div>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="How it works steps">
-        {HOW_STEPS.map((s, i) => (
-          <button
-            key={s.title}
-            type="button"
-            aria-pressed={step === i}
-            onClick={() => setStep(i)}
-            className={`rounded-full border px-4 py-2 text-sm font-medium transition ${
-              step === i
-                ? 'border-amber-300/60 bg-amber-400/15 text-amber-100'
-                : 'border-white/15 bg-white/[0.03] text-white/75 hover:bg-white/10 hover:text-white'
-            }`}
-          >
-            {s.title}
-          </button>
-        ))}
+      <ol className="lb-journey grid grid-cols-2 gap-3 sm:grid-cols-4" role="group" aria-label="How it works steps">
+        {HOW_STEPS.map((s, i) => {
+          const done = i < step;
+          const on = i === step;
+          return (
+            <li key={s.title} className="relative">
+              <button
+                type="button"
+                aria-pressed={on}
+                onClick={() => pick(i)}
+                className={`group flex w-full flex-col items-start gap-2 rounded-2xl border p-4 text-left transition ${
+                  on
+                    ? 'border-amber-300/60 bg-amber-400/[0.12] shadow-[0_0_30px_-10px_rgba(245,197,66,0.55)]'
+                    : done
+                      ? 'border-purple-300/30 bg-purple-500/10'
+                      : 'border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.06]'
+                }`}
+              >
+                <span
+                  className={`flex h-9 w-9 items-center justify-center rounded-full border ${
+                    on ? 'border-amber-300/60 bg-amber-400/20 text-amber-100' : 'border-white/15 bg-black/40 text-purple-200'
+                  }`}
+                >
+                  <s.icon className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-white/45">Step {i + 1}</span>
+                <span className="text-sm font-semibold text-white">{s.title}</span>
+              </button>
+              {on && auto && <span className="lb-journey-timer" aria-hidden="true" />}
+            </li>
+          );
+        })}
+      </ol>
+      <div key={step} className="lb-page-in mt-5 grid gap-4 lg:grid-cols-[1fr_1.1fr]">
+        <p className="text-base leading-relaxed text-white/75">{current.body}</p>
+        <figure className="rounded-2xl border border-white/10 bg-black/45 p-5">
+          <figcaption>
+            <DemoLabel>{current.demoLabel}</DemoLabel>
+          </figcaption>
+          <blockquote className="mt-2 font-serif text-[15px] leading-relaxed text-white/90">{current.demo}</blockquote>
+        </figure>
       </div>
-      <p className="mt-5 text-base leading-relaxed text-white/75">{current.body}</p>
-      <figure className="mt-4 rounded-2xl border border-white/10 bg-black/40 p-5">
-        <figcaption className="text-xs font-mono uppercase tracking-widest text-amber-200/80">
-          {current.demoLabel}
-        </figcaption>
-        <blockquote className="mt-2 text-sm leading-relaxed text-white/85">{current.demo}</blockquote>
-      </figure>
     </div>
   );
 }
@@ -254,37 +359,47 @@ function ImportDemo() {
   const source = IMPORT_SOURCES.find((s) => s.id === sourceId) ?? IMPORT_SOURCES[0];
   return (
     <div>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Import sources">
-        {IMPORT_SOURCES.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            aria-pressed={sourceId === s.id}
-            onClick={() => setSourceId(s.id)}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition ${
-              sourceId === s.id
-                ? 'border-amber-300/60 bg-amber-400/15 text-amber-100'
-                : 'border-white/15 bg-white/[0.03] text-white/75 hover:bg-white/10 hover:text-white'
-            }`}
-          >
-            <s.icon className="h-4 w-4" aria-hidden="true" />
-            {s.label}
-          </button>
-        ))}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Import sources">
+        {IMPORT_SOURCES.map((s) => {
+          const on = sourceId === s.id;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setSourceId(s.id)}
+              className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition ${
+                on
+                  ? 'border-amber-300/60 bg-amber-400/15 text-amber-100'
+                  : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-white/25 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <s.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {s.label}
+            </button>
+          );
+        })}
       </div>
-      <p className="mt-5 text-base leading-relaxed text-white/75">{source.body}</p>
-      <div className="mt-4 rounded-2xl border border-white/10 bg-black/40 p-5">
-        <p className="text-xs font-mono uppercase tracking-widest text-amber-200/80">
-          Synthetic preview — nothing imported in this demo
-        </p>
-        <ul className="mt-3 space-y-2">
-          {source.preview.map((line) => (
-            <li key={line} className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-white/85">
-              {line}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-3 text-xs text-white/50">{source.provenance}</p>
+      <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_1.1fr]">
+        <p className="text-base leading-relaxed text-white/75">{source.body}</p>
+        <div className="rounded-2xl border border-white/10 bg-black/45 p-5">
+          <DemoLabel>Synthetic preview — nothing imported in this demo</DemoLabel>
+          <ul key={source.id} className="mt-3 space-y-2">
+            {source.preview.map((line, i) => (
+              <li
+                key={line}
+                className="lb-story-in flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-white/85"
+                style={{ animationDelay: `${i * 220}ms` }}
+              >
+                <span className="h-2 w-2 shrink-0 rounded-full bg-amber-300 shadow-[0_0_10px_rgba(245,197,66,0.8)]" aria-hidden="true" />
+                {line}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 inline-flex rounded-full border border-purple-300/20 bg-purple-500/10 px-3 py-1 font-mono text-[11px] text-purple-100/80">
+            {source.provenance}
+          </p>
+        </div>
       </div>
       <p className="mt-4 flex items-start gap-2 text-sm leading-relaxed text-white/60">
         <AtSign className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" aria-hidden="true" />
@@ -301,6 +416,7 @@ function ConnectedDemo() {
   const [connected, setConnected] = useState<Record<string, boolean>>({ Claude: true });
   const [copied, setCopied] = useState(false);
   const prompt = lorebookAgentSetupPrompt();
+  const count = DEMO_AIS.filter((ai) => connected[ai]).length;
 
   const copy = async () => {
     try {
@@ -314,32 +430,48 @@ function ConnectedDemo() {
 
   return (
     <div>
+      <div className="mb-3 flex items-center justify-between">
+        <DemoLabel>Synthetic demo · {count} of {DEMO_AIS.length} connected</DemoLabel>
+      </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Connected AIs demo">
         {DEMO_AIS.map((ai) => {
           const isOn = Boolean(connected[ai]);
           return (
             <div
               key={ai}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/40 px-4 py-3"
+              className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 transition ${
+                isOn ? 'border-purple-300/35 bg-purple-500/[0.12]' : 'border-white/10 bg-black/40'
+              }`}
             >
-              <div>
-                <p className="text-sm font-semibold text-white">{ai}</p>
-                <p className="text-xs text-white/50">
-                  {isOn ? 'Connected · read + write, audit-logged' : 'Not connected · no access'}
-                </p>
+              <div className="flex items-center gap-3">
+                <span
+                  className={`flex h-9 w-9 items-center justify-center rounded-full border text-sm font-bold ${
+                    isOn ? 'border-purple-300/50 bg-purple-400/20 text-white' : 'border-white/15 bg-white/[0.03] text-white/50'
+                  }`}
+                  aria-hidden="true"
+                >
+                  {ai[0]}
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-white">{ai}</p>
+                  <p className="text-xs text-white/50">
+                    {isOn ? 'Connected · read + write, audit-logged' : 'Not connected · no access'}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
-                aria-pressed={isOn}
+                role="switch"
+                aria-checked={isOn}
                 aria-label={`${isOn ? 'Disconnect' : 'Connect'} ${ai} (demo)`}
                 onClick={() => setConnected((prev) => ({ ...prev, [ai]: !prev[ai] }))}
-                className={`shrink-0 rounded-lg border px-3 py-1.5 text-sm font-medium transition ${
-                  isOn
-                    ? 'border-white/20 bg-white/[0.03] text-white/80 hover:bg-white/10'
-                    : 'border-amber-300/50 bg-amber-400/15 text-amber-100 hover:bg-amber-400/25'
+                className={`relative h-7 w-12 shrink-0 rounded-full border transition ${
+                  isOn ? 'border-amber-300/60 bg-amber-400/40' : 'border-white/20 bg-white/10'
                 }`}
               >
-                {isOn ? 'Disconnect' : 'Connect'}
+                <span
+                  className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${isOn ? 'left-6' : 'left-0.5'}`}
+                />
               </button>
             </div>
           );
@@ -350,13 +482,13 @@ function ConnectedDemo() {
         revocable connection, approved by you; disconnecting stops its access.
       </p>
 
-      <div className="mt-6 rounded-2xl border border-white/10 bg-black/40 p-5">
+      <div className="mt-6 rounded-2xl border border-amber-300/20 bg-gradient-to-br from-amber-400/[0.07] to-purple-500/[0.07] p-5">
         <h3 className="text-base font-semibold text-white">Connect your AI in one prompt</h3>
         <p className="mt-1 text-sm leading-relaxed text-white/65">
           Paste this into an AI that can set itself up. It reads LoreBook’s agent docs, adds the
           connector, and walks you through approving access — no API key to paste.
         </p>
-        <div className="mt-3 flex items-start gap-3">
+        <div className="mt-3 flex items-start gap-3 rounded-xl border border-white/10 bg-black/50 p-3">
           <code className="min-w-0 flex-1 text-sm leading-relaxed text-white/85">{prompt}</code>
           <button
             type="button"
@@ -364,11 +496,7 @@ function ConnectedDemo() {
             aria-label={copied ? 'Copied setup prompt' : 'Copy setup prompt'}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-black transition hover:bg-white/90"
           >
-            {copied ? (
-              <Check className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Copy className="h-4 w-4" aria-hidden="true" />
-            )}
+            {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
             {copied ? 'Copied' : 'Copy'}
           </button>
         </div>
@@ -414,31 +542,42 @@ function ErasDemo() {
   const era = DEMO_ERAS[eraIndex];
   return (
     <div>
-      <ol className="flex flex-col gap-2 sm:flex-row" aria-label="Synthetic eras in order">
-        {DEMO_ERAS.map((e, i) => (
-          <li key={e.name} className="flex-1">
-            <button
-              type="button"
-              aria-pressed={eraIndex === i}
-              onClick={() => setEraIndex(i)}
-              className={`w-full rounded-2xl border px-4 py-3 text-left transition ${
-                eraIndex === i
-                  ? 'border-amber-300/60 bg-amber-400/15'
-                  : 'border-white/15 bg-white/[0.03] hover:bg-white/10'
-              }`}
-            >
-              <span className="block text-xs font-mono uppercase tracking-widest text-amber-200/80">
-                {e.range}
-              </span>
-              <span className="mt-0.5 block text-sm font-semibold text-white">{e.name}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
-      <div className="mt-4 rounded-2xl border border-white/10 bg-black/40 p-5">
-        <p className="text-xs font-mono uppercase tracking-widest text-amber-200/80">
-          Synthetic chapter · {era.range}
-        </p>
+      <div className="relative">
+        <div className="lb-timeline-line absolute left-0 right-0 top-[22px] hidden h-px sm:block" aria-hidden="true" />
+        <ol className="relative flex flex-col gap-2 sm:flex-row sm:gap-4" aria-label="Synthetic eras in order">
+          {DEMO_ERAS.map((e, i) => {
+            const on = eraIndex === i;
+            return (
+              <li key={e.name} className="flex-1">
+                <button
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setEraIndex(i)}
+                  className="group flex w-full items-center gap-3 text-left sm:flex-col sm:items-start"
+                >
+                  <span
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 transition ${
+                      on
+                        ? 'border-amber-300 bg-amber-400/25 shadow-[0_0_24px_rgba(245,197,66,0.55)]'
+                        : 'border-purple-300/40 bg-[#12091f] group-hover:border-purple-200'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    <span className={`h-2.5 w-2.5 rounded-full ${on ? 'bg-amber-200' : 'bg-purple-300/60'}`} />
+                  </span>
+                  <span>
+                    <span className="block text-xs font-mono uppercase tracking-widest text-amber-200/80">{e.range}</span>
+                    <span className={`mt-0.5 block text-sm font-semibold ${on ? 'text-white' : 'text-white/70'}`}>{e.name}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      <div key={era.name} className="lb-page-in lb-parchment mt-6 rounded-2xl p-5 sm:p-6">
+        <DemoLabel>Synthetic chapter · {era.range}</DemoLabel>
+        <h4 className="mt-1 font-serif text-xl font-semibold text-white">{era.name}</h4>
         <ul className="mt-3 space-y-2">
           {era.stories.map((story) => (
             <li key={story} className="text-sm leading-relaxed text-white/85">
@@ -497,33 +636,38 @@ const PROOF_LINKS: Array<{ label: string; href: string; target: ActivationTarget
   { label: 'Try the demo', href: '/demo', target: 'demo' },
 ];
 
+const AUDIT_LOG = [
+  ['Claude read your eras', 'get_eras · today'],
+  ['ChatGPT searched “studio launch”', 'search · yesterday'],
+  ['Gemini connection revoked by you', 'disconnect · last week'],
+] as const;
+
 function TrustDemo() {
   return (
     <div>
-      <div className="rounded-2xl border border-white/10 bg-black/40 p-5" aria-label="Synthetic audit log demo">
-        <p className="text-xs font-mono uppercase tracking-widest text-emerald-300/90">
-          Synthetic audit log — “Who touched your lore”
-        </p>
-        <ul className="mt-3 space-y-2 text-sm text-white/85">
-          <li className="flex flex-wrap justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5">
-            <span>Claude read your eras</span>
-            <span className="text-white/45">get_eras · today</span>
-          </li>
-          <li className="flex flex-wrap justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5">
-            <span>ChatGPT searched “studio launch”</span>
-            <span className="text-white/45">search · yesterday</span>
-          </li>
-          <li className="flex flex-wrap justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5">
-            <span>Gemini connection revoked by you</span>
-            <span className="text-white/45">disconnect · last week</span>
-          </li>
+      <div className="overflow-hidden rounded-2xl border border-emerald-300/20 bg-black/60" aria-label="Synthetic audit log demo">
+        <div className="flex items-center justify-between border-b border-white/10 px-5 py-3">
+          <DemoLabel tone="emerald">Synthetic audit log · recent access</DemoLabel>
+          <span className="lb-live-dot h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
+        </div>
+        <ul className="divide-y divide-white/5 font-mono text-sm text-white/85">
+          {AUDIT_LOG.map(([what, when], i) => (
+            <li
+              key={what}
+              className="lb-story-in flex flex-wrap justify-between gap-2 px-5 py-3"
+              style={{ animationDelay: `${i * 260}ms` }}
+            >
+              <span>{what}</span>
+              <span className="text-white/45">{when}</span>
+            </li>
+          ))}
         </ul>
       </div>
-      <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {TRUST_PROOF.map((item) => (
-          <div key={item.title} className="rounded-2xl border border-white/10 bg-black/40 p-5">
-            <item.icon className="mb-3 h-5 w-5 text-emerald-300" aria-hidden="true" />
-            <h3 className="mb-1.5 font-semibold text-white">{item.title}</h3>
+          <div key={item.title} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition hover:border-emerald-300/30">
+            <item.icon className="mb-2.5 h-5 w-5 text-emerald-300" aria-hidden="true" />
+            <h3 className="mb-1 font-semibold text-white">{item.title}</h3>
             <p className="text-sm leading-relaxed text-white/65">{item.body}</p>
           </div>
         ))}
@@ -582,28 +726,48 @@ function PricingDemo() {
   return (
     <div>
       <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-        {PLANS.map((plan) => (
-          <div key={plan.name} className="flex flex-col rounded-2xl border border-white/10 bg-black/40 p-5">
-            <h3 className="font-semibold text-white">{plan.name}</h3>
-            <p className="mt-1 text-2xl font-bold text-white">{plan.price}</p>
-            <ul className="mt-3 flex-1 space-y-2 text-sm leading-relaxed text-white/65">
-              {plan.points.map((point) => (
-                <li key={point}>{point}</li>
-              ))}
-            </ul>
-            <a
-              href="/login"
-              onClick={() =>
-                trackActivation('activation_pricing_interest_clicked', { target: plan.target })
-              }
-              className="mt-4 inline-flex justify-center rounded-lg border border-white/15 bg-white/[0.03] px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10"
+        {PLANS.map((plan) => {
+          const featured = plan.target === 'founding';
+          return (
+            <div
+              key={plan.name}
+              className={`relative flex flex-col rounded-2xl border p-5 ${
+                featured
+                  ? 'border-amber-300/50 bg-gradient-to-b from-amber-400/[0.12] to-purple-500/[0.08] shadow-[0_0_40px_-14px_rgba(245,197,66,0.6)] md:-translate-y-2'
+                  : 'border-white/10 bg-black/40'
+              }`}
             >
-              Start free first
-            </a>
-          </div>
-        ))}
+              {featured && (
+                <span className="absolute -top-3 left-5 rounded-full border border-amber-300/50 bg-[#1a1026] px-3 py-0.5 text-[11px] font-mono uppercase tracking-widest text-amber-200">
+                  Founding offer · proposal
+                </span>
+              )}
+              <h3 className="font-semibold text-white">{plan.name}</h3>
+              <p className="mt-1 text-2xl font-bold text-white">{plan.price}</p>
+              <ul className="mt-3 flex-1 space-y-2 text-sm leading-relaxed text-white/65">
+                {plan.points.map((point) => (
+                  <li key={point} className="flex gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-amber-300/80" aria-hidden="true" />
+                    {point}
+                  </li>
+                ))}
+              </ul>
+              <a
+                href="/login"
+                onClick={() => trackActivation('activation_pricing_interest_clicked', { target: plan.target })}
+                className={`mt-4 inline-flex justify-center rounded-lg px-4 py-2 text-sm font-medium transition ${
+                  featured
+                    ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:from-purple-600 hover:to-pink-600'
+                    : 'border border-white/15 bg-white/[0.03] text-white hover:bg-white/10'
+                }`}
+              >
+                Start free first
+              </a>
+            </div>
+          );
+        })}
       </div>
-      <p className="mt-4 flex items-start gap-2 text-sm leading-relaxed text-white/60">
+      <p className="mt-5 flex items-start gap-2 text-sm leading-relaxed text-white/60">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
         Proposal only: no checkout exists on this page, and no usage caps have been invented to
         fill the cards. If payment ever lapses, your lore does not — export, delete, and
@@ -625,12 +789,20 @@ const PANELS: Record<TabId, ComponentType> = {
 /* --------------------------------- section -------------------------------- */
 
 export function LandingTabsSection() {
-  const [activeId, setActiveId] = useState<TabId>(() => tabFromHash());
+  const [activeId, setActiveId] = useState<TabId>(() => tabFromHash() ?? 'how');
+  const sectionRef = useRef<HTMLElement>(null);
   const active = TABS.find((t) => t.id === activeId) ?? TABS[0];
+  const activeIndex = TABS.indexOf(active);
   const Panel = PANELS[active.id];
 
   useEffect(() => {
-    const onHash = () => setActiveId(tabFromHash());
+    // The hero's step strip links here (#import, #eras, …): open that chapter and bring it into view.
+    const onHash = () => {
+      const id = tabFromHash();
+      if (!id) return;
+      setActiveId(id);
+      sectionRef.current?.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -650,89 +822,92 @@ export function LandingTabsSection() {
   };
 
   return (
-    <section className="px-4 py-12 sm:px-6 sm:py-20 lg:px-8" aria-labelledby="landing-tabs-heading">
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-8 text-center sm:mb-10">
-          <p className="mb-3 text-xs font-mono uppercase tracking-widest text-primary/80">
-            Wisp will show you around
-          </p>
+    <section
+      ref={sectionRef}
+      id="explore"
+      className="relative scroll-mt-20 px-4 py-14 sm:px-6 sm:py-24 lg:px-8"
+      aria-labelledby="landing-tabs-heading"
+    >
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(139,92,246,0.18),transparent_60%)]" aria-hidden="true" />
+      <div className="relative mx-auto max-w-6xl">
+        <div className="mb-10 text-center">
+          <p className="mb-3 text-xs font-mono uppercase tracking-[0.3em] text-primary/80">Wisp will show you around</p>
           <h2 id="landing-tabs-heading" className="text-3xl font-bold text-white sm:text-4xl md:text-5xl">
             One record. <span className="text-primary">Every AI.</span> Your call.
           </h2>
+          <p className="mx-auto mt-4 max-w-2xl text-base text-white/60">
+            Six short chapters. Every demo here is synthetic: nothing imports, connects, or charges.
+          </p>
         </div>
-
-        <ol className="mx-auto mb-8 grid max-w-4xl grid-cols-2 gap-3 text-left lg:grid-cols-4" aria-label="The LoreBook vision">
-          {[
-            ['Collect lore', 'Talk, or import chats, email, socials, playlists — preview first.'],
-            ['Weave chapters', 'Stories, people, and places ordered into named eras.'],
-            ['Print biography', 'Compile chapters into a book; download the PDF to print or keep.'],
-            ['Carry yourself', 'The same self, readable by every AI you authorize.'],
-          ].map(([title, body], i) => (
-            <li key={title} className="rounded-2xl border border-white/10 bg-black/40 p-4">
-              <p className="text-xs font-mono uppercase tracking-widest text-amber-200/80">
-                {i + 1} · {title}
-              </p>
-              <p className="mt-1 text-sm leading-relaxed text-white/65">{body}</p>
-            </li>
-          ))}
-        </ol>
 
         <div
           role="tablist"
           aria-label="Explore LoreBook"
-          className="flex gap-2 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="lb-tab-rail mx-auto flex max-w-5xl gap-2 overflow-x-auto p-1.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {TABS.map((tab, index) => (
-            <button
-              key={tab.id}
-              id={`landing-tab-${tab.id}`}
-              type="button"
-              role="tab"
-              aria-selected={activeId === tab.id}
-              aria-controls={`landing-panel-${tab.id}`}
-              tabIndex={activeId === tab.id ? 0 : -1}
-              onClick={() => select(tab.id)}
-              onKeyDown={(event) => onKeyDown(event, index)}
-              className={`shrink-0 rounded-full border px-5 py-2.5 text-sm font-semibold transition ${
-                activeId === tab.id
-                  ? 'border-amber-300/60 bg-amber-400/15 text-amber-100'
-                  : 'border-white/15 bg-white/[0.03] text-white/70 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+          {TABS.map((tab, index) => {
+            const on = activeId === tab.id;
+            return (
+              <button
+                key={tab.id}
+                id={`landing-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                aria-controls={`landing-panel-${tab.id}`}
+                tabIndex={on ? 0 : -1}
+                onClick={() => select(tab.id)}
+                onKeyDown={(event) => onKeyDown(event, index)}
+                className={`flex min-w-[8.5rem] flex-1 shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left transition ${
+                  on
+                    ? 'bg-gradient-to-br from-amber-400/20 to-purple-500/20 text-amber-50 ring-1 ring-amber-300/50'
+                    : 'text-white/65 hover:bg-white/[0.06] hover:text-white'
+                }`}
+              >
+                <tab.icon className={`h-4 w-4 shrink-0 ${on ? 'text-amber-200' : 'text-purple-300/70'}`} aria-hidden="true" />
+                <span className="text-sm font-semibold">{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div
           id={`landing-panel-${active.id}`}
           role="tabpanel"
           aria-labelledby={`landing-tab-${active.id}`}
-          className="mt-4 rounded-3xl border border-purple-400/20 bg-black/40 p-6 backdrop-blur-sm sm:p-10"
+          className="lb-book-page relative mt-5 overflow-hidden rounded-[28px] p-6 sm:p-10"
         >
-          <div className="flex flex-col gap-6 sm:flex-row sm:gap-8">
-            <div className="flex shrink-0 items-start gap-4 sm:w-56 sm:flex-col">
-              <div className="rounded-full border border-amber-300/25 bg-amber-400/10 p-4">
-                <Wisp mood={active.mood} labelled={false} className="h-16 w-16 sm:h-20 sm:w-20" />
-              </div>
-              <figure className="min-w-0">
-                <figcaption className="text-xs font-mono uppercase tracking-widest text-amber-200/80">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-6">
+            <div className="lb-wisp-stage shrink-0 self-start">
+              <Wisp mood={active.mood} labelled={false} className="h-20 w-20 sm:h-24 sm:w-24" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-mono uppercase tracking-[0.3em] text-amber-200/70">
+                {active.chapter} · {activeIndex + 1} of {TABS.length}
+              </p>
+              <h3 className="mt-1 text-2xl font-bold text-white sm:text-3xl">{active.heading}</h3>
+              <figure className="lb-speech mt-3 max-w-3xl rounded-2xl rounded-tl-sm px-4 py-3">
+                <figcaption className="text-[11px] font-mono uppercase tracking-[0.2em] text-amber-200/80">
                   Wisp, the Lorekeeper
                 </figcaption>
-                <blockquote className="mt-1 text-sm leading-relaxed text-white/75">
-                  “{active.wispLine}”
-                </blockquote>
+                <blockquote className="mt-0.5 text-sm leading-relaxed text-white/85">“{active.wispLine}”</blockquote>
               </figure>
             </div>
-
-            <div className="min-w-0 flex-1">
-              <h3 className="text-2xl font-bold text-white sm:text-3xl">{active.heading}</h3>
-              <p className="mt-2 max-w-3xl text-base leading-relaxed text-white/70">{active.intro}</p>
-              <div className="mt-6">
-                <Panel />
-              </div>
-            </div>
           </div>
+
+          <p className="mt-6 max-w-3xl text-base leading-relaxed text-white/70">{active.intro}</p>
+
+          <div key={active.id} className="lb-page-in mt-6">
+            <Panel />
+          </div>
+
+          <p className="mt-8 flex items-start gap-2 border-t border-white/10 pt-4 text-sm leading-relaxed text-white/55">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300/80" aria-hidden="true" />
+            <span>
+              <span className="font-semibold text-white/75">Honest note: </span>
+              {HONEST_NOTES[active.id]}
+            </span>
+          </p>
         </div>
       </div>
     </section>
