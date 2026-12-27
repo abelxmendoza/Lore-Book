@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-import { Wisp } from './Wisp';
+import { Wisp, WispEmoji, WISP_EMOJI } from './Wisp';
 
 describe('Wisp', () => {
   it('renders the canonical labelled ghost by default', () => {
@@ -50,6 +50,14 @@ describe('Wisp', () => {
     expect(container.querySelector('.wisp-rain')).not.toBeInTheDocument();
     rerender(<Wisp mood="weaving" />);
     expect(container.querySelector('.wisp-rain')).toBeInTheDocument();
+  });
+
+  it('offers a decorative ghost emoji for text surfaces', () => {
+    const { container } = render(<p><WispEmoji /> Wisp keeps watch</p>);
+    const emoji = container.querySelector('[data-wisp-emoji]');
+    expect(WISP_EMOJI).toBe('👻');
+    expect(emoji).toHaveTextContent('👻');
+    expect(emoji).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('drops the book for small marks', () => {

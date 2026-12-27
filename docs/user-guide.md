@@ -1,4 +1,4 @@
-# LoreBook User Guide
+# 👻 LoreBook User Guide
 
 > One shared whole-life memory that every AI you connect can read from and
 > write to — collect your lore, weave it into chapters, print your
@@ -17,7 +17,7 @@
 ## The idea in one minute
 
 1. **Collect** — talk to Lorekeeper (the conversational system inside
-   LoreBook; Wisp is its ghost mascot), or import the records your life
+   LoreBook; Wisp 👻 is its ghost mascot), or import the records your life
    already left: chat exports, email headers, your own social posts,
    playlists, places, career history.
 2. **Weave** — stories, people, places, and playlists are organized into
