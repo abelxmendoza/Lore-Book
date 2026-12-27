@@ -6,6 +6,7 @@ import { updateChatGPTExportReminder } from '../../api/chatGPTExportReminder';
 import { config } from '../../config/env';
 import { useLoreKeeper } from '../../hooks/useLoreKeeper';
 import { fetchJson } from '../../lib/api';
+import { LINKEDIN_AGENT_PROMPT, LINKEDIN_EXPORT_URL, LINKEDIN_GOLDEN_PATH_STEPS } from '../../lib/linkedinGoldenPath';
 import { Button } from '../ui/button';
 import { Wisp } from '../Wisp';
 import { Textarea } from '../ui/textarea';
@@ -42,6 +43,7 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
   const [chatGPTExportChoice, setChatGPTExportChoice] = useState<'requested' | 'later' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [testPromptCopied, setTestPromptCopied] = useState(false);
+  const [linkedinPromptCopied, setLinkedinPromptCopied] = useState(false);
   const savedFirstMemoryRef = useRef<string | null>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
@@ -77,6 +79,15 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
       setError('We could not save the reminder yet. You can still finish onboarding and import later from Account.');
     } finally {
       setExportSaving(false);
+    }
+  };
+
+  const copyLinkedinPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(LINKEDIN_AGENT_PROMPT);
+      setLinkedinPromptCopied(true);
+    } catch {
+      setError('Copy did not work here — open Import Lore and copy the LinkedIn agent prompt there.');
     }
   };
 
@@ -165,12 +176,25 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
               Start this first. ChatGPT and Gmail exports are the slowest part, so get them brewing now and connect your AI while you wait.
             </p>
             <p className="mx-auto mt-2 max-w-2xl text-sm text-white/45">
-              Pick one to start: ChatGPT if you live there, Gmail if your inbox is your history. When the ZIP arrives, drop it on Import Lore — even the whole multi-GB file. It is read locally in your browser, you preview what it found, and nothing is added without your approval.
+              Pick one to start: ChatGPT if you live there, Gmail if your inbox is your history, or LinkedIn for a fast career-history lane. When the ZIP arrives, drop it on Import Lore — even the whole multi-GB file. It is read locally in your browser, you preview what it found, and nothing is added without your approval.
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-3 text-sm">
             <a className="rounded-full border border-primary/50 px-4 py-2 text-primary hover:bg-primary/10" href="https://chatgpt.com/#settings/DataControls" target="_blank" rel="noreferrer">Request ChatGPT export</a>
             <a className="rounded-full border border-white/20 px-4 py-2 text-white/80 hover:bg-white/10" href="https://takeout.google.com/" target="_blank" rel="noreferrer">Start Gmail Takeout</a>
+            <a className="rounded-full border border-blue-400/50 px-4 py-2 text-blue-300 hover:bg-blue-400/10" href={LINKEDIN_EXPORT_URL} target="_blank" rel="noreferrer">Request LinkedIn export</a>
+          </div>
+          <div className="rounded-xl border border-blue-400/25 bg-blue-400/[0.05] p-5 text-left">
+            <p className="font-medium text-white">LinkedIn golden path — your career history, automated around the export</p>
+            <p className="mt-1 text-sm text-white/50">LinkedIn has no consumer API for this, so you request the export yourself (no password ever typed into LoreBook, no scraping). Everything after is guided: drop the .zip as-is, preview dated career stories, approve what becomes lore.</p>
+            <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-white/70">
+              {LINKEDIN_GOLDEN_PATH_STEPS.map((step) => (
+                <li key={step.id}><span className="text-white/90">{step.title}.</span> {step.detail}</li>
+              ))}
+            </ol>
+            <button type="button" onClick={() => void copyLinkedinPrompt()} className="mt-3 inline-flex items-center gap-2 rounded-full border border-blue-400/40 px-4 py-2 text-sm text-blue-200 hover:bg-blue-400/10">
+              <Copy className="h-4 w-4" /> {linkedinPromptCopied ? 'Copied — paste it to your AI' : 'Copy LinkedIn agent prompt'}
+            </button>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <button

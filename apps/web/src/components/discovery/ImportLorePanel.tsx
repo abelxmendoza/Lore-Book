@@ -18,6 +18,7 @@ import { createEmailStoryAggregator, isEmailFile, parseEmailHistory, parseMboxSt
 import { extractConversationsFromZip, extractZipMembers, isConversationsMember, isMboxMember, listZipMembers, streamZipMember } from './largeZip';
 import { isMemMarkdownMember, parseMemMarkdownNotes } from './memMarkdownParse';
 import { trackActivation } from '../../lib/activationMetrics';
+import { LINKEDIN_AGENT_PROMPT, LINKEDIN_EXPORT_URL, LINKEDIN_GOLDEN_PATH_STEPS } from '../../lib/linkedinGoldenPath';
 import { isLinkedInFile, isLinkedInZipMember, parseLinkedInHistory } from './linkedinHistoryParse';
 import { isHealthFile, isHealthZipMember, parseHealthHistory } from './healthHistoryParse';
 import { isMessagesFile, isMessagesZipMember, parseMessagesHistory } from './messagesHistoryParse';
@@ -106,7 +107,7 @@ export function ImportLorePanel() {
     }
   };
   const [copiedLinkedin, setCopiedLinkedin] = useState(false);
-  const linkedinAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my LinkedIn profile as career lore: guide me to export my own data myself (LinkedIn Settings & Privacy, Data privacy, Get a copy of your data — never ask for or type my LinkedIn password), then drop the export .zip into LoreBook Import Lore as-is. Only my own profile becomes lore: positions, education, projects, certifications, honors, volunteering, organizations, publications, my own posts, skills, languages, and courses, as dated career stories. Never import connections, messages, invitations, recommendations about other people, email addresses, phone numbers, my street address, birth date, or license numbers, and flag stale profile info instead of importing it as fact. Preview the dated stories with me first and ingest only the ones I approve via LoreBook MCP with import:linkedin provenance. Duplicates merge and the Memory Review Queue guards canon.';
+  const linkedinAgentPrompt = LINKEDIN_AGENT_PROMPT;
   const copyLinkedinPrompt = async () => { try { await navigator.clipboard.writeText(linkedinAgentPrompt); setCopiedLinkedin(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const mapsAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my Google Maps Timeline as places attached to my eras: guide me to export it myself (Google Takeout Location History, or Maps Timeline export on my phone — never ask for my Google password, no live tracking), parse it locally, drop every Home visit and all coordinates/precise addresses, cluster the remaining places by year/era, preview the dated era stories with me first, and ingest only the ones I approve via LoreBook MCP with import:google-maps-timeline provenance. Duplicates merge and the Memory Review Queue guards canon.';
   const copyMapsPrompt = async () => { try { await navigator.clipboard.writeText(mapsAgentPrompt); setCopiedMaps(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
@@ -961,8 +962,12 @@ export function ImportLorePanel() {
         onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
         <div className="flex items-center gap-2"><Briefcase className="h-5 w-5 text-blue-300" /><h3 className="text-lg font-semibold">Your LinkedIn is your career history</h3></div>
         <p className="text-sm text-white/65">Jobs, education, projects, certifications, and skills — already dated, already in order. Drop your LinkedIn export and LoreBook turns your own profile into dated career stories that land in the right years and eras, parsed right in your browser. <strong className="text-white/85">Your profile only:</strong> connections, messages, invitations, recommendations about other people, email addresses, phone numbers, street address, and birth date are never read.</p>
+        <div className="flex flex-wrap gap-2">
+          <a className="rounded-full border border-blue-400/50 px-4 py-2 text-sm text-blue-300 hover:bg-blue-400/10" href={LINKEDIN_EXPORT_URL} target="_blank" rel="noreferrer">Request LinkedIn export</a>
+          <span className="self-center text-xs text-white/45">Golden path: {LINKEDIN_GOLDEN_PATH_STEPS.map((step) => step.title).join(' → ')}</span>
+        </div>
         <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
-          <li>Export: in LinkedIn, Settings &amp; Privacy → Data privacy → Get a copy of your data, then download the .zip it emails you. No password is ever typed into LoreBook.</li>
+          <li>Export: in LinkedIn, Settings &amp; Privacy → Data privacy → Get a copy of your data, then download the .zip it emails you. No password is ever typed into LoreBook, and profiles are never scraped — LinkedIn has no consumer API for this, so the export is the honest route.</li>
           <li>Drop the whole export .zip here{dragging ? ' — release to preview!' : ''} as-is (no need to unzip) or <button type="button" className="text-blue-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button> — a single Positions.csv / Education.csv works too.</li>
           <li>Review the dated career stories below, then Import. Duplicates merge; the review queue guards canon, and stale profile info can be corrected instead of becoming fact.</li>
         </ol>
