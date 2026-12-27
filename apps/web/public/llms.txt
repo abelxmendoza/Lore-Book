@@ -81,6 +81,13 @@ Write (`memory:write`):
   Threads, Facebook, X, TikTok, YouTube, LinkedIn, GitHub, Spotify) to a
   character/person, only when the user explicitly confirms that account is
   theirs. Never guess ownership from a similar name. Empty handle detaches.
+- Character profiles show handles, integrations, relationships, life eras,
+  events together, and media, each with provenance (or "source not
+  recorded"). Identity warnings on a profile (duplicate self card,
+  kinship-title card, trip/place/org filed as a person, full-name alias)
+  are confirm-only: never merge, move, or delete a card yourself, and
+  never treat a shared given name as the same person — the user confirms
+  in the dedupe queue.
 
 ## Collect lore automatically (integrations an agent can run)
 

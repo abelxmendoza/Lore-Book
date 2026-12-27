@@ -98,6 +98,7 @@ import { CharacterKnowledgeBase, type CharacterKnowledgeBaseData } from './Chara
 import { buildFactsFromAttributes, mergeAttributeFactsIntoFacts, type RawEntityAttribute } from '../../lib/attributeFactsAdapter';
 import { CharacterEvidenceLocker } from './CharacterEvidenceLocker';
 import { CharacterMediaPanel } from './CharacterMediaPanel';
+import { CharacterProfileOverview } from './CharacterProfileOverview';
 import { RelationshipPeripheralsPanel } from './RelationshipPeripheralsPanel';
 import { isSelfCharacter, isSyntheticSelfId } from '../../lib/isSelfCharacter';
 import { selfCharacterApi } from '../../api/selfCharacter';
@@ -4105,6 +4106,11 @@ export const CharacterDetailModal = ({
               </p>
             )}
             {!loadingDetails && activeTab === 'info' && (
+              <>
+              <CharacterProfileOverview
+                character={editedCharacter}
+                onOpenTab={(tab) => setActiveTab(tab)}
+              />
               <CharacterInfoPanel
                 editedCharacter={editedCharacter}
                 setEditedCharacter={setEditedCharacter}
@@ -4135,6 +4141,7 @@ export const CharacterDetailModal = ({
                 isSelfCharacter={isMainCharacter}
                 countsLoading={!detailsLoaded && !isMockDataEnabled}
               />
+              </>
             )}
 
             {!loadingDetails && activeTab === 'social' && (
