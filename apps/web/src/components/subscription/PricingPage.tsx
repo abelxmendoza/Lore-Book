@@ -1,9 +1,7 @@
-import { useState } from 'react';
 import { Check, Shield, Lock, Download, Zap, Crown } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { useSubscription } from '../../hooks/useSubscription';
-import { CheckoutFlow } from './CheckoutFlow';
 
 const features = {
   free: [
@@ -14,8 +12,7 @@ const features = {
     'Search functionality',
   ],
   premium: [
-    'Unlimited journal entries',
-    'Unlimited AI requests',
+    'More journal entries & AI requests (caps announced before checkout opens)',
     'Advanced timeline visualization',
     'All premium features',
     'Priority support',
@@ -26,7 +23,7 @@ const features = {
 };
 
 const privacyFeatures = [
-  { icon: Lock, text: 'End-to-end encryption' },
+  { icon: Lock, text: 'Your lore stays yours' },
   { icon: Shield, text: 'Your data is never sold' },
   { icon: Download, text: 'Export your data anytime' },
   { icon: Zap, text: 'GDPR compliant' },
@@ -34,22 +31,8 @@ const privacyFeatures = [
 
 export const PricingPage = ({ onSurfaceChange }: { onSurfaceChange?: (surface: 'subscription' | 'pricing') => void }) => {
   const { subscription } = useSubscription();
-  const [showCheckout, setShowCheckout] = useState(false);
   const isPremium = subscription?.planType === 'premium' || subscription?.usage.isTrial;
-
-  if (showCheckout) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-black via-purple-950/20 to-black">
-        <CheckoutFlow 
-          onCancel={() => setShowCheckout(false)}
-          onSuccess={() => {
-            setShowCheckout(false);
-            onSurfaceChange?.('subscription');
-          }}
-        />
-      </div>
-    );
-  }
+  void onSurfaceChange;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-black via-purple-950/20 to-black p-6">
@@ -58,7 +41,7 @@ export const PricingPage = ({ onSurfaceChange }: { onSurfaceChange?: (surface: '
         <div className="text-center space-y-4">
           <h1 className="text-4xl font-bold text-white">Choose Your Plan</h1>
           <p className="text-xl text-white/60">
-            Start with a 7-day free trial. Add a card to begin — you won't be charged until the trial ends.
+            Founding pricing is a proposal — checkout is not open yet, and no card is collected today.
           </p>
         </div>
 
@@ -127,13 +110,13 @@ export const PricingPage = ({ onSurfaceChange }: { onSurfaceChange?: (surface: '
             <CardHeader>
               <CardTitle className="text-2xl text-white flex items-center gap-2">
                 <Crown className="h-5 w-5 text-yellow-400" />
-                Premium
+                Founding Lorekeeper (proposed)
               </CardTitle>
               <div className="mt-2">
-                <span className="text-4xl font-bold text-white">$20</span>
-                <span className="text-white/60">/month</span>
+                <span className="text-4xl font-bold text-white">$79/yr</span>
+                <span className="text-white/60"> or $10/mo</span>
               </div>
-              <p className="text-sm text-yellow-400 mt-2">7-day free trial • Cancel anytime</p>
+              <p className="text-sm text-yellow-400 mt-2">Proposed for the first 100 paying users • Caps published before checkout opens</p>
             </CardHeader>
             <CardContent className="space-y-4">
               <ul className="space-y-2">
@@ -149,12 +132,8 @@ export const PricingPage = ({ onSurfaceChange }: { onSurfaceChange?: (surface: '
                   Current Plan
                 </Button>
               ) : (
-                <Button
-                  variant="default"
-                  className="w-full"
-                  onClick={() => setShowCheckout(true)}
-                >
-                  Start Free Trial
+                <Button variant="default" className="w-full" disabled>
+                  Not open yet
                 </Button>
               )}
             </CardContent>
@@ -173,19 +152,19 @@ export const PricingPage = ({ onSurfaceChange }: { onSurfaceChange?: (surface: '
                   <tr className="border-b border-border/60">
                     <th className="pb-3 text-white font-semibold">Feature</th>
                     <th className="pb-3 text-white font-semibold text-center">Free</th>
-                    <th className="pb-3 text-white font-semibold text-center">Premium</th>
+                    <th className="pb-3 text-white font-semibold text-center">Founding (proposed)</th>
                   </tr>
                 </thead>
                 <tbody className="text-sm">
                   <tr className="border-b border-border/30">
                     <td className="py-3 text-white/80">Journal Entries</td>
                     <td className="py-3 text-center text-white/60">50/month</td>
-                    <td className="py-3 text-center text-green-400 font-semibold">Unlimited</td>
+                    <td className="py-3 text-center text-green-400 font-semibold">More — caps TBD</td>
                   </tr>
                   <tr className="border-b border-border/30">
                     <td className="py-3 text-white/80">AI Requests</td>
                     <td className="py-3 text-center text-white/60">100/month</td>
-                    <td className="py-3 text-center text-green-400 font-semibold">Unlimited</td>
+                    <td className="py-3 text-center text-green-400 font-semibold">More — caps TBD</td>
                   </tr>
                   <tr className="border-b border-border/30">
                     <td className="py-3 text-white/80">Timeline Visualization</td>

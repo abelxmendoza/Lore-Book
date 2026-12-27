@@ -230,7 +230,7 @@ function buildGenericDemoResponse(
     const lore = compileChatLoreContext(message, { fallbackEntities: fallbacks });
     const entities = lore.entities;
     return {
-      content: noted,
+      content: `*(${simulationLabel(mode)})*\n\n${noted}`,
       mentionedEntities: entities.length > 0 ? toMessageMentionedEntities(entities) : undefined,
       connections: entities.length > 0 ? [`Logged ${entities.map((e) => e.name).join(', ')}`] : ['Logged to your story'],
       timelineUpdates: ['📅 Entry captured'],
@@ -272,12 +272,31 @@ function buildGenericDemoResponse(
 
   let body: string;
   if (/remember|recall|what do you know|what did i/.test(lower)) {
-    body =
-      mode === 'guest'
-        ? "Here is the thread I’m hearing from what you shared—not just a list of facts, but the part that may still matter now.\n\n" +
-          entityLine
-        : "Here is the thread I’m hearing from what you shared—not just a list of facts, but the part that may still matter now.\n\n" +
-          entityLine;
+    if (mode === 'guest') {
+      // Honest guest recall: read back only what this browser session stored.
+      const snapshot = guestId
+        ? getGuestLoreSnapshot(guestId)
+        : { characters: [], entries: [], locations: [] };
+      const people = snapshot.characters.map((c) => c.name);
+      const places = snapshot.locations.map((l) => l.name);
+      const recent = snapshot.entries.slice(-3).map((e) => `- ${e.summary || e.content.slice(0, 120)}`);
+      body =
+        snapshot.entries.length === 0 && people.length === 0 && places.length === 0
+          ? 'This guest preview has nothing stored yet — it only remembers what you share in this browser session, and replies are simulated. Tell me something first, then ask again, or create a free account for live AI memory.'
+          : [
+              'From this guest session in your browser (simulated preview, not live AI):',
+              people.length ? `People spotted: ${people.join(', ')}.` : null,
+              places.length ? `Places spotted: ${places.join(', ')}.` : null,
+              recent.length ? `Recent entries:\n${recent.join('\n')}` : null,
+              'Name/place spotting here is basic and can be wrong — check Characters. A free account unlocks live AI recall.',
+            ]
+              .filter(Boolean)
+              .join('\n\n');
+    } else {
+      body =
+        "Here is the thread I’m hearing from what you shared—not just a list of facts, but the part that may still matter now.\n\n" +
+        entityLine;
+    }
   } else if (/villain|character|who is|tell me about/.test(lower)) {
     body =
       entityLine +
@@ -352,7 +371,7 @@ export function buildDemoChatResponse(
       ? (chatFocus.entityType as 'character' | 'location' | 'organization' | 'skill' | 'event')
       : 'character';
     return {
-      content,
+      content: `*(${simulationLabel(mode)})*\n\n${content}`,
       mentionedEntities: isPerceptionFocus
         ? undefined
         : [

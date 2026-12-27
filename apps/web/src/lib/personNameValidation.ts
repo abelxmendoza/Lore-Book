@@ -77,9 +77,24 @@ export function isTitleOnlyPersonName(name: string | null | undefined): boolean 
   return evaluateTitleOnlyPersonGuard(String(name)).isTitleOnly;
 }
 
+/** Head nouns that label a thing, not a person ("Project Aurora"). */
+const NON_PERSON_HEAD_WORDS = new Set([
+  'project', 'program', 'programme', 'initiative', 'operation', 'mission',
+]);
+
 export function isIndividualPersonName(name: string | null | undefined): boolean {
   if (!isDisplayablePersonName(name)) return false;
   if (isCollectivePersonName(name)) return false;
   if (isTitleOnlyPersonName(name)) return false;
+  const tokens = String(name).trim().split(/\s+/).filter(Boolean);
+  // A name cannot cross a sentence boundary: "Portland. On" is a place plus
+  // the next sentence's first word, not a person. Single-letter initials
+  // ("J. Smith") stay allowed.
+  if (tokens.some((token, i) => i < tokens.length - 1 && /[.!?]$/.test(token) && token.replace(/[^A-Za-zÀ-ÿ]/g, '').length > 1)) {
+    return false;
+  }
+  if (tokens.length >= 2 && NON_PERSON_HEAD_WORDS.has(tokens[0].toLowerCase())) {
+    return false;
+  }
   return isMinimumPersonEntity(String(name));
 }

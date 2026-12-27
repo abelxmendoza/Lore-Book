@@ -8,7 +8,6 @@ import { useGuest } from '../contexts/GuestContext';
 import { LandingHeader } from '../components/landing/LandingHeader';
 import { LandingFooter } from '../components/landing/LandingFooter';
 import { CTASection } from '../components/landing/CTASection';
-import { CheckoutFlow } from '../components/subscription/CheckoutFlow';
 import { GuestExperienceCard } from '../components/guest/GuestExperienceCard';
 
 // ── Value pillars ─────────────────────────────────────────────────────────────
@@ -49,15 +48,15 @@ const VALUE_PILLARS = [
 const FAQ = [
   {
     q: 'What happens to my data when I pay?',
-    a: 'Nothing changes about how your data is stored. Pro unlocks more threads, deeper analytics, and generation features — not different privacy treatment. Your data is always encrypted and always yours.',
+    a: 'Nothing changes about how your data is stored. A paid plan would unlock more threads, deeper analytics, and generation features — not different privacy treatment. Export and delete stay available on every plan.',
   },
   {
     q: 'Can I keep my data if I downgrade?',
-    a: 'Yes. If you downgrade from Pro to Free, your threads and memories are preserved. You\'ll lose access to unlimited threads and advanced features, but your record stays intact.',
+    a: 'Yes. If you downgrade to Free, your threads and memories are preserved. You would lose access to paid features, but your record stays intact and exportable.',
   },
   {
-    q: 'What does "unlimited threads" actually mean?',
-    a: 'On Free, you get one active thread with full persistent memory. Pro removes that limit — you can have separate threads for relationships, career, health, and anything else, all with full memory.',
+    q: 'What are the usage caps?',
+    a: 'Not decided yet. Founding caps will be published on this page before any checkout opens — we will not charge anyone under caps they have not seen.',
   },
   {
     q: 'Is the biography actually good?',
@@ -65,7 +64,7 @@ const FAQ = [
   },
   {
     q: 'How does billing work?',
-    a: 'Pro is a $20/month subscription with a 7-day free trial. You add a card to start, but you\'re not charged until the trial ends — and you can cancel anytime before then with no charge. Billing is handled securely by Stripe.',
+    a: 'Paid checkout is not open yet, so there is nothing to buy today and no card is collected. The proposed Founding Lorekeeper price is $79/year or $10/month for the first 100 paying users, price locked while continuously subscribed. Final caps and terms will be published here before checkout opens.',
   },
 ];
 
@@ -97,32 +96,15 @@ function FAQItem({ q, a }: { q: string; a: string }) {
 
 const UpgradePage = () => {
   const navigate = useNavigate();
-  const { user, loading: authLoading } = useAuth();
+  const { loading: authLoading } = useAuth();
   const { isGuest } = useGuest();
   const { subscription } = useSubscription();
-  const [showCheckout, setShowCheckout] = useState(false);
-
-  const handleUpgrade = (tier: string) => {
-    if (tier === 'free') {
-      navigate('/login');
-      return;
-    }
+  // Founding pricing is a proposal only — checkout is not open, so no plan
+  // here starts a purchase. Every CTA goes to free sign-up.
+  const handleUpgrade = (_tier: string) => {
     if (authLoading) return;
-    if (!user || isGuest) {
-      navigate('/login');
-      return;
-    }
-    setShowCheckout(true);
+    navigate('/login');
   };
-
-  if (showCheckout) {
-    return (
-      <CheckoutFlow
-        onCancel={() => setShowCheckout(false)}
-        onSuccess={() => setShowCheckout(false)}
-      />
-    );
-  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-black via-purple-950 to-black text-white">
@@ -177,7 +159,7 @@ const UpgradePage = () => {
           <div className="max-w-5xl mx-auto">
             <div className="text-center mb-12">
               <h2 className="text-2xl sm:text-3xl font-bold text-white mb-3">Simple pricing</h2>
-              <p className="text-white/60">Start free. Upgrade when you're ready for the full picture.</p>
+              <p className="text-white/60">Start free today. Founding pricing below is a proposal — checkout is not open yet.</p>
             </div>
             <PricingTable
               onUpgrade={handleUpgrade}
