@@ -30,12 +30,30 @@
  * guest lists, and other people's emails are scrubbed/never read.
  * Preview first; duplicates dedupe here and merge server-side; the
  * Memory Review Queue guards canon. Provenance: import:<platform>.
+ * Lifecycle model: discovered -> planned/option -> RSVP/ticketed ->
+ * attended (confirmed) / skipped / missed. Multiple events the same day
+ * are normal and all kept. Only attended-confirmed past events become
+ * past stories; upcoming RSVP/ticketed become plan stories;
+ * discovered/option/interested/maybe/skipped/missed/cancelled never
+ * become lore entries (counted in the preview, with reasons).
  */
 
 import type { ImportLoreEntry } from './importLoreParse';
 import { parseCsv } from './linkedinHistoryParse';
 
+export type EventLifecycleStatus =
+  | 'discovered'
+  | 'planned'
+  | 'option'
+  | 'rsvp'
+  | 'ticketed'
+  | 'attended'
+  | 'skipped'
+  | 'missed'
+  | 'cancelled';
+
 export type PlatformEvent = {
+  status: EventLifecycleStatus;
   name: string;
   /** ISO calendar date, YYYY-MM-DD. */
   date: string;
@@ -52,6 +70,9 @@ export type EventParseResult = {
   entries: ImportLoreEntry[];
   pastCount: number;
   upcomingCount: number;
+  /** Discovered/option/skipped/missed/cancelled: previewed, never filed. */
+  excludedCount: number;
+  excluded: Array<{ name: string; date: string; status: EventLifecycleStatus }>;
   duplicateCount: number;
   rejected: Array<{ line: string; reason: string }>;
 };
@@ -292,6 +313,25 @@ function extractDate(text: string): { date: string; rest: string } | null {
   return null;
 }
 
+const STATUS_PATTERNS: Array<[EventLifecycleStatus, RegExp]> = [
+  ['cancelled', /\b(cancelled|canceled|refunded)\b/i],
+  ['skipped', /\b(skipped|skip|did ?n[o']t go|no[- ]?show)\b/i],
+  ['missed', /\b(missed|miss it|could ?n[o']t make it)\b/i],
+  ['attended', /\b(attended|went|checked[- ]?in|was there)\b/i],
+  ['option', /\b(option|interested|maybe|considering|waitlist(?:ed)?)\b/i],
+  ['discovered', /\b(discovered|found|saved|bookmarked)\b/i],
+  ['planned', /\b(planned|planning|going)\b/i],
+  ['rsvp', /\b(rsvp(?:'d|ed)?|registered|signed up)\b/i],
+  ['ticketed', /\b(ticket(?:s|ed)?|order confirmed|admission)\b/i],
+];
+
+export function detectEventStatus(text: string): EventLifecycleStatus | null {
+  for (const [status, pattern] of STATUS_PATTERNS) {
+    if (pattern.test(text)) return status;
+  }
+  return null;
+}
+
 function cleanField(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const cleaned = scrubEventFragment(value);
@@ -337,6 +377,7 @@ type RawEvent = {
   state?: string;
   /** Meetup group / Luma calendar / Partiful host — part of the chapter. */
   group?: string;
+  status?: string;
 };
 
 function rawFromJsonItem(item: unknown): RawEvent | null {
@@ -396,6 +437,7 @@ function rawFromJsonItem(item: unknown): RawEvent | null {
     state = state ?? (typeof address?.region === 'string' ? address.region : undefined);
   }
   const groupObj = (obj.group ?? obj.calendar ?? obj.host) as Record<string, unknown> | undefined;
+  const status = pick('status', 'rsvpStatus', 'attendance', 'state');
   const group =
     pick('groupName', 'calendarName', 'hostName') ??
     (typeof groupObj?.name === 'string' ? groupObj.name : undefined);
@@ -404,7 +446,7 @@ function rawFromJsonItem(item: unknown): RawEvent | null {
     (typeof obj.name === 'string' ? obj.name : undefined) ??
     (typeof nameObj?.text === 'string' ? nameObj.text : undefined);
   if (!name && !date) return null;
-  return { name, date, venue, city, state, group };
+  return { name, date, venue, city, state, group, status };
 }
 
 function collectRawEvents(node: unknown, out: RawEvent[], depth: number): void {
@@ -448,6 +490,8 @@ function rawFromJson(raw: string): RawEvent[] | null {
 function rawFromCsv(raw: string): RawEvent[] | null {
   const firstLine = raw.split(/\r?\n/, 1)[0] ?? '';
   if (!firstLine.includes(',')) return null;
+  // A pasted event line contains commas and a date; a CSV header does not.
+  if (extractDate(firstLine)) return null;
   if (!/\b(event|venue|date|artist|show)\b/i.test(firstLine)) return null;
   const rows = parseCsv(raw);
   if (rows.length === 0) return null;
@@ -465,6 +509,7 @@ function rawFromCsv(raw: string): RawEvent[] | null {
     city: field(row, [/^city/i]),
     state: field(row, [/^state/i]),
     group: field(row, [/group/i, /calendar/i, /host/i, /organizer/i]),
+    status: field(row, [/status/i, /rsvp/i, /attendance/i]),
   }));
   return raws.some((r) => r.name || r.date) ? raws : null;
 }
@@ -510,17 +555,21 @@ export function parseEventHistory(
         rejected.push({ line, reason: 'no recognisable event date — add the show date (e.g. 2025-06-14)' });
         continue;
       }
-      const { name, venue, city, state } = splitNameVenue(found.rest);
+      const lineStatus = detectEventStatus(line) ?? undefined;
+      const { name, venue, city, state } = splitNameVenue(
+        found.rest.replace(/\b(attended|went|checked[- ]?in|skipped|missed|cancelled|canceled|interested|maybe|option|discovered|planned|going|rsvp(?:'d|ed)?|ticketed)\b/gi, ' '),
+      );
       if (!name) {
         rejected.push({ line, reason: 'date found but no event name' });
         continue;
       }
-      candidates.push({ name, date: found.date, venue, city, state });
+      candidates.push({ name, date: found.date, venue, city, state, status: lineStatus });
     }
   }
 
   const seen = new Set<string>();
   const events: PlatformEvent[] = [];
+  const excluded: EventParseResult['excluded'] = [];
   let duplicateCount = 0;
   for (const candidate of candidates) {
     const name = cleanField(candidate.name);
@@ -547,15 +596,32 @@ export function parseEventHistory(
       continue;
     }
     seen.add(key);
-    events.push({
-      name,
-      date,
-      venue,
-      city,
-      state,
-      group,
-      when: date < todayIso ? 'past' : 'upcoming',
-    });
+    const when = date < todayIso ? 'past' : 'upcoming';
+    const detected = candidate.status ? detectEventStatus(candidate.status) : null;
+    // Default: a past ticket/RSVP list entry is treated as attended only
+    // for ticketed platforms; RSVP platforms stay honest (RSVP wording).
+    // Explicit discovered/option/skipped/missed/cancelled always wins.
+    const status: EventLifecycleStatus =
+      detected ??
+      (when === 'past'
+        ? platform.kind === 'ticketed'
+          ? 'attended'
+          : 'rsvp'
+        : platform.kind === 'ticketed'
+          ? 'ticketed'
+          : 'rsvp');
+    if (['discovered', 'option', 'skipped', 'missed', 'cancelled'].includes(status)) {
+      excluded.push({ name, date, status });
+      continue;
+    }
+    // A past event only becomes a story when attendance is confirmed
+    // (attended, or a held ticket on a ticketed platform). Past RSVP /
+    // planned entries are previewed as excluded, never filed as attended.
+    if (when === 'past' && status !== 'attended') {
+      excluded.push({ name, date, status });
+      continue;
+    }
+    events.push({ name, date, venue, city, state, group, status, when });
   }
 
   events.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
@@ -567,10 +633,10 @@ export function parseEventHistory(
     const withGroup = event.group ? ` (${event.group})` : '';
     const text =
       event.when === 'past'
-        ? platform.kind === 'ticketed'
-          ? `Went to ${event.name}${withGroup}${place ? ` at ${place}` : ''} on ${event.date}. (${platform.label} past event)`
-          : `RSVP'd to ${event.name}${withGroup}${place ? ` at ${place}` : ''} on ${event.date}. (${platform.label} past event; RSVP, attendance not verified)`
-        : platform.kind === 'ticketed'
+        ? `Went to ${event.name}${withGroup}${place ? ` at ${place}` : ''} on ${event.date}. (${platform.label} attended event)`
+        : event.status === 'planned'
+          ? `Planning to go to ${event.name}${withGroup}${place ? ` at ${place}` : ''} on ${event.date}. (${platform.label} planned event)`
+          : event.status === 'ticketed'
           ? `Has tickets to ${event.name}${withGroup}${place ? ` at ${place}` : ''} on ${event.date}. (${platform.label} upcoming event)`
           : `RSVP'd to ${event.name}${withGroup}${place ? ` at ${place}` : ''} on ${event.date}. (${platform.label} upcoming event)`;
     return { text, occurredAt: event.date, source: platform.source };
@@ -581,6 +647,8 @@ export function parseEventHistory(
     entries,
     pastCount: events.filter((e) => e.when === 'past').length,
     upcomingCount: events.filter((e) => e.when === 'upcoming').length,
+    excludedCount: excluded.length,
+    excluded: excluded.sort((a, b) => a.date.localeCompare(b.date)),
     duplicateCount,
     rejected,
   };
