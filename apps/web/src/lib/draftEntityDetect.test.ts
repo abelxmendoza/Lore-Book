@@ -62,4 +62,25 @@ describe('detectDraftEntitiesInText', () => {
     const drafts = detectDraftEntitiesInText('I met Mendoza yesterday', INDEX, []);
     expect(drafts.some((d) => d.name === 'Mendoza')).toBe(true);
   });
+
+  it('does not turn a sentence boundary into a person ("Portland. On …")', () => {
+    const drafts = detectDraftEntitiesInText(
+      'I moved to Portland. On Tuesday I started Project Aurora with Marcus.',
+      INDEX,
+      [],
+    );
+    expect(drafts.some((d) => d.name.includes('Portland.'))).toBe(false);
+    expect(drafts.some((d) => d.name === 'Portland On')).toBe(false);
+    expect(drafts.some((d) => d.type === 'character' && /portland/i.test(d.name))).toBe(false);
+  });
+
+  it('does not classify "Project Aurora" as a person', () => {
+    const drafts = detectDraftEntitiesInText(
+      'I started Project Aurora with Marcus in Portland.',
+      INDEX,
+      [],
+    );
+    expect(drafts.some((d) => d.type === 'character' && /aurora/i.test(d.name))).toBe(false);
+    expect(drafts.some((d) => d.name === 'Marcus' && d.type === 'character')).toBe(true);
+  });
 });

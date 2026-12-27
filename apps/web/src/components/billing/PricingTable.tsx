@@ -28,27 +28,30 @@ export const PLANS = [
     ],
   },
   {
-    id: 'pro',
-    name: 'Pro',
+    id: 'founding',
+    name: 'Founding Lorekeeper',
     icon: Sparkles,
     iconColor: 'text-primary',
     iconBg: 'bg-primary/15',
-    price: 20,
-    tagline: 'For people who talk to LoreBook every day.',
+    // Proposed founding price — checkout is not open yet, so this plan has
+    // no purchase action. Usage caps are not decided and are not promised
+    // here; they will be published before any checkout opens.
+    price: 10,
+    priceLabel: '$79/yr or $10/mo',
+    tagline: 'Proposed for the first 100 paying users. Not open yet — no card, no charge today.',
     highlight: true,
-    badge: 'Most popular',
-    cta: 'Start free trial',
+    badge: 'Proposed — not open yet',
+    cta: 'Start free instead',
     ctaStyle: 'bg-primary hover:bg-primary/90 text-white shadow-[0_0_20px_rgba(139,92,246,0.3)]',
     features: [
-      { text: 'Unlimited threads', included: true },
-      { text: 'Unlimited tracked characters', included: true },
+      { text: 'More threads & tracked characters (caps announced before checkout opens)', included: true },
       { text: 'Full memory — no date limit', included: true },
       { text: 'Relationship intelligence dashboard', included: true },
       { text: 'Biography generation (monthly)', included: true },
       { text: 'Memory search across all threads', included: true },
       { text: 'Chapter & arc auto-detection', included: true },
       { text: 'Weekly in-app digest', included: true },
-      { text: 'Data export (PDF / JSON)', included: true },
+      { text: 'Export & delete your lore — never paywalled', included: true },
       { text: 'Priority support', included: true },
     ],
   },
@@ -112,8 +115,10 @@ export const PricingTable = ({ onUpgrade, currentPlan = 'free' }: PricingTablePr
                 </div>
               ) : (
                 <div className="flex items-baseline gap-1">
-                  <span className="text-3xl font-bold text-white">${plan.price}</span>
-                  <span className="text-white/35 text-xs">/ mo</span>
+                  <span className="text-3xl font-bold text-white">
+                    {'priceLabel' in plan ? plan.priceLabel : `$${plan.price}`}
+                  </span>
+                  {!('priceLabel' in plan) && <span className="text-white/35 text-xs">/ mo</span>}
                 </div>
               )}
             </div>
@@ -155,7 +160,7 @@ export const PricingTable = ({ onUpgrade, currentPlan = 'free' }: PricingTablePr
     <div className="flex items-center justify-center gap-3">
       <div className="h-px flex-1 bg-white/6" />
       <p className="text-xs text-white/25 text-center px-4">
-        7-day free trial · No charge until it ends · Cancel anytime
+        Founding checkout is not open yet · No card required to start free · Caps published before any charge
       </p>
       <div className="h-px flex-1 bg-white/6" />
     </div>

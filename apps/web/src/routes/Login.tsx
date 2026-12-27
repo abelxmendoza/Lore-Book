@@ -424,8 +424,8 @@ export default function Login() {
                   <div>
                     <p className="text-sm font-semibold text-amber-300">Demo Mode</p>
                     <p className="text-xs text-white/45 mt-0.5 leading-relaxed">
-                      Explore the full app with sample data — no account needed.
-                      Chat uses a built-in sim; Google sign-in unlocks live AI.
+                      Explore with sample data (Demo) or a blank guest session — no account needed.
+                      Both use a built-in simulated chat, not live AI; sign-in unlocks live AI.
                     </p>
                   </div>
                 </div>
