@@ -59,12 +59,12 @@
 
 /* rain="in": Wisp comes apart into rain and sinks into the book. */
 .wisp-rain-in .wisp-soul { transform-box: fill-box; transform-origin: 50% 100%; animation: wisp-sink 1.8s ease-in forwards; }
-.wisp-rain-in .wisp-rain { animation: wisp-rain-fade 1.8s ease-in forwards; }
+.wisp-rain-in .wisp-rain { animation: wisp-rain-fade-in 1.8s ease-in forwards; }
 
 /* rain="out": rain streams up out of the book and becomes Wisp. */
 .wisp-rain-out .wisp-soul { transform-box: fill-box; transform-origin: 50% 100%; animation: wisp-rise 1.8s ease-out both; }
 .wisp-rain-out .wisp-rain-col { animation-name: wisp-rain-climb; }
-.wisp-rain-out .wisp-rain { animation: wisp-rain-fade 1.8s ease-out forwards; }
+.wisp-rain-out .wisp-rain { animation: wisp-rain-fade-out 1.8s ease-out forwards; }
 
 @keyframes wisp-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @keyframes wisp-thread-dash { to { stroke-dashoffset: -26; } }
@@ -91,7 +91,9 @@
 }
 @keyframes wisp-rain-fall { 0% { transform: translateY(-20px); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(96px); opacity: 0; } }
 @keyframes wisp-rain-climb { 0% { transform: translateY(96px); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(-20px); opacity: 0; } }
-@keyframes wisp-rain-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+/* Two names on purpose: switching rain="in" to "out" must restart the fade, not keep the finished one. */
+@keyframes wisp-rain-fade-in { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes wisp-rain-fade-out { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes wisp-sink {
   0% { transform: translateY(0) scale(1); opacity: 1; filter: none; }
   60% { opacity: 0.6; }
