@@ -8,7 +8,7 @@ import { useLoreKeeper } from '../../hooks/useLoreKeeper';
 import { fetchJson } from '../../lib/api';
 import { LINKEDIN_AGENT_PROMPT, LINKEDIN_EXPORT_URL, LINKEDIN_GOLDEN_PATH_STEPS } from '../../lib/linkedinGoldenPath';
 import { Button } from '../ui/button';
-import { Wisp } from '../Wisp';
+import { Wisp, WispEmoji } from '../Wisp';
 import { Textarea } from '../ui/textarea';
 import { FirstMemoryStep } from './FirstMemoryStep';
 import './OnboardingWizard.css';
@@ -104,7 +104,7 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
               <Wisp className="h-20 w-20" />
             </div>
             <h2 className="text-3xl font-bold bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">
-              Your story, kept by Wisp
+              Your story, kept by Wisp <WispEmoji />
             </h2>
             <p className="text-lg text-white/70 max-w-2xl mx-auto">
               LoreBook collects the life you have already lived — chats, email,

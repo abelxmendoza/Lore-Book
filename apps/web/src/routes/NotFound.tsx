@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { Home, Search, ArrowLeft } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Logo } from '../components/Logo';
-import { Wisp } from '../components/Wisp';
+import { Wisp, WispEmoji } from '../components/Wisp';
 
 export default function NotFound() {
   const navigate = useNavigate();
@@ -27,7 +27,7 @@ export default function NotFound() {
           </div>
           <h1 className="text-3xl font-bold text-white">Page Not Found</h1>
           <p className="text-lg text-white/70 max-w-md mx-auto">
-            Wisp looked through the record — this page doesn't exist or has been moved. Your lore is still safe.
+            <WispEmoji /> Wisp looked through the record — this page doesn't exist or has been moved. Your lore is still safe.
           </p>
         </div>
 

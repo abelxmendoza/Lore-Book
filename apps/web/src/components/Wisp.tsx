@@ -34,6 +34,21 @@ export type WispFace = 'kind' | 'logo';
 export type WispRain = 'in' | 'out';
 
 export const WISP_TAGLINE = 'Your soul in the machine';
+/** 👻 — Wisp's shorthand mark for text surfaces (headings, guide, empty states). */
+export const WISP_EMOJI = '👻';
+
+/**
+ * Decorative ghost emoji for Wisp in text. Always aria-hidden: nearby text
+ * already names Wisp, so screen readers should not announce "ghost" twice.
+ * Use sparingly — one per surface, never as a substitute for the Wisp mark.
+ */
+export function WispEmoji({ className }: { className?: string }) {
+  return (
+    <span aria-hidden="true" data-wisp-emoji className={className}>
+      {WISP_EMOJI}
+    </span>
+  );
+}
 export const WISP_ROLE = 'Wisp, the Lorekeeper';
 
 interface WispProps {

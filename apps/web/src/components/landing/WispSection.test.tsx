@@ -19,5 +19,7 @@ describe('WispSection', () => {
     expect(screen.getByText('Ready')).toBeInTheDocument();
     expect(screen.getByText('Keeping watch')).toBeInTheDocument();
     expect(screen.getByText(/same Wisp in onboarding/i)).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-wisp-emoji]').length).toBeGreaterThan(0);
+    document.querySelectorAll('[data-wisp-emoji]').forEach((el) => expect(el).toHaveAttribute('aria-hidden', 'true'));
   });
 });

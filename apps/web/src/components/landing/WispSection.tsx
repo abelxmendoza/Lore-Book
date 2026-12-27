@@ -1,6 +1,6 @@
 // © 2025 Abel Mendoza — Omega Technologies. All Rights Reserved.
 
-import { Wisp, type WispMood } from '../Wisp';
+import { Wisp, WispEmoji, type WispMood } from '../Wisp';
 
 /**
  * Wisp the Lorekeeper — LoreBook's mascot.
@@ -31,7 +31,7 @@ export function WispSection() {
 
           <div className="text-center sm:text-left">
             <p className="text-xs font-mono text-primary/80 uppercase tracking-widest mb-2">
-              Meet the mascot
+              <WispEmoji /> Meet the mascot
             </p>
             <h2 id="wisp-heading" className="text-3xl sm:text-4xl font-bold text-white mb-4">
               Wisp, the <span className="text-primary">Lorekeeper</span>
@@ -77,7 +77,7 @@ export function WispSection() {
         </div>
         <p className="mt-4 text-center text-xs text-white/40">
           You will meet the same Wisp in onboarding, imports, and empty corners of the app —
-          one ghost, keeping one record.
+          one ghost <WispEmoji />, keeping one record.
         </p>
       </div>
     </section>

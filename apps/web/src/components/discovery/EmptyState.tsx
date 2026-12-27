@@ -1,5 +1,5 @@
 import { Card, CardContent } from '../ui/card';
-import { Wisp } from '../Wisp';
+import { Wisp, WispEmoji } from '../Wisp';
 
 interface EmptyStateProps {
   title?: string;
@@ -18,7 +18,7 @@ export const EmptyState = ({
         {icon || (
           <div className="mb-4 flex flex-col items-center gap-1">
             <Wisp className="h-16 w-16" />
-            <span className="text-xs text-white/35">Wisp is keeping watch — nothing woven here yet</span>
+            <span className="text-xs text-white/35"><WispEmoji /> Wisp is keeping watch — nothing woven here yet</span>
           </div>
         )}
         <h3 className="text-base sm:text-lg font-semibold text-white/70 mb-2">{title}</h3>
