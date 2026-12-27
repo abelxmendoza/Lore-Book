@@ -328,9 +328,30 @@ export default function Features() {
                 'Lessons and values appear at the end of each life period',
                 'Tone options: neutral, reflective, dramatic, or mythic',
                 'Private by default — publish only when you choose to',
+                'Biography versions from your compiled chapters: full memoir outline, short bio, professional bio, family legacy, era chapter book, and timeline — each a draft you edit and approve, downloadable as Markdown or a PDF to print or keep (LoreBook does not print or ship a physical book)',
               ]}
               example="The period from 2022 to 2024 was shaped significantly by the relationship with Jordan. You were building your first company and falling in love at the same time — two arcs that overlapped and shaped each other. What the relationship left behind was more than memory."
               accentColor="from-amber-500/10 to-orange-900/20"
+            />
+          </div>
+        </section>
+
+        {/* ── DIGITAL TWIN (FUTURE) ── */}
+        <section className="py-16 px-4 sm:px-6 lg:px-8 bg-black/20">
+          <div className="max-w-5xl mx-auto">
+            <FeatureRow
+              pill="Digital Twin — Future Roadmap"
+              headline="One day, carry yourself further. Not today."
+              body="The long-term vision: collect your lore, weave it into chapters, print your biography, and carry yourself into every AI. A future step could be a consent-first digital twin — built, only if you choose, from photos, videos, face and body scans, and voice recordings you provide. That twin does not exist today. There is no photo-realistic avatar, no voice clone, and no face or body scanning in LoreBook right now, and nothing you upload today is used to train one."
+              bullets={[
+                'Future tense on purpose: this is a roadmap, not a feature you can turn on',
+                'Consent-first by design: each capture type (photo, video, face, body, voice) would need its own explicit opt-in',
+                'No training without explicit opt-in — your lore and media are never twin training data by default',
+                'You would choose who can interact with it, revoke access, and delete it; it would always be labeled as an AI twin, never passed off as you',
+                'Private by default, with inheritance only under rules you set in advance',
+              ]}
+              reverse
+              accentColor="from-cyan-500/10 to-blue-900/20"
             />
           </div>
         </section>

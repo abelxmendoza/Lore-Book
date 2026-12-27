@@ -10,6 +10,8 @@
 | Doc | What it covers |
 | --- | -------------- |
 | [living-memory-and-life-chronicle.md](product/living-memory-and-life-chronicle.md) | ChatGPT Memories/Chronicle → LoreBook Living Memory & Life Chronicle |
+| [biography-outputs.md](biography-outputs.md) | Biography versions of a compiled lorebook (memoir outline, short/professional/family bios, era book, timeline) — provenance-only drafts, Markdown/PDF |
+| [digital-twin-roadmap.md](digital-twin-roadmap.md) | Digital twin FUTURE roadmap + consent model (capture types, scopes, revocation, deletion, anti-impersonation, estate) — no twin exists today |
 
 ## Architecture
 
