@@ -129,6 +129,31 @@ export const Router = () => {
         }
       />
 
+      <Route
+        path="/about-you"
+        element={
+          <LazyRoute>
+            <ProtectedRoute access="authenticated"><App defaultSurface="about-you" /></ProtectedRoute>
+          </LazyRoute>
+        }
+      />
+      <Route
+        path="/recent"
+        element={
+          <LazyRoute>
+            <ProtectedRoute access="authenticated"><App defaultSurface="recent" /></ProtectedRoute>
+          </LazyRoute>
+        }
+      />
+      <Route
+        path="/review/*"
+        element={
+          <LazyRoute>
+            <ProtectedRoute access="authenticated"><App defaultSurface="review" /></ProtectedRoute>
+          </LazyRoute>
+        }
+      />
+
       {/* Feature routes mapped to surfaces */}
       <Route 
         path="/chat" 
@@ -367,8 +392,8 @@ export const Router = () => {
           </LazyRoute>
         }
       />
-      {/* Canonical: /discovery/continuity (same ContinuityDashboard). */}
-      <Route path="/continuity" element={<Navigate to="/discovery/continuity" replace />} />
+      {/* Canonical: /review/continuity (same ContinuityDashboard). */}
+      <Route path="/continuity" element={<Navigate to="/review/continuity" replace />} />
       {/* Canonical: Account Center Profile tab, Plan & Billing section. */}
       <Route path="/subscription" element={<Navigate to="/account?tab=profile" replace />} />
       {/* Canonical: /upgrade (has inbound links; /pricing was orphaned). */}

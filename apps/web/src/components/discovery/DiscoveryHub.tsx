@@ -1,5 +1,7 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { isDemoRuntimeActive } from '../../lib/demoRuntime';
+import { MOVED_DISCOVERY_PANELS } from '../../utils/navSections';
 import { DiscoveryLayout } from './DiscoveryLayout';
 import { DiscoveryOverview } from './DiscoveryOverview';
 import { LoadingSkeleton } from './LoadingSkeleton';
@@ -8,32 +10,14 @@ import { PanelBreadcrumb } from './PanelBreadcrumb';
 import { DiscoveryDevelopmentNotice } from './DiscoveryDevelopmentNotice';
 
 // Each panel is lazy-loaded — zero cost until its route is active.
-const SoulProfilePanel = lazy(() =>
-  import('./SoulProfilePanel').then(m => ({ default: m.SoulProfilePanel }))
-);
-const RevealedSelfPanel = lazy(() =>
-  import('./RevealedSelfPanel').then(m => ({ default: m.RevealedSelfPanel }))
-);
-const ContradictionsPanel = lazy(() =>
-  import('./ContradictionsPanel').then(m => ({ default: m.ContradictionsPanel }))
-);
-const IdentityPulsePanel = lazy(() =>
-  import('../identity/IdentityPulsePanel').then(m => ({ default: m.IdentityPulsePanel }))
-);
 const RelationshipsAnalyticsPanel = lazy(() =>
   import('./RelationshipsAnalyticsPanel').then(m => ({ default: m.RelationshipsAnalyticsPanel }))
 );
 const InsightsAndPredictionsPanel = lazy(() =>
   import('./InsightsAndPredictionsPanel').then(m => ({ default: m.InsightsAndPredictionsPanel }))
 );
-const ValuesAndHabitsPanel = lazy(() =>
-  import('./ValuesAndHabitsPanel').then(m => ({ default: m.ValuesAndHabitsPanel }))
-);
 const DecisionMemoryPanel = lazy(() =>
   import('./DecisionMemoryPanel').then(m => ({ default: m.DecisionMemoryPanel }))
-);
-const LifeArcPanel = lazy(() =>
-  import('./LifeArcPanel').then(m => ({ default: m.LifeArcPanel }))
 );
 const ShadowAnalyticsPanel = lazy(() =>
   import('./ShadowAnalyticsPanel').then(m => ({ default: m.ShadowAnalyticsPanel }))
@@ -49,15 +33,6 @@ const MemoryManagementPanel = lazy(() =>
 );
 const ImportLorePanel = lazy(() =>
   import('./ImportLorePanel').then(m => ({ default: m.ImportLorePanel }))
-);
-const MemoryReviewQueuePanel = lazy(() =>
-  import('./MemoryReviewQueuePanel').then(m => ({ default: m.MemoryReviewQueuePanel }))
-);
-const ContinuityDashboard = lazy(() =>
-  import('../continuity/ContinuityDashboard').then(m => ({ default: m.ContinuityDashboard }))
-);
-const CorrectionDashboard = lazy(() =>
-  import('../correction-dashboard/CorrectionDashboard').then(m => ({ default: m.CorrectionDashboard }))
 );
 const MemoryFadePanel = lazy(() =>
   import('./MemoryFadePanel').then(m => ({ default: m.MemoryFadePanel }))
@@ -76,9 +51,6 @@ const MemoryFabricPanel = lazy(() =>
 );
 const CharactersAnalyticsPanel = lazy(() =>
   import('./CharactersAnalyticsPanel').then(m => ({ default: m.CharactersAnalyticsPanel }))
-);
-const TruthSeekerPanel = lazy(() =>
-  import('./TruthSeekerPanel').then(m => ({ default: m.TruthSeekerPanel }))
 );
 const AnalyticsModuleRoute = lazy(() =>
   import('./AnalyticsModuleRoute').then(m => ({ default: m.AnalyticsModuleRoute }))
@@ -101,6 +73,13 @@ const Panel = ({ children }: { children: ReactNode }) => (
   </PanelBoundary>
 );
 
+/** Old hub links keep their query, and stay in the demo when opened there. */
+const MovedPanel = ({ to }: { to: string }) => {
+  const { search, hash } = useLocation();
+  const pathname = isDemoRuntimeActive() ? `/demo${to}` : to;
+  return <Navigate to={{ pathname, search, hash }} replace />;
+};
+
 export const DiscoveryHub = ({ onOpenAppSidebar }: { onOpenAppSidebar?: () => void } = {}) => (
   <DiscoveryLayout onOpenAppSidebar={onOpenAppSidebar}>
     <DiscoveryDevelopmentNotice />
@@ -109,16 +88,15 @@ export const DiscoveryHub = ({ onOpenAppSidebar }: { onOpenAppSidebar?: () => vo
         {/* Overview — the intelligence dashboard */}
         <Route index element={<DiscoveryOverview />} />
 
+        {/* Panels that moved into the main menu. Their components are unchanged. */}
+        {Object.entries(MOVED_DISCOVERY_PANELS).map(([segment, route]) => (
+          <Route key={segment} path={segment} element={<MovedPanel to={route} />} />
+        ))}
+
         {/* Insights panels */}
-        <Route path="soul-profile"         element={<Panel><SoulProfilePanel /></Panel>} />
-        <Route path="revealed-self"        element={<Panel><RevealedSelfPanel /></Panel>} />
-        <Route path="contradictions"       element={<Panel><ContradictionsPanel /></Panel>} />
-        <Route path="identity"             element={<Panel><IdentityPulsePanel /></Panel>} />
         <Route path="relationships"        element={<Panel><RelationshipsAnalyticsPanel /></Panel>} />
         <Route path="insights-predictions" element={<Panel><InsightsAndPredictionsPanel /></Panel>} />
-        <Route path="values-habits"        element={<Panel><ValuesAndHabitsPanel /></Panel>} />
         <Route path="decisions"            element={<Panel><DecisionMemoryPanel /></Panel>} />
-        <Route path="life-arc"             element={<Panel><LifeArcPanel /></Panel>} />
         <Route path="shadow"               element={<Panel><ShadowAnalyticsPanel /></Panel>} />
         <Route path="xp"                   element={<Panel><XpAnalyticsPanel /></Panel>} />
         <Route path="reactions-resilience" element={<Panel><ReactionsResiliencePanel /></Panel>} />
@@ -127,7 +105,6 @@ export const DiscoveryHub = ({ onOpenAppSidebar }: { onOpenAppSidebar?: () => vo
         <Route path="achievements"         element={<Panel><AchievementsPanel /></Panel>} />
         <Route path="characters"           element={<Panel><CharactersAnalyticsPanel /></Panel>} />
         <Route path="memory-fabric"        element={<Panel><MemoryFabricPanel /></Panel>} />
-        <Route path="truth-seeker"         element={<Panel><TruthSeekerPanel /></Panel>} />
         {/* Legacy analytics module keys → shared handler */}
         {/* Life Saga is the single canonical story-reading surface. */}
         <Route path="saga"                 element={<Navigate to="/saga" replace />} />
@@ -141,9 +118,6 @@ export const DiscoveryHub = ({ onOpenAppSidebar }: { onOpenAppSidebar?: () => vo
         <Route path="living-memory"        element={<Navigate to="/account?tab=memory" replace />} />
         <Route path="import-lore"          element={<Panel><ImportLorePanel /></Panel>} />
         <Route path="memory-management"    element={<Panel><MemoryManagementPanel /></Panel>} />
-        <Route path="memory-review"        element={<Panel><MemoryReviewQueuePanel /></Panel>} />
-        <Route path="continuity"           element={<Panel><ContinuityDashboard /></Panel>} />
-        <Route path="correction-dashboard" element={<Panel><CorrectionDashboard /></Panel>} />
         <Route path="memory-fade"          element={<Panel><MemoryFadePanel /></Panel>} />
         <Route path="knowledge-records"    element={<Panel><KnowledgeRecords /></Panel>} />
       </Routes>

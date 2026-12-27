@@ -15,6 +15,8 @@ import { logger } from '../../logger';
 import { supabaseAdmin } from '../supabaseClient';
 
 import {
+  CATEGORIES,
+  buildPersonalCategories,
   extractSignals,
   preferenceStanceSignals,
   confidenceFromEvidence,
@@ -27,6 +29,8 @@ import {
 const RECENT_DAYS = 30;
 const PRIOR_DAYS = 60; // the 30→90 day window
 const DAY_MS = 86_400_000;
+const MAX_REPORT_AGE_MS = DAY_MS; // also picks up edited and deleted entries
+const PAGE_SIZE = 1000; // Supabase returns at most this many rows per request
 const EVIDENCE_SAMPLE = 4; // supporting episodes returned per category in the report
 
 interface EpisodeRow { source: 'journal' | 'chat'; id: string; text: string; occurredAt: string | null; }
@@ -60,36 +64,111 @@ function snippetAround(text: string, term: string): string {
   return `${start > 0 ? '…' : ''}${text.slice(start, end).trim()}${end < text.length ? '…' : ''}`;
 }
 
+type Page = PromiseLike<{ data: unknown; error: unknown }>;
+
+/** Read every row, not only the first page. Throws, so a failed read is never taken for "no rows". */
+async function fetchAllRows<T>(page: (from: number, to: number) => Page): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await page(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    const batch = (data ?? []) as T[];
+    rows.push(...batch);
+    if (batch.length < PAGE_SIZE) return rows;
+  }
+}
+
 class RevealedPreferenceService {
+  /** One rebuild per user at a time: a rebuild deletes and re-inserts rows. */
+  private readonly rebuilding = new Map<string, Promise<RescanSummary>>();
+
   /** Load every episode (journal + the user's own chat messages). */
   private async loadEpisodes(userId: string): Promise<EpisodeRow[]> {
     const [journals, chats] = await Promise.all([
-      supabaseAdmin.from('journal_entries').select('id, content, date').eq('user_id', userId),
-      supabaseAdmin.from('chat_messages').select('id, content, created_at').eq('user_id', userId).eq('role', 'user'),
+      fetchAllRows<{ id: string; content: string | null; date: string | null }>((from, to) =>
+        supabaseAdmin.from('journal_entries').select('id, content, date')
+          .eq('user_id', userId).order('id').range(from, to)),
+      fetchAllRows<{ id: string; content: string | null; created_at: string | null }>((from, to) =>
+        supabaseAdmin.from('chat_messages').select('id, content, created_at')
+          .eq('user_id', userId).eq('role', 'user').order('id').range(from, to)),
     ]);
 
     const episodes: EpisodeRow[] = [];
-    for (const j of journals.data ?? []) {
+    for (const j of journals) {
       if (j.content) episodes.push({ source: 'journal', id: j.id, text: j.content, occurredAt: j.date ?? null });
     }
-    for (const c of chats.data ?? []) {
+    for (const c of chats) {
       if (c.content) episodes.push({ source: 'chat', id: c.id, text: c.content, occurredAt: c.created_at ?? null });
     }
     return episodes;
   }
 
+  /** Built-in topics plus the interests this person keeps coming back to. */
+  private async loadCategories(userId: string) {
+    const { data, error } = await supabaseAdmin
+      .from('interests')
+      .select('interest_name')
+      .eq('user_id', userId)
+      .gte('mention_count', 2)
+      .order('mention_count', { ascending: false })
+      .limit(200);
+    if (error) {
+      logger.warn({ err: error, userId }, 'RevealedPreference: interests unavailable, using built-in topics');
+      return CATEGORIES;
+    }
+    const names = (data ?? []).map((row) => String(row.interest_name ?? ''));
+    return [...CATEGORIES, ...buildPersonalCategories(names)];
+  }
+
+  /** True when something was written after the last rebuild, or it is over a day old. */
+  private async isStale(userId: string): Promise<boolean> {
+    const newest = (table: string, column: string) =>
+      supabaseAdmin.from(table).select(column).eq('user_id', userId).order(column, { ascending: false }).limit(1);
+    const [built, entry, message] = await Promise.all([
+      newest('preference_signals', 'updated_at'),
+      newest('journal_entries', 'created_at'),
+      newest('chat_messages', 'created_at').eq('role', 'user'),
+    ]);
+    const error = built.error ?? entry.error ?? message.error;
+    if (error) throw error;
+    const at = (rows: unknown, column: string) =>
+      Date.parse((rows as Array<Record<string, string>> | null)?.[0]?.[column] ?? '') || 0;
+    const builtAt = at(built.data, 'updated_at');
+    const writtenAt = Math.max(at(entry.data, 'created_at'), at(message.data, 'created_at'));
+    if (builtAt === 0) return writtenAt > 0;
+    return writtenAt > builtAt || Date.now() - builtAt > MAX_REPORT_AGE_MS;
+  }
+
+  /** The report, rebuilt first when new entries have arrived since the last one. */
+  async getFreshRevealedSelf(userId: string): Promise<RevealedSelfReport> {
+    try {
+      if (await this.isStale(userId)) await this.rescan(userId);
+    } catch (err) {
+      logger.warn({ err, userId }, 'RevealedPreference: refresh failed, serving the last report');
+    }
+    return this.getRevealedSelf(userId);
+  }
+
+  rescan(userId: string): Promise<RescanSummary> {
+    const running = this.rebuilding.get(userId);
+    if (running) return running;
+    const rebuild = this.rebuild(userId).finally(() => this.rebuilding.delete(userId));
+    this.rebuilding.set(userId, rebuild);
+    return rebuild;
+  }
+
   /** Full rebuild of a user's revealed-preference signals from their episodes. */
-  async rescan(userId: string): Promise<RescanSummary> {
-    const episodes = await this.loadEpisodes(userId);
+  private async rebuild(userId: string): Promise<RescanSummary> {
+    const [episodes, categoriesToMatch] = await Promise.all([this.loadEpisodes(userId), this.loadCategories(userId)]);
     const now = Date.now();
     const aggByCategory = new Map<string, CategoryAgg>();
 
     for (const ep of episodes) {
-      const matches = extractSignals(ep.text);
+      const matches = extractSignals(ep.text, categoriesToMatch);
       // Additively fold in deterministic like/dislike stances the coarse STATED_CUE
       // misses, deduped against what extractSignals already found for this episode.
       const present = new Set(matches.map((m) => `${m.categoryKey}:${m.signalType}`));
-      for (const sm of preferenceStanceSignals(ep.text)) {
+      for (const sm of preferenceStanceSignals(ep.text, categoriesToMatch)) {
         const k = `${sm.categoryKey}:${sm.signalType}`;
         if (!present.has(k)) {
           present.add(k);
@@ -138,7 +217,8 @@ class RevealedPreferenceService {
     const totalRevealed = categories.reduce((s, c) => s + c.revealedCount, 0);
 
     // Wipe + rebuild (idempotent, drift-free). Evidence cascades on signal delete.
-    await supabaseAdmin.from('preference_signals').delete().eq('user_id', userId);
+    const { error: clearErr } = await supabaseAdmin.from('preference_signals').delete().eq('user_id', userId);
+    if (clearErr) throw clearErr;
 
     const nowIso = new Date().toISOString();
     if (categories.length > 0) {
@@ -188,8 +268,8 @@ class RevealedPreferenceService {
           });
         }
       }
-      if (evidenceRows.length > 0) {
-        const { error: evErr } = await supabaseAdmin.from('preference_evidence').insert(evidenceRows);
+      for (let i = 0; i < evidenceRows.length; i += PAGE_SIZE) {
+        const { error: evErr } = await supabaseAdmin.from('preference_evidence').insert(evidenceRows.slice(i, i + PAGE_SIZE));
         if (evErr) {
           logger.error({ err: evErr, userId }, 'RevealedPreference: evidence insert failed');
           throw evErr;
@@ -210,23 +290,26 @@ class RevealedPreferenceService {
 
   /** Build the "Revealed Self" report from stored signals (no recompute). */
   async getRevealedSelf(userId: string): Promise<RevealedSelfReport> {
-    const { data: signals } = await supabaseAdmin
+    const { data: signals, error: signalsErr } = await supabaseAdmin
       .from('preference_signals').select('*').eq('user_id', userId);
+    if (signalsErr) throw signalsErr;
 
     const rows = (signals ?? []) as SignalRow[];
     if (rows.length === 0) {
       return { generatedAt: new Date().toISOString(), hasData: false, totals: { stated: 0, revealed: 0, categories: 0 }, sections: emptySections(), categories: [] };
     }
 
-    // Evidence samples (one query, grouped) — avoids N+1.
-    const { data: evidence } = await supabaseAdmin
-      .from('preference_evidence')
-      .select('signal_id, signal_type, source, source_id, snippet, occurred_at')
-      .eq('user_id', userId)
-      .order('occurred_at', { ascending: false });
+    // Evidence samples, newest first and grouped here — avoids N+1.
+    const evidence = await fetchAllRows<RawEvidence>((from, to) =>
+      supabaseAdmin.from('preference_evidence')
+        .select('signal_id, signal_type, source, source_id, snippet, occurred_at')
+        .eq('user_id', userId)
+        .order('occurred_at', { ascending: false, nullsFirst: false })
+        .order('id')
+        .range(from, to));
 
     const evBySignal = new Map<string, EvidenceItem[]>();
-    for (const e of (evidence ?? []) as RawEvidence[]) {
+    for (const e of evidence) {
       const sigId = e.signal_id;
       if (!sigId) continue;
       const list = evBySignal.get(sigId) ?? [];
@@ -260,7 +343,7 @@ class RevealedPreferenceService {
     };
 
     return {
-      generatedAt: new Date().toISOString(), hasData: true,
+      generatedAt: rows.reduce((latest, r) => (r.updated_at > latest ? r.updated_at : latest), ''), hasData: true,
       totals: { stated: totalStated, revealed: totalRevealed, categories: cats.length },
       sections, categories: cats,
     };
@@ -285,7 +368,7 @@ interface SignalRow {
   id: string; type: PreferenceType; category_key: string; label: string;
   stated_count: number; revealed_count: number; disliked_count?: number; evidence_count: number; confidence: number;
   stated_share: number; revealed_share: number; alignment_score: number | null; alignment_label: string | null;
-  trend: number; recent_revealed: number; prior_revealed: number;
+  trend: number; recent_revealed: number; prior_revealed: number; updated_at: string;
 }
 interface RawEvidence { signal_id?: string; signal_type: SignalType; source: 'journal' | 'chat'; source_id: string; snippet: string; occurred_at: string | null; matched_term?: string; }
 export interface EvidenceItem { signalType: SignalType; source: 'journal' | 'chat'; sourceId: string; snippet: string; occurredAt: string | null; matchedTerm?: string; }

@@ -92,6 +92,22 @@ function Section({ title, children }: { title?: string; children: React.ReactNod
   );
 }
 
+function LinkRow({ label, hint, onClick }: { label: string; hint: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-white/[0.05]"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-white">{label}</span>
+        <span className="block text-xs text-white/50">{hint}</span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-white/40" aria-hidden="true" />
+    </button>
+  );
+}
+
 // ── Main component ────────────────────────────────────────────────────────────
 
 export default function AccountCenter() {
@@ -612,6 +628,13 @@ export default function AccountCenter() {
                       )}
                     </Section>
 
+                    <Section title="Help & security">
+                      <div className="space-y-1">
+                        <LinkRow label="User guide" hint="How each part of LoreBook works." onClick={() => navigate('/guide')} />
+                        <LinkRow label="Privacy & security" hint="How your memories are protected." onClick={() => navigate('/security')} />
+                      </div>
+                    </Section>
+
                     {/* Plan & billing (absorbed the old Subscription tab) */}
                     <div>
                       <h3 className="text-sm font-semibold uppercase tracking-[0.5px] text-white/50 mb-3">Plan & Billing</h3>
@@ -632,7 +655,7 @@ export default function AccountCenter() {
 
                     <Section title="Import Your Lore">
                       <ChatGPTLoreMigration
-                        onOpenMemoryReview={() => navigate('/discovery/memory-review')}
+                        onOpenMemoryReview={() => navigate('/review')}
                       />
                       <button
                         type="button"
@@ -643,6 +666,12 @@ export default function AccountCenter() {
                         More import options (bulk transfer from another AI or your notes)
                       </button>
                     </Section>
+
+                    {authority?.canUseHivemind && (
+                      <Section title="Hivemind">
+                        <LinkRow label="Open Hivemind" hint="The memory your connected AIs share." onClick={() => navigate('/hivemind')} />
+                      </Section>
+                    )}
 
                     {userIsAdmin && (
                     <>
@@ -769,6 +798,13 @@ export default function AccountCenter() {
                         onRefresh={async () => { const data = await fetchActivityLogs().catch(() => null); if (data) setActivityLogs(data); }}
                         onLogEvent={async (_action: string) => {}}
                       />
+                    </Section>
+
+                    <Section title="Look closer">
+                      <div className="space-y-1">
+                        <LinkRow label="Knowledge records" hint="Everything LoreBook has stored as knowledge." onClick={() => navigate('/what-ai-knows')} />
+                        <LinkRow label="Entity maintenance" hint="Merge duplicates and settle naming conflicts." onClick={() => navigate('/entities')} />
+                      </div>
                     </Section>
 
                     {/* Delete account — honest scope */}

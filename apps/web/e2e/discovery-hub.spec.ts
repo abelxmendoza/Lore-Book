@@ -43,14 +43,15 @@ test.describe('Discovery Hub — panels and navigation', () => {
     await expect(page.getByRole('button', { name: /continuity intelligence/i })).toBeVisible();
   });
 
-  test('navigates to soul profile panel', async ({ page }) => {
+  test('soul profile moved to About you', async ({ page }) => {
     await openPanelFromOverview(page, /soul profile/i);
-    await expect(page).toHaveURL(/\/discovery\/soul-profile/);
+    await expect(page).toHaveURL(/\/about-you/);
+    await expect(page.getByTestId('about-you')).toBeVisible();
   });
 
-  test('navigates to life arc panel', async ({ page }) => {
+  test('recent moments moved under Home', async ({ page }) => {
     await openPanelFromOverview(page, /recent moments|life arc/i);
-    await expect(page).toHaveURL(/\/discovery\/life-arc/);
+    await expect(page).toHaveURL(/\/recent/);
   });
 
   test('navigates to continuity dashboard with mock data', async ({ page }) => {

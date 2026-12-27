@@ -1,6 +1,6 @@
 /**
  * Revealed Preference Engine API.
- *   GET  /api/revealed-self                  — the Revealed Self report (lazily scans on first use)
+ *   GET  /api/revealed-self                  — the Revealed Self report (rebuilt when new entries arrive)
  *   POST /api/revealed-self/rescan           — force a fresh rebuild from episodes
  *   GET  /api/revealed-self/signal/:id/evidence — full provenance for one signal
  */
@@ -16,13 +16,8 @@ const router = Router();
 router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   const userId = req.user!.id;
   try {
-    let report = await revealedPreferenceService.getRevealedSelf(userId);
-    // First visit (or explicit ?rescan=true): build it now so the panel is never empty
-    // for a user who actually has episodes.
-    if (!report.hasData || req.query.rescan === 'true') {
-      await revealedPreferenceService.rescan(userId);
-      report = await revealedPreferenceService.getRevealedSelf(userId);
-    }
+    if (req.query.rescan === 'true') await revealedPreferenceService.rescan(userId);
+    const report = await revealedPreferenceService.getFreshRevealedSelf(userId);
     return res.json(report);
   } catch (error) {
     logger.error({ err: error, userId }, 'Failed to build revealed-self report');

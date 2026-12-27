@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BookMarked, CalendarDays, MessageSquareText, Search, Sparkles, Users, BookOpen, MapPin, Compass, Settings, UserCog, HelpCircle, Images, Eye, Hash, Building2, Zap, X, Heart, Target, ExternalLink, Briefcase, TreePine, FileText, Shield, ChevronRight, Anchor, Clock3, BrainCircuit } from 'lucide-react';
+import { BookMarked, BookOpen, BrainCircuit, Briefcase, CalendarDays, ChevronRight, ClipboardCheck, ExternalLink, FileText, Home, MapPin, MessageSquareText, Settings, Shield, Sparkles, UserCog, Users, X, Zap, type LucideIcon } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 
 import { Logo } from './Logo';
@@ -12,15 +12,28 @@ import { useAccountAuthority } from '../hooks/useAccountAuthority';
 import { canAccessAdmin } from '../middleware/roleGuard';
 import { cn } from '../lib/cn';
 import { isDemoRuntimeActive, clearDemoSession } from '../lib/demoRuntime';
-import { lorebookEditUrl } from '../lib/lorebookLibrary';
 import { UserAvatarButton } from './UserAvatarButton';
 
-import { surfaceToRoute, type SurfaceKey } from '../utils/routeMapping';
+import { NAV_SECTIONS, getNavSection, type NavSectionId } from '../utils/navSections';
+import type { SurfaceKey } from '../utils/routeMapping';
 import { useEntityCounts } from '../hooks/useEntityCounts';
+
+const SECTION_ICONS: Record<NavSectionId, LucideIcon> = {
+  home: Home,
+  chat: MessageSquareText,
+  people: Users,
+  places: MapPin,
+  timeline: CalendarDays,
+  work: Briefcase,
+  lorebooks: BookMarked,
+  files: FileText,
+  review: ClipboardCheck,
+  connected: BrainCircuit,
+  account: UserCog,
+};
 
 interface SidebarProps {
   activeSurface?: SurfaceKey;
-  onSurfaceChange?: (surface: SurfaceKey) => void;
   onToggleDevMode?: () => void;
   devModeEnabled?: boolean;
   isMobileDrawerOpen?: boolean;
@@ -29,7 +42,6 @@ interface SidebarProps {
 
 const SidebarContent = ({
   activeSurface,
-  onSurfaceChange,
   onToggleDevMode,
   devModeEnabled,
   onMobileDrawerClose
@@ -45,30 +57,16 @@ const SidebarContent = ({
   const { authority, loading: authorityLoading } = useAccountAuthority();
   const counts = useEntityCounts(user?.id ?? (demoRuntime ? 'demo' : isGuest ? 'guest' : 'anonymous'));
   const userIsAdmin = showRealAccount && canAccessAdmin(authority);
-  const userCanUseHivemind = showRealAccount && authority?.canUseHivemind === true;
-  const runtimeRoute = (route: string) => demoRuntime ? `/demo${route}` : route;
 
-  const handleSurfaceChange = (surface: SurfaceKey) => {
-    const route = surfaceToRoute[surface];
-    if (route) {
-      navigate(runtimeRoute(route));
-    }
-    onSurfaceChange?.(surface);
-    // Close mobile drawer when navigating
+  const activeSectionId = getNavSection(activeSurface)?.id;
+  // Account pages need a real account; the demo has none to show.
+  const sections = demoRuntime
+    ? NAV_SECTIONS.filter((section) => section.id !== 'connected' && section.id !== 'account')
+    : NAV_SECTIONS;
+
+  const goTo = (route: string) => {
+    navigate(demoRuntime ? `/demo${route}` : route);
     onMobileDrawerClose?.();
-  };
-
-  const openLorebookEditor = () => {
-    // The public/sample demo's canonical editor is the fully populated demo-1
-    // interface. Bare /memoir waits for readiness/default resolution and can
-    // flash the gate or select a different generated core edition.
-    if (demoRuntime) {
-      navigate(lorebookEditUrl('demo-1'));
-      onSurfaceChange?.('memoir');
-      onMobileDrawerClose?.();
-      return;
-    }
-    handleSurfaceChange('memoir');
   };
 
   const isActiveRoute = (path: string) => {
@@ -85,7 +83,7 @@ const SidebarContent = ({
           {/* Logo — clicking returns to Home dashboard */}
           <button
             type="button"
-            onClick={() => handleSurfaceChange('home')}
+            onClick={() => goTo('/home')}
             className="block w-full text-left hover:opacity-80 transition-opacity"
             aria-label="Go to home"
           >
@@ -99,436 +97,33 @@ const SidebarContent = ({
           </div>
         </div>
         <div className="mt-8 space-y-2">
-          {/* 0. Home — dashboard overview */}
-          <button
-            type="button"
-            onClick={() => handleSurfaceChange('home')}
-            aria-label="Go to home dashboard"
-            aria-current={activeSurface === 'home' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'home'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <BookMarked className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-            <span className="flex-1 text-left">Home</span>
-          </button>
-
-          {/* 1. Chat — main feature: accent bar + tagline */}
-          <button
-            onClick={() => handleSurfaceChange('chat')}
-            aria-label="Open chat interface"
-            aria-current={activeSurface === 'chat' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border border-l-4 px-3 py-2.5 text-left transition",
-              activeSurface === 'chat'
-                ? "border-primary border-l-primary bg-primary/15 text-white"
-                : "border-transparent border-l-primary bg-primary/5 text-white/90 hover:bg-primary/10"
-            )}
-          >
-            <MessageSquareText className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-            <div className="flex-1 min-w-0">
-              <span className="block text-sm font-medium">Chat</span>
-              <span className="block text-xs text-primary/80 mt-0.5">Your story starts here</span>
-            </div>
-          </button>
-
-          {/* 2. Your Lore — every lore surface stays reachable, grouped */}
-          <p className="mt-5 mb-1 text-sm font-bold uppercase tracking-wider text-white/70 px-1" data-testid="sidebar-section-your-lore">Your Lore</p>
-          <p className="mt-2 mb-1.5 text-xs font-semibold uppercase tracking-wider text-white/40 px-1">Focus on…</p>
-          <button
-            type="button"
-            onClick={() => handleSurfaceChange('characters')}
-            aria-label="Open characters view"
-            aria-current={activeSurface === 'characters' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'characters'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <Users className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-            <span className="flex-1 text-left">Characters</span>
-            {counts && counts.characters > 0 && (
-              <span className="ml-auto text-xs text-white/40 bg-white/8 rounded-full px-1.5 py-0.5 leading-none">{counts.characters}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSurfaceChange('family')}
-            aria-label="Open family view"
-            aria-current={activeSurface === 'family' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'family'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <TreePine className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-            <span className="flex-1 text-left">Family</span>
-            {counts && counts.family > 0 && (
-              <span className="ml-auto text-xs text-white/40 bg-white/8 rounded-full px-1.5 py-0.5 leading-none">{counts.family}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSurfaceChange('love')}
-            aria-label="Open love and relationships"
-            aria-current={activeSurface === 'love' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'love'
-                ? 'border-pink-500 bg-pink-500/10 text-white'
-                : 'border-transparent text-white/70 hover:border-pink-500 hover:bg-pink-500/10'
-            )}
-          >
-            <Heart className="h-4 w-4 text-pink-400 shrink-0" aria-hidden="true" />
-            <span className="flex-1 text-left">Dating & Romance</span>
-            {counts && counts.romantic > 0 && (
-              <span className="ml-auto text-xs text-white/40 bg-white/8 rounded-full px-1.5 py-0.5 leading-none">{counts.romantic}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSurfaceChange('organizations')}
-            aria-label="Open groups view"
-            aria-current={activeSurface === 'organizations' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'organizations'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <Building2 className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-            <span className="flex-1 text-left">Groups</span>
-            {counts && counts.organizations > 0 && (
-              <span className="ml-auto text-xs text-white/40 bg-white/8 rounded-full px-1.5 py-0.5 leading-none">{counts.organizations}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSurfaceChange('locations')}
-            aria-label="Open locations view"
-            aria-current={activeSurface === 'locations' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'locations'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <MapPin className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-            <span className="flex-1 text-left">Locations</span>
-            {counts && counts.locations > 0 && (
-              <span className="ml-auto text-xs text-white/40 bg-white/8 rounded-full px-1.5 py-0.5 leading-none">{counts.locations}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSurfaceChange('events')}
-            aria-label="Open life log"
-            aria-current={activeSurface === 'events' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'events'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <Sparkles className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-            <span className="flex-1 text-left">Life Log</span>
-            {counts && counts.events > 0 && (
-              <span className="ml-auto text-xs text-white/40 bg-white/8 rounded-full px-1.5 py-0.5 leading-none">{counts.events}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSurfaceChange('projects')}
-            aria-label="Open projects view"
-            aria-current={activeSurface === 'projects' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'projects'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <Briefcase className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-            <span className="flex-1 text-left">Projects</span>
-            {counts && counts.projects > 0 && (
-              <span className="ml-auto text-xs text-white/40 bg-white/8 rounded-full px-1.5 py-0.5 leading-none">{counts.projects}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSurfaceChange('skills')}
-            aria-label="Open skills view"
-            aria-current={activeSurface === 'skills' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'skills'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <Zap className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-            <span className="flex-1 text-left">Skills</span>
-            {counts && counts.skills > 0 && (
-              <span className="ml-auto text-xs text-white/40 bg-white/8 rounded-full px-1.5 py-0.5 leading-none">{counts.skills}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSurfaceChange('anchors')}
-            aria-label="Open narrative anchors"
-            aria-current={activeSurface === 'anchors' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'anchors'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <Anchor className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-            <span className="flex-1 text-left">Narrative Anchors</span>
-            {counts && counts.anchors > 0 && (
-              <span className="ml-auto text-xs text-white/40 bg-white/8 rounded-full px-1.5 py-0.5 leading-none">{counts.anchors}</span>
-            )}
-          </button>
-
-          {/* 3. Beliefs & evidence */}
-          <p className="mt-4 mb-1.5 text-xs font-semibold uppercase tracking-wider text-white/40 px-1">Beliefs &amp; evidence</p>
-          <button
-            onClick={() => handleSurfaceChange('perceptions')}
-            aria-label="Open perceptions and claims"
-            aria-current={activeSurface === 'perceptions' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'perceptions'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <Eye className="h-4 w-4 text-primary" aria-hidden="true" />
-            Perceptions &amp; Claims
-          </button>
-
-          {/* 4. Explore your story */}
-          <p className="mt-4 mb-1.5 text-xs font-semibold uppercase tracking-wider text-white/40 px-1">Explore your story</p>
-          <button
-            onClick={() => handleSurfaceChange('quests')}
-            aria-label="Open quests"
-            aria-current={activeSurface === 'quests' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'quests'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <Target className="h-4 w-4 text-primary" aria-hidden="true" />
-            Quests
-          </button>
-          <button
-            onClick={() => {
-              navigate('/timeline');
-              onSurfaceChange?.('timeline');
-              onMobileDrawerClose?.();
-            }}
-            aria-label="Open timeline view"
-            aria-current={activeSurface === 'timeline' && !location.search.includes('view=library') ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'timeline' && !location.search.includes('view=library')
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <CalendarDays className="h-4 w-4 text-primary" aria-hidden="true" />
-            <span className="flex-1 text-left">Omni Timeline</span>
-          </button>
-          <button
-            onClick={() => {
-              navigate('/timeline?view=library');
-              onSurfaceChange?.('timeline');
-              onMobileDrawerClose?.();
-            }}
-            aria-label="Open Timelines Library"
-            aria-current={activeSurface === 'timeline' && location.search.includes('view=library') ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border pl-8 pr-3 py-2 text-sm transition",
-              activeSurface === 'timeline' && location.search.includes('view=library')
-                ? 'border-cyan-500/50 bg-cyan-500/10 text-white'
-                : 'border-transparent text-white/60 hover:border-cyan-500/40 hover:bg-cyan-500/10 hover:text-white/85'
-            )}
-            data-testid="sidebar-timelines-library"
-          >
-            <Clock3 className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
-            <span className="flex-1 text-left">Timelines Library</span>
-          </button>
-          <button
-            onClick={() => handleSurfaceChange('saga')}
-            aria-label="Open life saga"
-            aria-current={activeSurface === 'saga' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'saga'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
-            Life Saga
-          </button>
-          <button
-            onClick={() => handleSurfaceChange('documents')}
-            aria-label="Open documents library"
-            aria-current={activeSurface === 'documents' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'documents'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
-            Documents
-          </button>
-          <button
-            onClick={() => handleSurfaceChange('gaps')}
-            aria-label="Open knowledge gaps and coverage"
-            aria-current={activeSurface === 'gaps' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'gaps'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <HelpCircle className="h-4 w-4 text-primary" aria-hidden="true" />
-            Knowledge Gaps
-          </button>
-          <button
-            onClick={() => handleSurfaceChange('discovery')}
-            aria-label="Open discovery hub"
-            aria-current={activeSurface === 'discovery' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'discovery'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <Compass className="h-4 w-4 text-primary" aria-hidden="true" />
-            Discovery Hub
-          </button>
-
-          {/* 5. Your content */}
-          <p className="mt-4 mb-1.5 text-xs font-semibold uppercase tracking-wider text-white/40 px-1">Your content</p>
-          <button
-            onClick={() => {
-              navigate('/lorebook/library');
-              onSurfaceChange?.('lorebook');
-              onMobileDrawerClose?.();
-            }}
-            aria-label="Open LoreBooks library"
-            aria-current={activeSurface === 'lorebook' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-sm font-bold transition",
-              activeSurface === 'lorebook'
-                ? 'border-primary bg-primary/20 text-white shadow-lg shadow-primary/20'
-                : 'border-primary/50 bg-primary/5 text-white hover:border-primary hover:bg-primary/15 hover:shadow-md hover:shadow-primary/10'
-            )}
-          >
-            <BookMarked className="h-5 w-5 text-primary shrink-0" aria-hidden="true" />
-            LoreBooks
-          </button>
-          <button
-            onClick={() => {
-              navigate('/lorebook');
-              onSurfaceChange?.('lorebook');
-              onMobileDrawerClose?.();
-            }}
-            aria-label="Create a new lorebook"
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-sm transition ml-3",
-              location.pathname === '/lorebook' && !location.search.includes('book=')
-                ? 'border-primary/40 bg-primary/10 text-white'
-                : 'border-transparent text-white/50 hover:border-primary/30 hover:text-white/80 hover:bg-primary/5'
-            )}
-          >
-            <Sparkles className="h-3.5 w-3.5 text-primary/70 shrink-0" aria-hidden="true" />
-            Create
-          </button>
-          <button
-            onClick={openLorebookEditor}
-            aria-label="Open lorebook editor"
-            aria-current={activeSurface === 'memoir' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-sm transition ml-3",
-              activeSurface === 'memoir'
-                ? 'border-primary/40 bg-primary/10 text-white'
-                : 'border-transparent text-white/50 hover:border-primary/30 hover:text-white/80 hover:bg-primary/5'
-            )}
-          >
-            <BookOpen className="h-3.5 w-3.5 text-primary/70 shrink-0" aria-hidden="true" />
-            Editor
-          </button>
-          <button
-            onClick={() => handleSurfaceChange('photos')}
-            aria-label="Open photo album"
-            aria-current={activeSurface === 'photos' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'photos'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <Images className="h-4 w-4 text-primary" aria-hidden="true" />
-            Photo Album
-          </button>
-
-          {/* 6. Data */}
-          <p className="mt-4 mb-1.5 text-xs font-semibold uppercase tracking-wider text-white/40 px-1">Data</p>
-          <button
-            onClick={() => handleSurfaceChange('entities')}
-            aria-label="Open entity resolution"
-            aria-current={activeSurface === 'entities' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'entities'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <Hash className="h-4 w-4 text-primary" aria-hidden="true" />
-            Entities
-          </button>
-
-          {userCanUseHivemind && (
-            <button
-              type="button"
-              onClick={() => { navigate('/hivemind'); onMobileDrawerClose?.(); }}
-              aria-label="Open Hivemind"
-              aria-current={isActiveRoute('/hivemind') ? 'page' : undefined}
-              data-testid="sidebar-hivemind"
-              className={cn(
-                "mt-1 flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-                isActiveRoute('/hivemind')
-                  ? 'border-primary bg-primary/10 text-white'
-                  : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-              )}
-            >
-              <BrainCircuit className="h-4 w-4 text-primary" aria-hidden="true" />
-              Hivemind
-            </button>
-          )}
+          {/* One entry per question; pages that share it switch with SectionTabs. */}
+          {sections.map((section) => {
+            const Icon = SECTION_ICONS[section.id];
+            const active = section.id === activeSectionId;
+            const count = section.count && counts ? counts[section.count] : 0;
+            return (
+              <button
+                key={section.id}
+                type="button"
+                onClick={() => goTo(section.route)}
+                aria-current={active ? 'page' : undefined}
+                data-testid={`sidebar-${section.id}`}
+                className={cn(
+                  "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
+                  active
+                    ? 'border-primary bg-primary/10 text-white'
+                    : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
+                )}
+              >
+                <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <span className="flex-1 text-left">{section.label}</span>
+                {count > 0 && (
+                  <span className="text-xs text-white/50 bg-white/8 rounded-full px-1.5 py-0.5 leading-none">{count}</span>
+                )}
+              </button>
+            );
+          })}
 
           {/* Admin platform tools — the Admin Console entry remains in the sticky footer. */}
           {userIsAdmin && (
@@ -574,53 +169,6 @@ const SidebarContent = ({
             </div>
           )}
 
-          {/* 7. Account & help — one door: Account Center holds subscription,
-              privacy, integrations, data/export tabs. */}
-          <p className="mt-5 mb-1.5 text-sm font-bold uppercase tracking-wider text-white/70 px-1" data-testid="sidebar-section-connected">Connected AIs</p>
-          <button
-            onClick={() => { navigate(runtimeRoute('/account?tab=connected')); onMobileDrawerClose?.(); }}
-            aria-label="Open connected AIs"
-            aria-current={isActiveRoute('/account') && location.search.includes('tab=connected') ? 'page' : undefined}
-            data-testid="sidebar-connected-ais"
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              isActiveRoute('/account') && location.search.includes('tab=connected')
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <BrainCircuit className="h-4 w-4 text-primary" aria-hidden="true" />
-            Connected AIs &amp; Imports
-          </button>
-          <p className="mt-4 mb-1.5 text-xs font-semibold uppercase tracking-wider text-white/40 px-1">Account & help</p>
-          <button
-            onClick={() => { navigate('/account'); onMobileDrawerClose?.(); }}
-            aria-label="Open account center"
-            aria-current={isActiveRoute('/account') ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              isActiveRoute('/account')
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <UserCog className="h-4 w-4 text-primary" aria-hidden="true" />
-            Account
-          </button>
-          <button
-            onClick={() => handleSurfaceChange('guide')}
-            aria-label="Open user guide"
-            aria-current={activeSurface === 'guide' ? 'page' : undefined}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition",
-              activeSurface === 'guide'
-                ? 'border-primary bg-primary/10 text-white'
-                : 'border-transparent text-white/70 hover:border-primary hover:bg-primary/10'
-            )}
-          >
-            <HelpCircle className="h-4 w-4 text-primary" aria-hidden="true" />
-            User Guide
-          </button>
         </div>
       
       {/* Development Routes - Admin only */}
@@ -777,7 +325,6 @@ const SidebarContent = ({
 
 export const Sidebar = ({
   activeSurface,
-  onSurfaceChange,
   onToggleDevMode,
   devModeEnabled,
   isMobileDrawerOpen = false,
@@ -801,7 +348,6 @@ export const Sidebar = ({
       <aside className="hidden w-64 flex-col border-r border-border/60 bg-black/20 p-6 text-white lg:flex h-screen sticky top-0 overflow-hidden">
         <SidebarContent
           activeSurface={activeSurface}
-          onSurfaceChange={onSurfaceChange}
           onToggleDevMode={onToggleDevMode}
           devModeEnabled={devModeEnabled}
         />
@@ -840,8 +386,7 @@ export const Sidebar = ({
         <div className="flex-1 min-h-0 min-w-0 max-w-full overflow-x-hidden p-4 lg:hidden">
           <SidebarContent
             activeSurface={activeSurface}
-            onSurfaceChange={onSurfaceChange}
-            onToggleDevMode={onToggleDevMode}
+              onToggleDevMode={onToggleDevMode}
             devModeEnabled={devModeEnabled}
             onMobileDrawerClose={onMobileDrawerClose}
           />

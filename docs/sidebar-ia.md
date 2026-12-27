@@ -1,23 +1,28 @@
-# Sidebar IA (2026-12-24)
+# Sidebar IA (2026-12-27)
 
-Grouping only — Abel liked all existing surfaces. Nothing removed,
-hidden, or deleted; every page and route stays reachable.
+Eleven entries, one per question a person brings to their lorebook. Pages
+that answer the same question share an entry and switch with tabs. Source of
+truth: `apps/web/src/utils/navSections.ts`. This replaces the 2026-12-24
+grouping, which kept all 28 items in the menu.
 
-- Home
-- Chat
-- Your Lore (umbrella header)
-  - Focus on…: Characters, Family, Dating & Romance, Groups,
-    Locations, Life Log, Projects, Skills, Narrative Anchors
-  - Beliefs & evidence: Perceptions & Claims
-  - Explore your story: Quests, Omni Timeline, Timelines Library,
-    Life Saga, Documents, Knowledge Gaps, Discovery Hub
-  - Your content: LoreBooks, Create, Editor, Photo Album
-  - Data: Entities (+ Hivemind when entitled)
-- Connected AIs: Connected AIs & Imports (`/account?tab=connected`;
-  aliases `/connected`, `/connected-ais`)
-- Account & help: Account, User Guide (footer account duplicate kept)
-- Admin (admin only): Ontology, Intelligence, Admin Console footer,
-  Dev Console in non-production
+| Entry | Tabs |
+| --- | --- |
+| Home | Home, About you, Recent moments |
+| Chat | |
+| People | Everyone, Family, Romance, Groups, Perceptions |
+| Places | |
+| Timeline | Life log, Timeline, Story, Anchors |
+| Projects & Skills | Projects, Skills |
+| LoreBooks | Library, Create, Editor (LorebookShell's own tabs) |
+| Files | Documents, Photos |
+| Review | To confirm, Gaps, Contradictions, Resolve, Corrections, Continuity |
+| Connected AIs | Account Center tab; links to Hivemind when entitled |
+| Account | links to User guide, Security, Knowledge records, Entity maintenance |
 
-Aliases added: `/your-lore` -> `/characters`. All pre-existing
-routes and redirects unchanged.
+- **Kept for later, by link only:** `/quests` and `/discovery`. Do not delete.
+- **Under the hood:** `/entities`, linked from Account, Memory & Data.
+- **Moved out of Discovery Hub:** see `MOVED_DISCOVERY_PANELS`. The old
+  `/discovery/<panel>` links redirect.
+- Every other route is unchanged. The demo hides Connected AIs and Account,
+  because it has no account to show.
+- Admin (admin only): Ontology, Intelligence, Admin Console, Dev Console.

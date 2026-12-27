@@ -80,7 +80,7 @@ describe('ReviewQueueCard', () => {
     const proposals = screen.getByTestId('review-queue-proposals');
     expect(proposals).toHaveTextContent('3 memory proposals');
     fireEvent.click(proposals);
-    expect(navigate).toHaveBeenCalledWith('/discovery/memory-review');
+    expect(navigate).toHaveBeenCalledWith('/review');
     expect(screen.getByText('92 items waiting on you')).toBeInTheDocument();
   });
 

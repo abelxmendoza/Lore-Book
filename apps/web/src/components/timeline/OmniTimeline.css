@@ -368,8 +368,8 @@
 
 .omni-timeline-main {
   display: block;
-  width: 100%;
-  max-width: 100%;
+  /* width:100% plus the side margins ran past the right edge and got clipped */
+  width: auto;
   margin: 0.65rem 0.65rem 1rem;
   border-radius: 1.15rem;
   border: 1px solid rgba(var(--omni-accent), 0.14);
