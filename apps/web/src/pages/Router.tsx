@@ -242,6 +242,16 @@ export const Router = () => {
           </LazyRoute>
         }
       />
+      {/* DiscoveryHub nests its own <Routes>, which match against the parent
+          route. Without this entry its panels never match inside the demo. */}
+      <Route
+        path="/demo/discovery/*"
+        element={
+          <LazyRoute>
+            <Demo />
+          </LazyRoute>
+        }
+      />
       {/* Canonical: /memories. /events kept as redirect (component preserved). */}
       <Route path="/events" element={<Navigate to="/memories" replace />} />
       <Route

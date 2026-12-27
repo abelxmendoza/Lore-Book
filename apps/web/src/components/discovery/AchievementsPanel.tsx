@@ -7,7 +7,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '../ui/tabs';
 import { MetricCard } from './MetricCard';
 import { LoadingSkeleton } from './LoadingSkeleton';
 import { EmptyState } from './EmptyState';
-import { useMockData } from '../../contexts/MockDataContext';
+import { useShouldUseMockData } from '../../hooks/useShouldUseMockData';
 import { achievementsApi } from '../../api/achievements';
 import { mockDataService } from '../../services/mockDataService';
 import { MOCK_ACHIEVEMENTS, MOCK_APP_ACHIEVEMENTS, MOCK_REAL_LIFE_ACHIEVEMENTS, MOCK_ACHIEVEMENT_STATISTICS } from '../../mocks/achievements';
@@ -187,7 +187,7 @@ const AchievementCard: React.FC<{ achievement: Achievement & Record<string, any>
 };
 
 export const AchievementsPanel: React.FC = () => {
-  const { useMockData: isMockDataEnabled } = useMockData();
+  const isMockDataEnabled = useShouldUseMockData();
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [statistics, setStatistics] = useState<AchievementStatistics | null>(null);
   const [loading, setLoading] = useState(false);
@@ -224,12 +224,13 @@ export const AchievementsPanel: React.FC = () => {
 
       // Try to fetch real data with category filtering
       const [achievementsData, statsData] = await Promise.all([
-        achievementsApi.getAchievements(Object.keys(fetchFilters).length > 0 ? fetchFilters : undefined).catch(() => []),
+        achievementsApi.getAchievements(Object.keys(fetchFilters).length > 0 ? fetchFilters : undefined),
         achievementsApi.getStatistics().catch(() => null)
       ]);
 
-      // Use mock data if toggle is enabled or no real data
-      if (isMockDataEnabled || (!achievementsData || achievementsData.length === 0)) {
+      // Sample achievements are for demo mode only. A signed-in account with
+      // nothing unlocked sees an empty state, never someone else's trophies.
+      if (isMockDataEnabled) {
         // Get mock achievements based on category
         const allMockAchievements = mockDataService.get.achievements();
         const categoryAchievements = activeTab === 'app_usage' 

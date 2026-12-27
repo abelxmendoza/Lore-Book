@@ -588,8 +588,7 @@ const AppContent = ({ defaultSurface: _defaultSurface }: AppContentProps) => {
         {activeSurface !== 'chat' && activeSurface !== 'quests' && (
           <div className="hidden sm:flex fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-30 flex flex-col gap-2">
             <Button size="lg" leftIcon={<PlusCircle className="h-4 w-4" />} onClick={navigateToChat} className="shadow-lg">
-              <span className="hidden sm:inline">+ New Entry</span>
-              <span className="sm:hidden">+</span>
+              New Entry
             </Button>
           </div>
         )}

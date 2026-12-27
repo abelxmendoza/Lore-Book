@@ -19,6 +19,8 @@ const filesToScan = [
   'apps/web/src/components/organizations/OrganizationsBook.tsx',
   'apps/web/src/components/skills/SkillsBook.tsx',
   'apps/web/src/components/love',
+  'apps/web/src/components/projects/ProjectBook.tsx',
+  'apps/web/src/components/locations',
   'apps/web/src/components/groups',
   'apps/web/src/components/family',
   'apps/web/src/services/mockDataService.ts',
@@ -31,8 +33,7 @@ const filesToScan = [
   'apps/web/src/lib/demoAgentTrace.ts',
   'apps/web/src/lib/demoCertifiedIndex.ts',
   'apps/web/src/lib/demoLorebookFocusReadiness.ts',
-  'apps/web/src/lib/storyForge/demoLorebookWorkflow.ts',
-  'apps/web/src/lib/storyForge/demoCoreLorebookStore.ts',
+  'apps/web/src/lib/storyForge',
 ];
 
 const blockedTerms = [

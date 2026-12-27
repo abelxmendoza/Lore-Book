@@ -42,7 +42,7 @@ const buildDemoProjects = (): ProjectCardData[] => {
     tags: string[];
   }> = [
     { name: 'LoreBook', type: 'software', status: 'active', description: 'Building the life-memory app — chat, books, and timeline.', tags: ['code', 'startup'] },
-    { name: 'Amazon Onboarding', type: 'career', status: 'active', description: 'Ramp-up at Amazon after the Clever Programmer bootcamp.', tags: ['career'] },
+    { name: 'Vanguard Onboarding', type: 'career', status: 'active', description: 'Ramp-up at Vanguard Robotics after the coding bootcamp.', tags: ['career'] },
     { name: 'MMA Training', type: 'fitness', status: 'paused', description: 'Striking and conditioning at the gym — three sessions a week.', tags: ['health'] },
     { name: 'Robotics Build', type: 'hobby', status: 'completed', description: 'Weekend robotics project with the crew. Autonomous rover done.', tags: ['robotics'] },
     { name: 'Atlas Notes Frontend', type: 'software', status: 'active', description: 'React UI for the fictional Atlas Notes productivity app in demo lore.', tags: ['react', 'design'] },

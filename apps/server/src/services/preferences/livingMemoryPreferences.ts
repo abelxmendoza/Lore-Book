@@ -2,7 +2,9 @@
  * Living Memory preferences — LoreBook’s user-facing analog of Codex
  * use_memories / generate_memories / ambient pause controls.
  *
- * Persisted on user_profiles.metadata.living_memory (no new table).
+ * Persisted on the auth user's user_metadata.living_memory. The user_profiles
+ * table this used to target was never created in production, so every change
+ * was lost on the next server restart.
  */
 
 import { logger } from '../../logger';
@@ -58,67 +60,43 @@ export function normalizeLivingMemoryPreferences(raw: unknown): LivingMemoryPref
   };
 }
 
+async function readUserMetadata(userId: string): Promise<Record<string, unknown>> {
+  const { data, error } = await supabaseAdmin.auth.admin.getUserById(userId);
+  if (error) throw error;
+  return (data.user?.user_metadata ?? {}) as Record<string, unknown>;
+}
+
 export async function loadLivingMemoryPreferences(
   userId: string,
 ): Promise<LivingMemoryPreferences> {
   if (!userId) return { ...DEFAULT_LIVING_MEMORY_PREFERENCES };
 
   try {
-    const { data, error } = await supabaseAdmin
-      .from('user_profiles')
-      .select('metadata')
-      .eq('user_id', userId)
-      .maybeSingle();
-
-    if (error) {
-      return mem.get(userId) ?? { ...DEFAULT_LIVING_MEMORY_PREFERENCES };
-    }
-
-    const meta = (data?.metadata ?? {}) as Record<string, unknown>;
-    if (meta[META_KEY] == null) {
-      // Profile row may exist without this key yet — keep process cache if present.
-      return mem.get(userId) ?? { ...DEFAULT_LIVING_MEMORY_PREFERENCES };
-    }
-
-    const prefs = normalizeLivingMemoryPreferences(meta[META_KEY]);
+    const metadata = await readUserMetadata(userId);
+    const prefs = normalizeLivingMemoryPreferences(metadata[META_KEY]);
     mem.set(userId, prefs);
     return prefs;
   } catch (e) {
-    logger.debug({ e, userId }, 'livingMemoryPreferences: load fallback');
+    // Prefer the last choice this process saw over the permissive defaults.
+    logger.warn({ e, userId }, 'livingMemoryPreferences: load failed, using fallback');
     return mem.get(userId) ?? { ...DEFAULT_LIVING_MEMORY_PREFERENCES };
   }
 }
 
+/** Throws when the change could not be stored, so callers never report a false save. */
 export async function saveLivingMemoryPreferences(
   userId: string,
   patch: Partial<LivingMemoryPreferences>,
 ): Promise<LivingMemoryPreferences> {
-  const current = await loadLivingMemoryPreferences(userId);
+  const metadata = await readUserMetadata(userId);
+  const current = normalizeLivingMemoryPreferences(metadata[META_KEY]);
   const next = normalizeLivingMemoryPreferences({ ...current, ...patch });
+
+  const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, {
+    user_metadata: { ...metadata, [META_KEY]: next },
+  });
+  if (error) throw error;
+
   mem.set(userId, next);
-
-  try {
-    const { data } = await supabaseAdmin
-      .from('user_profiles')
-      .select('metadata')
-      .eq('user_id', userId)
-      .maybeSingle();
-
-    const prev = (data?.metadata ?? {}) as Record<string, unknown>;
-    const metadata = {
-      ...prev,
-      [META_KEY]: next,
-    };
-
-    await supabaseAdmin
-      .from('user_profiles')
-      .upsert(
-        { user_id: userId, metadata, updated_at: new Date().toISOString() },
-        { onConflict: 'user_id' },
-      );
-  } catch (e) {
-    logger.debug({ e, userId }, 'livingMemoryPreferences: save metadata skipped');
-  }
-
   return next;
 }

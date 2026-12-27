@@ -64,7 +64,7 @@ export const CONVERSATION_SCENARIOS: ConversationScenario[] = [
     turns: [
       {
         role: 'user',
-        content: 'I visited Tía Maria in San Diego last month. She told stories about abuela I had never heard.',
+        content: 'I visited Tía Maria in San Diego last month. She told stories about grandma I had never heard.',
       },
       {
         role: 'assistant',
@@ -133,7 +133,7 @@ export const CONVERSATION_SCENARIOS: ConversationScenario[] = [
       {
         role: 'user',
         content:
-          'Kelly and I finally talked last night. We are not getting back together — I feel sad but also relieved.',
+          'Dana and I finally talked last night. We are not getting back together — I feel sad but also relieved.',
       },
       {
         role: 'assistant',
@@ -141,7 +141,7 @@ export const CONVERSATION_SCENARIOS: ConversationScenario[] = [
       },
       {
         role: 'user',
-        content: 'Keep Kelly in my romantic history but mark the relationship as ended. I do not want her erased.',
+        content: 'Keep Dana in my romantic history but mark the relationship as ended. I do not want her erased.',
       },
     ],
   },
@@ -296,7 +296,7 @@ export const CONVERSATION_SCENARIOS: ConversationScenario[] = [
   },
   {
     id: 'grief-wave',
-    title: 'Missing abuela',
+    title: 'Missing grandma',
     subtitle: 'Family · identity',
     domains: ['family', 'identity', 'relationships'],
     description: 'Processing grief after learning family stories.',
@@ -305,7 +305,7 @@ export const CONVERSATION_SCENARIOS: ConversationScenario[] = [
       {
         role: 'user',
         content:
-          'After Tía Maria told me about abuela, I cried on the drive back from San Diego. I wish I had asked more while she was alive.',
+          'After Tía Maria told me about grandma, I cried on the drive back from San Diego. I wish I had asked more while she was alive.',
       },
       {
         role: 'assistant',
@@ -313,7 +313,7 @@ export const CONVERSATION_SCENARIOS: ConversationScenario[] = [
       },
       {
         role: 'user',
-        content: 'Keep abuela in my family book even though she is gone — she is part of who I am.',
+        content: 'Keep grandma in my family book even though she is gone — she is part of who I am.',
       },
     ],
   },

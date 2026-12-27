@@ -365,7 +365,11 @@ export const SkillsBook: React.FC = () => {
     dispatch(clampCurrentPage(totalPages));
   }, [dispatch, totalPages]);
 
+  // Follow page turns, but leave the scroll position alone when the page opens.
+  const lastScrolledPageRef = useRef(currentPage);
   useEffect(() => {
+    if (lastScrolledPageRef.current === currentPage) return;
+    lastScrolledPageRef.current = currentPage;
     bookPageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [currentPage]);
 

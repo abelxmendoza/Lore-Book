@@ -44,6 +44,13 @@ describe('DevelopmentNotice', () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it('stays out of the public demo', () => {
+    sessionStorage.setItem('lk_demo_runtime', 'true');
+    const { container } = render(<DevelopmentNotice />);
+    sessionStorage.clear();
+    expect(container.firstChild).toBeNull();
+  });
+
   it('does not show after the latest update was seen', () => {
     localStorage.setItem(WHATS_NEW_SEEN_KEY, latestWhatsNewId());
     const { container } = render(<DevelopmentNotice />);

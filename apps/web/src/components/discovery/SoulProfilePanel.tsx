@@ -394,7 +394,9 @@ function getLastSurfacedInsights(profile: EssenceProfile): Array<{ id: string; c
 
 export const SoulProfilePanel = () => {
   const isMockDataEnabled = useShouldUseMockData();
-  const soulProfileChat = useSoulProfileChatContextOptional();
+  // Only the stable setter: depending on the whole context re-ran the effect
+  // below on every write it made, looping until React gave up.
+  const setSoulProfileContext = useSoulProfileChatContextOptional()?.setSoulProfileContext;
   const [profile, setProfile] = useState<EssenceProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [extracting, setExtracting] = useState(false);
@@ -428,10 +430,10 @@ export const SoulProfilePanel = () => {
   );
 
   useEffect(() => {
-    if (soulProfileChat && lastSurfacedInsights.length > 0) {
-      soulProfileChat.setSoulProfileContext({ lastSurfacedInsights });
+    if (setSoulProfileContext && lastSurfacedInsights.length > 0) {
+      setSoulProfileContext({ lastSurfacedInsights });
     }
-  }, [soulProfileChat, lastSurfacedInsights]);
+  }, [setSoulProfileContext, lastSurfacedInsights]);
 
   const handleExtract = async () => {
     setExtracting(true);

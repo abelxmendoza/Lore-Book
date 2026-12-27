@@ -230,7 +230,7 @@ export default function WhatAIKnows() {
   const isMockData = useShouldUseMockData();
 
   const [assets, setAssets] = useState<LoreAsset[]>([]);
-  const [countsByKind, setCountsByKind] = useState<LoreAssetKindCounts>(MOCK_COUNTS);
+  const [countsByKind, setCountsByKind] = useState<LoreAssetKindCounts | null>(isMockData ? MOCK_COUNTS : null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<GalleryTab>('moment');
@@ -406,7 +406,8 @@ export default function WhatAIKnows() {
   const tabCount = (t: GalleryTab) => {
     if (t === 'stale') return staleAssets.length;
     if (t === 'audit' || t === 'constellation') return null;
-    return countsByKind[t as LoreAssetKind] ?? 0;
+    // Unknown until the real counts arrive: show the tab without a number.
+    return countsByKind ? countsByKind[t as LoreAssetKind] ?? 0 : null;
   };
 
   if (!user && !isMockData) {
