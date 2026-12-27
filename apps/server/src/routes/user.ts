@@ -7,6 +7,13 @@ import {
   resolveAccountAuthority,
   serializeAccountAuthority,
 } from '../lib/accountAuthority';
+import {
+  AccountDataError,
+  accountExportToCsv,
+  deleteAccountData,
+  exportAccountData,
+  type AccountDataClient,
+} from '../services/accountDataService';
 import { supabaseAdmin } from '../services/supabaseClient';
 
 const router = Router();
@@ -524,94 +531,52 @@ router.get('/storage', requireAuth, async (req: AuthenticatedRequest, res) => {
 
 /**
  * GET /api/user/export
- * Export user data
+ * Export user data — delegates to the unified account export
+ * (same tables/failure semantics as /api/account/export).
  */
 router.get('/export', requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.user!.id;
     const format = (req.query.format as string) || 'json';
-
-    // Use the account export endpoint logic
-    const exportTables = [
-      'journal_entries',
-      'timeline_events',
-      'tasks',
-      'characters',
-      'relationships',
-      'task_memory_bridges',
-      'voice_memos'
-    ];
-
-    const payload: Record<string, unknown> = {};
-    for (const table of exportTables) {
-      const { data, error } = await supabaseAdmin.from(table).select('*').eq('user_id', userId);
-      if (error) {
-        logger.warn({ error, table }, 'Failed to export table');
-        payload[table] = [];
-      } else {
-        payload[table] = data ?? [];
-      }
-    }
-
-    const exportData = {
-      userId,
-      exportedAt: new Date().toISOString(),
-      data: payload,
-    };
-
+    const exportData = await exportAccountData(
+      supabaseAdmin as unknown as AccountDataClient,
+      req.user!.id,
+    );
+    const date = new Date().toISOString().split('T')[0];
     if (format === 'csv') {
-      // Convert to CSV (simplified - just return JSON as CSV for now)
       res.setHeader('Content-Type', 'text/csv');
-      res.setHeader('Content-Disposition', `attachment; filename="lorebook-export-${new Date().toISOString().split('T')[0]}.csv"`);
-      return res.send(JSON.stringify(exportData, null, 2));
+      res.setHeader('Content-Disposition', `attachment; filename="lorebook-export-${date}.csv"`);
+      return res.send(accountExportToCsv(exportData));
     }
-
-    // Return as JSON blob
     res.setHeader('Content-Type', 'application/json');
-    res.setHeader('Content-Disposition', `attachment; filename="lorebook-export-${new Date().toISOString().split('T')[0]}.json"`);
-    res.send(JSON.stringify(exportData, null, 2));
+    res.setHeader('Content-Disposition', `attachment; filename="lorebook-export-${date}.json"`);
+    return res.send(JSON.stringify(exportData, null, 2));
   } catch (error) {
     logger.error({ error }, 'Failed to export user data');
-    res.status(500).json({ error: 'Failed to export user data' });
+    if (error instanceof AccountDataError) {
+      return res.status(500).json({ error: error.message, failures: error.failures });
+    }
+    return res.status(500).json({ error: 'Failed to export user data' });
   }
 });
 
 /**
  * DELETE /api/user/delete
- * Delete user account
+ * Delete user account — unified deletion: every exported table, then the
+ * auth user. Success is only reported when every step succeeded.
  */
 router.delete('/delete', requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.user!.id;
-
-    // Delete all user data
-    const exportTables = [
-      'journal_entries',
-      'timeline_events',
-      'tasks',
-      'characters',
-      'relationships',
-      'task_memory_bridges',
-      'voice_memos'
-    ];
-
-    for (const table of exportTables) {
-      const { error } = await supabaseAdmin.from(table).delete().eq('user_id', userId);
-      if (error) {
-        logger.warn({ error, table }, 'Failed to delete table data');
-      }
-    }
-
-    // Delete user from auth (this will cascade delete related data)
-    const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(userId);
-    if (deleteError) {
-      logger.warn({ error: deleteError }, 'Failed to delete user from auth');
-    }
-
-    res.json({ success: true, message: 'Account deleted successfully' });
+    const result = await deleteAccountData(
+      supabaseAdmin as unknown as AccountDataClient,
+      req.user!.id,
+    );
+    return res.json({ success: true, message: 'Account deleted successfully', ...result });
   } catch (error) {
     logger.error({ error }, 'Failed to delete user account');
-    res.status(500).json({ error: 'Failed to delete user account' });
+    if (error instanceof AccountDataError) {
+      return res.status(500).json({ error: error.message, failures: error.failures });
+    }
+    return res.status(500).json({ error: 'Failed to delete user account' });
   }
 });
 

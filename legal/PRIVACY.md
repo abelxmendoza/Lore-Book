@@ -82,8 +82,10 @@ We may also disclose information if required by law, to protect rights and safet
 ## 7. Data Retention
 
 - We retain Your Content while your account is active.
-- When you delete your account, we delete associated user data from primary systems. Backups may persist briefly for disaster recovery before being purged.
+- When you delete your account, we delete the records covered by the data export (journal entries, timeline events, tasks, chapters, characters including social handles, relationships, people and places, task–memory bridges, voice memos, eras, agent session summaries, and activity/audit logs) and your sign-in account from primary systems. If any part of deletion fails, we report the failure instead of claiming success.
+- Backups may persist briefly for disaster recovery before being purged.
 - Aggregated or de-identified analytics may be retained longer.
+- Deletion cannot remove copies already shared with a connected AI; delete those in that AI too.
 
 ## 8. Your Rights & Choices
 
@@ -91,8 +93,8 @@ Depending on where you live, you may have the right to:
 
 | Right | How to exercise |
 |-------|-----------------|
-| **Access / export** | `GET /api/account/export` (JSON export) or Account settings |
-| **Delete** | `POST /api/account/delete` or Account settings — **irreversible** |
+| **Access / export** | `GET /api/account/export` (JSON, or `?format=csv` for CSV; includes eras, handles, session summaries, and audit logs) or Account settings |
+| **Delete** | `POST /api/account/delete` or Account settings — **irreversible**; `{"scope":"sessions"}` revokes other sessions |
 | **Correction** | Edit in-app or email us |
 | **Opt out of marketing** | We send minimal marketing; unsubscribe links apply when used |
 | **Complaint** | Contact your local data protection authority |

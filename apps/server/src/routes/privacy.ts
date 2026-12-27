@@ -7,6 +7,11 @@ import { Router } from 'express';
 
 import { logger } from '../logger';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
+import {
+  AccountDataError,
+  exportAccountData,
+  type AccountDataClient,
+} from '../services/accountDataService';
 import { privacyScopeService } from '../services/privacyScopeService';
 import { supabaseAdmin } from '../services/supabaseClient';
 
@@ -161,16 +166,22 @@ router.get('/chat-visible', requireAuth, async (req: AuthenticatedRequest, res) 
 
 /**
  * GET /api/privacy/export
- * Export user data
+ * Export user data — same unified export as /api/account/export and
+ * /api/user/export (the old scope-stub returned empty arrays).
  */
 router.get('/export', requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
-    const exportData = await privacyScopeService.exportUserData(req.user!.id);
-
-    res.json(exportData);
+    const exportData = await exportAccountData(
+      supabaseAdmin as unknown as AccountDataClient,
+      req.user!.id,
+    );
+    return res.json(exportData);
   } catch (error) {
     logger.error({ err: error }, 'Failed to export user data');
-    res.status(500).json({ error: 'Failed to export user data' });
+    if (error instanceof AccountDataError) {
+      return res.status(500).json({ error: error.message, failures: error.failures });
+    }
+    return res.status(500).json({ error: 'Failed to export user data' });
   }
 });
 
