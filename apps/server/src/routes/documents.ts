@@ -22,6 +22,11 @@ import {
   hasManualDocumentCategory,
 } from '../services/documents/documentClassification';
 import { subtypeForMetadata } from '../services/documents/documentSubtypes';
+import {
+  autobiographyFilename,
+  autobiographyMetadata,
+  withUnfinishedHeader,
+} from '../services/documents/autobiographyDocument';
 import { documentService } from '../services/documentService';
 import { resolveFileProvenance } from '../services/ingestion/fileProvenanceService';
 import { unifiedFileIngestionService } from '../services/ingestion/unifiedFileIngestionService';
@@ -144,6 +149,16 @@ const documentFactQuerySchema = z.object({
   includePending: z.boolean().optional().default(false),
   includeEvidence: z.boolean().optional().default(true),
   limit: z.number().int().min(1).max(100).optional().default(50),
+});
+
+
+const autobiographyDocumentSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  markdown: z.string().trim().min(1).max(500_000),
+  kind: z.string().trim().min(1).max(80).optional(),
+  sourceBookTitle: z.string().trim().min(1).max(200).optional(),
+  provenance: z.array(z.string().trim().min(1).max(500)).max(100).optional(),
+  gaps: z.array(z.string().trim().min(1).max(500)).max(100).optional(),
 });
 
 function importConfigHash(value: unknown): string {
@@ -340,6 +355,43 @@ router.delete(
       sourceFileId: source.id,
       sourceDeleted: true,
       message: 'The private ChatGPT source archive was deleted. Review proposals keep only their evidence excerpts and provenance IDs.',
+    });
+  }),
+);
+
+
+/** POST /api/documents/autobiographies — save an unfinished autobiography draft.
+ * Storage only: no lore extraction, canonization, approval, or training consent. */
+router.post(
+  '/autobiographies',
+  requireAuth,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const parsed = autobiographyDocumentSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid autobiography draft', details: parsed.error.flatten() });
+    }
+    const input = parsed.data;
+    const markdown = withUnfinishedHeader(input);
+    const file = await userFileRegistry.registerOrReuse(req.user!.id, Buffer.from(markdown, 'utf8'), {
+      filename: autobiographyFilename(input.title),
+      mimeType: 'text/markdown',
+      ingestKind: 'document',
+      storeBinary: true,
+      documentCategory: 'autobiographies',
+    });
+    if (!file.storage_url) {
+      await userFileRegistry.setStatus(file.id, 'failed', 'The unfinished autobiography draft could not be stored.');
+      return res.status(503).json({ error: 'Autobiography storage unavailable', userFileId: file.id });
+    }
+    await userFileRegistry.updateMetadata(file.id, autobiographyMetadata(input));
+    await userFileRegistry.setStatus(file.id, 'completed');
+    return res.status(201).json({
+      success: true,
+      userFileId: file.id,
+      category: 'autobiographies',
+      status: 'unfinished',
+      filename: file.filename,
+      message: 'Saved to Documents → Autobiographies as unfinished.',
     });
   }),
 );
@@ -582,6 +634,9 @@ router.get(
           kind: f.ingest_kind,
           category: categoryForMetadata(f.metadata),
           documentSubtype: subtypeForMetadata(f.metadata),
+          autobiographyStatus: f.metadata?.autobiography_status ?? null,
+          provenance: f.metadata?.provenance ?? null,
+          gaps: f.metadata?.gaps ?? null,
           uploadedAt: f.uploaded_at,
           processingStatus: f.processing_status,
           // Signed URLs are minted only for the detail view. A library list

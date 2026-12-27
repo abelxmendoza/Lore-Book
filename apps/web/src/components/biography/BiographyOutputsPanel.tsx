@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, FileText, Loader2 } from 'lucide-react';
+import { Download, FileText, Loader2, Save } from 'lucide-react';
 import {
   BIOGRAPHY_OUTPUTS,
   generateBiographyOutput,
@@ -9,6 +9,7 @@ import {
 } from '../../lib/biographyOutputs';
 import { downloadLorebookPdf } from '../../lib/downloadLorebookPdf';
 import { cn } from '../../lib/cn';
+import { fetchJson } from '../../lib/api';
 
 /**
  * Biography versions of one compiled lorebook: pick a version, review the
@@ -31,6 +32,8 @@ export function BiographyOutputsPanel({
   const [approved, setApproved] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
   const output = useMemo(
     () => generateBiographyOutput(kind, bookTitle, chapters),
@@ -45,6 +48,34 @@ export function BiographyOutputsPanel({
     setEditedMarkdown(null);
     setApproved(false);
     setError(null);
+    setSavedMessage(null);
+  };
+
+
+  const saveUnfinished = async () => {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    setSavedMessage(null);
+    try {
+      const result = await fetchJson<{ message: string }>('/api/documents/autobiographies', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: output.title,
+          markdown,
+          kind,
+          sourceBookTitle: bookTitle,
+          provenance: output.sections.map((section) => section.provenance),
+          gaps: output.gaps,
+        }),
+      });
+      setSavedMessage(result.message);
+    } catch {
+      setError('Saving to Autobiographies failed. Your draft is still here — try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const downloadMarkdown = () => {
@@ -79,7 +110,7 @@ export function BiographyOutputsPanel({
           Six versions of “{bookTitle}”, assembled only from its {output.sourceChapterCount}{' '}
           compiled chapter{output.sourceChapterCount === 1 ? '' : 's'} — nothing is invented to
           fill a gap, and every section names its source. Edit the draft, approve it, then
-          download it as Markdown or as a PDF to print or keep. LoreBook gives you the file; it
+          download it as Markdown or as a PDF to print or keep, or save it unfinished under Documents → Autobiographies. LoreBook gives you the file; it
           does not print or ship a physical book.
         </p>
       </div>
@@ -150,7 +181,22 @@ export function BiographyOutputsPanel({
         </div>
       )}
 
+      {savedMessage && (
+        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100/90">
+          {savedMessage}
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void saveUnfinished()}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-white/85 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+          Save unfinished to Autobiographies
+        </button>
         <button
           type="button"
           disabled={!approved}
