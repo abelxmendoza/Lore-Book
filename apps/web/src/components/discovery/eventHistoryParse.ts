@@ -24,9 +24,18 @@
  * - DICE / Posh / Plots: no fan/attendee API (DICE partner GraphQL,
  *   Posh organizer webhooks, Plots phone-OTP only). Confirmation email
  *   or URL/list paste.
- * - Instagram flyers: paste/share flyer (OCR) first, Download Your
- *   Information export; no organic Meta MCP. Facebook Events: DYI
- *   export only (Graph Events is Marketing Partners only).
+ * - Movie ticket sellers (Fandango first, then AMC, Regal, Cinemark,
+ *   Atom Tickets): no consumer my-tickets API found; confirmation-
+ *   email/paste fallback, preview first, provenance import:<seller>,
+ *   attended only when confirmed (held ticket).
+ * - Event flyers (Instagram flyers, Facebook Events): paste/share
+ *   flyer image OCR first (attach in Import Lore, connected AI reads
+ *   it, preview before filing; import:instagram-flyer /
+ *   import:facebook-events), DYI export fallback. Instagram Business
+ *   Discovery is a prototype only (Standard Access; Advanced Access +
+ *   Business Verification for other users); no organic Meta MCP and
+ *   no logged-in scraping product. Firecrawl is for public pages the
+ *   user owns/points at — never logged-in sessions or cookies.
  * Secret feed URLs (ICS) are credentials: session/secret-store only,
  * never lore, never in story text.
  * Common rules, every platform: the user signs in to their OWN account
@@ -103,11 +112,18 @@ export type EventPlatformId =
   | 'ticketmaster'
   | 'eventbrite'
   | 'meetup'
+  | 'luma'
   | 'dice'
   | 'partiful'
   | 'posh'
   | 'plots'
-  | 'luma';
+  | 'fandango'
+  | 'amc'
+  | 'regal'
+  | 'cinemark'
+  | 'atom'
+  | 'instagram-flyer'
+  | 'facebook-events';
 
 export type EventPlatform = {
   id: EventPlatformId;
@@ -210,6 +226,76 @@ export const EVENT_PLATFORMS: EventPlatform[] = [
     pullNote: 'Open your events in Plots and copy the list.',
     kind: 'rsvp',
   },
+  {
+    id: 'fandango',
+    label: 'Fandango',
+    source: 'import:fandango',
+    signInUrl: 'https://www.fandango.com/',
+    signInLabel: 'Fandango — your purchases',
+    apiNote: 'No consumer my-tickets API found. Fallback: confirmation emails or paste your Fandango purchase history; guided own-account sign-in, session only.',
+    pullNote: 'Open your Fandango purchases / past movies and copy the list (movie, date, theatre, city).',
+    kind: 'ticketed',
+  },
+  {
+    id: 'amc',
+    label: 'AMC Theatres',
+    source: 'import:amc',
+    signInUrl: 'https://www.amctheatres.com/',
+    signInLabel: 'AMC Theatres — your purchases',
+    apiNote: 'No consumer my-tickets API found. Fallback: confirmation emails or paste your AMC Theatres purchase history; guided own-account sign-in, session only.',
+    pullNote: 'Open your AMC Theatres purchases / past movies and copy the list (movie, date, theatre, city).',
+    kind: 'ticketed',
+  },
+  {
+    id: 'regal',
+    label: 'Regal',
+    source: 'import:regal',
+    signInUrl: 'https://www.regmovies.com/',
+    signInLabel: 'Regal — your purchases',
+    apiNote: 'No consumer my-tickets API found. Fallback: confirmation emails or paste your Regal purchase history; guided own-account sign-in, session only.',
+    pullNote: 'Open your Regal purchases / past movies and copy the list (movie, date, theatre, city).',
+    kind: 'ticketed',
+  },
+  {
+    id: 'cinemark',
+    label: 'Cinemark',
+    source: 'import:cinemark',
+    signInUrl: 'https://www.cinemark.com/',
+    signInLabel: 'Cinemark — your purchases',
+    apiNote: 'No consumer my-tickets API found. Fallback: confirmation emails or paste your Cinemark purchase history; guided own-account sign-in, session only.',
+    pullNote: 'Open your Cinemark purchases / past movies and copy the list (movie, date, theatre, city).',
+    kind: 'ticketed',
+  },
+  {
+    id: 'atom',
+    label: 'Atom Tickets',
+    source: 'import:atom',
+    signInUrl: 'https://www.atomtickets.com/',
+    signInLabel: 'Atom Tickets — your purchases',
+    apiNote: 'No consumer my-tickets API found. Fallback: confirmation emails or paste your Atom Tickets purchase history; guided own-account sign-in, session only.',
+    pullNote: 'Open your Atom Tickets purchases / past movies and copy the list (movie, date, theatre, city).',
+    kind: 'ticketed',
+  },
+  {
+    id: 'instagram-flyer',
+    label: 'Instagram flyers',
+    source: 'import:instagram-flyer',
+    signInUrl: 'https://www.instagram.com/',
+    signInLabel: 'Instagram — saved flyers',
+    apiNote: 'Paste/share flyer OCR first: attach the flyer image in Import Lore and your connected AI reads it, preview before filing. No logged-in scraping product; Instagram Business Discovery is a prototype (Standard Access; Advanced Access + Business Verification for other users). DYI export also works.',
+    pullNote: 'Attach or share the flyer image, or paste the caption (event, date, venue, city). One-click connect: copy the agent prompt and your AI does OCR + verification.',
+    kind: 'rsvp',
+  },
+  {
+    id: 'facebook-events',
+    label: 'Facebook Events',
+    source: 'import:facebook-events',
+    signInUrl: 'https://www.facebook.com/events/',
+    signInLabel: 'Facebook — your events',
+    apiNote: 'DYI export only (Graph Events is Marketing Partners only); paste/share flyer OCR also works. No logged-in scraping product.',
+    pullNote: 'Export your Facebook data (events) or paste the event list / attach the flyer image.',
+    kind: 'rsvp',
+  },
 ];
 
 export function eventPlatform(id: EventPlatformId): EventPlatform {
@@ -230,6 +316,13 @@ export function eventPlatformForFile(name: string, raw: string): EventPlatformId
     [/\bposh\b/i, 'posh'],
     [/\bplots\b/i, 'plots'],
     [/\bluma\b|lu\.ma/i, 'luma'],
+    [/fandango/i, 'fandango'],
+    [/\bamc\b|amctheatres/i, 'amc'],
+    [/\bregal\b|regmovies/i, 'regal'],
+    [/cinemark/i, 'cinemark'],
+    [/atom[\s_-]?tickets/i, 'atom'],
+    [/instagram.*flyer|flyer.*instagram/i, 'instagram-flyer'],
+    [/facebook.*events/i, 'facebook-events'],
   ];
   for (const [pattern, id] of byName) {
     if (pattern.test(name)) return id;
@@ -244,6 +337,11 @@ export function eventPlatformForFile(name: string, raw: string): EventPlatformId
     [/posh\.vip/i, 'posh'],
     [/plots\.events/i, 'plots'],
     [/luma\.com|lu\.ma/i, 'luma'],
+    [/fandango\.com/i, 'fandango'],
+    [/amctheatres\.com/i, 'amc'],
+    [/regmovies\.com/i, 'regal'],
+    [/cinemark\.com/i, 'cinemark'],
+    [/atomtickets\.com/i, 'atom'],
   ];
   for (const [pattern, id] of byContent) {
     if (pattern.test(head)) return id;

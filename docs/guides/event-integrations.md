@@ -33,6 +33,11 @@ agent docs `docs/agent-setup.md` and
   credentials/tokens are never asked for, typed, stored, or filed;
   sessions are session-only. Bot protection is never bypassed.
 
+- **Movie tickets (Fandango first, then AMC, Regal, Cinemark, Atom
+  Tickets)** — confirmation-email/paste import in the Events card,
+  preview first, dedupe across sellers by film + date + theatre,
+  provenance `import:<seller>`, attended only when confirmed.
+
 ## Building (not live yet — do not rely on it)
 
 - **Daily ICS snapshot sync** — poll Luma personal iCal + Partiful
@@ -43,16 +48,28 @@ agent docs `docs/agent-setup.md` and
   attending, as an alternative to the iCal feed.
 - **Ticketmaster Discovery enrichment on import** (canonical venue/image
   only — it cannot read your account).
-- **Movie ticket sellers — Fandango, AMC Theatres, Regal, Cinemark, Atom
-  Tickets.** No dedicated importer is live yet and no consumer
-  "my tickets" API is claimed for any of them. Planned shape, same rules
-  as every event platform: confirmation-email/paste import, past
-  screenings become attended dated stories (film + theatre + date),
-  upcoming tickets become plans, order/confirmation codes, barcodes/QR,
-  seat/row, prices, and payment details never become lore, credentials
-  never asked/typed/stored/filed. Working route today: a connected agent
-  files an approved story from your confirmation email/paste, and
-  Gmail/Yahoo header import already captures sender/subject/date.
+- **Native movie-seller sync** — no consumer "my tickets" API is claimed
+  for Fandango/AMC/Regal/Cinemark/Atom; confirmation-email/paste import
+  is built (see Built), background sync is not.
+
+## Event flyers
+
+Sources: Instagram flyers, Facebook Events, venue/promoter posts.
+Easy setup: in Import Lore → Events, attach/share the flyer image,
+copy the one-click connect prompt, and your connected AI OCRs it
+(event, date, time, venue, city, price, source), verifies, and
+previews before filing. Provenance `import:instagram-flyer` /
+`import:facebook-events`; lifecycle discovered → planned/option →
+RSVP/ticketed → attended/skipped/missed; only attended-confirmed
+becomes a past story; dedupe by name + date + venue.
+
+Firecrawl/login workflow: Firecrawl only for public pages you own or
+point your agent at (map + markdown, capped, preview first). Never
+scrape Instagram/Facebook profiles, never use cookies/logged-in
+sessions as a product, credentials session-only and never lore.
+Honest limits: Instagram Business Discovery is a prototype (Standard
+Access; Advanced Access + Business Verification for other users),
+Facebook Events is DYI export only, no logged-in scraping product.
 
 ## Per-platform reality
 
@@ -68,7 +85,7 @@ agent docs `docs/agent-setup.md` and
 | Plots | No API found (phone OTP only) | Email, event URL/list paste |
 | Instagram flyers | No organic Meta MCP | Paste/share flyer (OCR) first; Download Your Information export |
 | Facebook Events | Graph Events is Marketing Partners only | Download Your Information export; paste flyer |
-| Fandango / AMC Theatres / Regal / Cinemark / Atom Tickets (movie tickets) | No consumer my-tickets API claimed; dedicated importer building, not live | Today: agent-filed approved story from confirmation email/paste; Gmail/Yahoo headers capture sender/subject/date |
+| Fandango / AMC Theatres / Regal / Cinemark / Atom Tickets (movie tickets) | No consumer my-tickets API claimed; native sync not built | Built: confirmation-email/paste import in Import Lore (Fandango first), preview, dedupe across sellers, import:<seller>, attended only confirmed |
 
 ## Sync schedule
 
