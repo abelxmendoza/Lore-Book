@@ -5,6 +5,7 @@ import { Button } from '../ui/button';
 import { Switch } from '../ui/switch';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import { deleteUserAccount, exportUserData } from '../../api/user';
 import { fetchJson } from '../../lib/api';
 import { announceToScreenReader } from '../../lib/accessibility';
 import { PrivacyAssurance } from '../subscription/PrivacyAssurance';
@@ -73,11 +74,16 @@ export const PrivacySettings = ({ onBack }: PrivacySettingsProps) => {
 
     setExporting(true);
     try {
-      const result = await fetchJson<{ downloadUrl: string; expiresAt: string }>('/api/privacy/export', {
-        method: 'POST'
-      });
-      announceToScreenReader('Data export initiated. Check your downloads.');
-      window.open(result.downloadUrl, '_blank');
+      const blob = await exportUserData('json');
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `lorebook-export-${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      announceToScreenReader('Data export downloaded.');
     } catch (error) {
       console.error('Failed to export data:', error);
       announceToScreenReader('Failed to export data', 'assertive');
@@ -97,9 +103,7 @@ export const PrivacySettings = ({ onBack }: PrivacySettingsProps) => {
 
     setDeleting(true);
     try {
-      await fetchJson('/api/privacy/delete-account', {
-        method: 'DELETE'
-      });
+      await deleteUserAccount();
       announceToScreenReader('Account deleted. Redirecting...');
       window.location.href = '/';
     } catch (error) {
@@ -258,7 +262,7 @@ export const PrivacySettings = ({ onBack }: PrivacySettingsProps) => {
             Danger Zone
           </CardTitle>
           <CardDescription>
-            Permanently delete your account and all associated data
+            Permanently delete your account and the records in your export (backups may persist briefly before being purged; copies already shared with a connected AI are not deleted here)
           </CardDescription>
         </CardHeader>
         <CardContent>

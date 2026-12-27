@@ -2,105 +2,115 @@
 
 import fs from 'fs';
 import path from 'path';
-import zlib from 'zlib';
 
 import { Router } from 'express';
 
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { rateLimitMiddleware } from '../middleware/rateLimit';
+import {
+  AccountDataError,
+  accountExportToCsv,
+  deleteAccountData,
+  exportAccountData,
+  revokeOtherSessions,
+  type AccountDataClient,
+} from '../services/accountDataService';
 import { logSecurityEvent } from '../services/securityLog';
 import { supabaseAdmin } from '../services/supabaseClient';
 
 export const accountRouter = Router();
 
 const timelineRoot = path.resolve(process.cwd(), 'lorekeeper', 'timeline');
+const client = () => supabaseAdmin as unknown as AccountDataClient;
 
-const exportTables = [
-  'journal_entries',
-  'timeline_events',
-  'tasks',
-  'chapters',
-  'characters',
-  'relationships',
-  'people_places',
-  'character_relationships',
-  'task_memory_bridges',
-  'voice_memos'
-];
+function sendAccountDataError(res: any, error: unknown, fallback: string) {
+  if (error instanceof AccountDataError) {
+    return res.status(500).json({ error: error.message, failures: error.failures });
+  }
+  return res.status(500).json({ error: fallback });
+}
 
-// Export endpoint
+// Export endpoint. ?summary=true returns counts + audit/session summary as
+// JSON (the Account Safety panel reads it); it used to return an empty
+// gzip mislabeled application/zip. ?format=csv returns real CSV.
 accountRouter.get('/export', requireAuth, async (req: AuthenticatedRequest, res) => {
   const userId = req.user!.id;
-  const payload: Record<string, unknown> = { user_id: userId, generated_at: new Date().toISOString() };
-  const summaryOnly = req.query.summary === 'true';
+  try {
+    const exportData = await exportAccountData(client(), userId);
 
-  if (!summaryOnly) {
-    for (const table of exportTables) {
-      const { data, error } = await supabaseAdmin.from(table).select('*').eq('user_id', userId);
-      if (error) {
-        logSecurityEvent('export_error', { table, userId, error: error.message });
-        // Continue with other tables even if one fails
-        payload[table] = [];
-        continue;
-      }
-      payload[table] = data ?? [];
+    if (req.query.summary === 'true') {
+      const activity = (exportData.data.user_activity_logs ?? []) as Record<string, unknown>[];
+      const auditLog = (exportData.data.mcp_tool_audit_log ?? []) as Record<string, unknown>[];
+      return res.json({
+        userId,
+        exportedAt: exportData.exportedAt,
+        summary: exportData.summary,
+        unavailableTables: exportData.unavailableTables,
+        audit: {
+          lastLogin: req.user?.lastSignInAt ?? null,
+          sessions: [
+            {
+              device: req.headers['user-agent'] || 'unknown',
+              lastActive: new Date().toISOString(),
+            },
+          ],
+          audit: [
+            ...activity.map((row) => ({
+              path: String(row.action ?? 'activity'),
+              status: 200,
+              timestamp: String(row.created_at ?? ''),
+            })),
+            ...auditLog.map((row) => ({
+              path: `mcp:${String(row.tool_name ?? 'tool')}`,
+              status: row.status === 'ok' ? 200 : 500,
+              timestamp: String(row.created_at ?? ''),
+            })),
+          ].slice(0, 50),
+        },
+      });
     }
-  }
 
-  // If summary only, return compressed archive
-  if (summaryOnly) {
-    const archive = zlib.gzipSync(Buffer.from(JSON.stringify(payload, null, 2), 'utf-8'));
-    res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', 'attachment; filename="lorebook-export.json.gz"');
-    return res.send(archive);
-  }
-
-  res.json({
-    userId,
-    exportedAt: new Date().toISOString(),
-    data: payload,
-    audit: {
-      lastLogin: req.user?.lastSignInAt ?? null,
-      sessions: [
-        {
-          device: req.headers['user-agent'] || 'unknown',
-          lastActive: new Date().toISOString()
-        }
-      ],
-      audit: []
+    if (req.query.format === 'csv') {
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="lorebook-export-${new Date().toISOString().split('T')[0]}.csv"`,
+      );
+      return res.send(accountExportToCsv(exportData));
     }
-  });
+
+    return res.json(exportData);
+  } catch (error) {
+    logSecurityEvent('export_error', { userId, error: (error as Error).message });
+    return sendAccountDataError(res, error, 'Failed to export user data');
+  }
 });
 
-// Delete endpoint
+// Delete endpoint. scope:'sessions' revokes other sessions for real (or
+// fails loudly); otherwise deletes all account data + the auth user and
+// only reports success when every step succeeded.
 accountRouter.post('/delete', rateLimitMiddleware, requireAuth, async (req: AuthenticatedRequest, res) => {
+  const userId = req.user!.id;
   try {
-    const userId = req.user!.id;
-
     if (req.body?.scope === 'sessions') {
-      logSecurityEvent('session_revocation_requested', { userId, ip: req.ip });
-      return res.status(202).json({ status: 'scheduled', message: 'Other sessions will be revoked.' });
+      await revokeOtherSessions(client(), userId);
+      logSecurityEvent('sessions_revoked', { userId, ip: req.ip });
+      return res.json({ success: true, message: 'Other sessions revoked.' });
     }
 
-    for (const table of exportTables) {
-      const { error } = await supabaseAdmin.from(table).delete().eq('user_id', userId);
-      if (error) {
-        logSecurityEvent('delete_error', { table, userId, error: error.message });
-        return res.status(500).json({ error: `Failed to delete data for ${table}` });
-      }
-    }
-
-    // Also delete timeline directory if it exists
-    const userTimelineDir = path.join(timelineRoot, userId);
-    if (fs.existsSync(userTimelineDir)) {
-      fs.rmSync(userTimelineDir, { recursive: true, force: true });
-    }
-
+    const result = await deleteAccountData(client(), userId, {
+      removeTimelineDir: () => {
+        const userTimelineDir = path.join(timelineRoot, userId);
+        if (fs.existsSync(userTimelineDir)) {
+          fs.rmSync(userTimelineDir, { recursive: true, force: true });
+        }
+      },
+    });
     logSecurityEvent('account_data_deleted', { userId, ip: req.ip });
-    return res.status(202).json({ status: 'scheduled', message: 'Account data deletion queued.' });
-  } catch (e) {
-    const err = e as Error;
-    logSecurityEvent('delete_error', { error: err.message, stack: err.stack });
-    return res.status(500).json({ error: 'Account deletion failed.' });
+    return res.json({ success: true, message: 'Account deleted successfully', ...result });
+  } catch (error) {
+    const err = error as Error;
+    logSecurityEvent('delete_error', { userId, error: err.message });
+    return sendAccountDataError(res, error, 'Account deletion failed.');
   }
 });

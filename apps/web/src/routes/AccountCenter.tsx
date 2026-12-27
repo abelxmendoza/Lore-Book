@@ -726,11 +726,14 @@ export default function AccountCenter() {
                     {/* Export — honest scope: a fixed set of tables, not everything */}
                     <Section title="Export Your Data">
                       <p className="text-sm text-white/45 mb-4 leading-relaxed">
-                        Downloads a file with your journal entries, timeline events, tasks, characters,
-                        relationships, task–memory bridges, and voice memos. That is the full scope of
-                        this export today — it does not yet include conversations, canon facts, connected-app
-                        records, or attachments. Exporting does not disconnect any AI; revoke
-                        connected AIs in the Integrations tab if you want access to stop.
+                        Downloads a file with your journal entries, timeline events, tasks, chapters,
+                        characters (including their social handles), relationships, people and places,
+                        task–memory bridges, voice memos, eras, agent session summaries, and your
+                        activity/audit logs. That is the full scope of this export today — it does not
+                        yet include conversations, canon facts, connected-app records, or attachments.
+                        If any part cannot be read, the export fails instead of silently leaving it out.
+                        Exporting does not disconnect any AI; revoke connected AIs in the Integrations
+                        tab if you want access to stop.
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <button
@@ -753,7 +756,7 @@ export default function AccountCenter() {
                         </button>
                       </div>
                       <p className="text-xs text-white/30 mt-3">
-                        Heads-up: the CSV option currently contains the same JSON content with a .csv name.
+                        CSV contains one row per record (table, record id, and the full record as JSON).
                       </p>
                     </Section>
 
@@ -771,12 +774,16 @@ export default function AccountCenter() {
                     {/* Delete account — honest scope */}
                     <Section title="Danger Zone">
                       <p className="text-sm text-white/45 mb-4 leading-relaxed">
-                        Deletes your journal entries, timeline events, tasks, characters, relationships,
-                        task–memory bridges, and voice memos, then deletes your sign-in account.
-                        Records in other tables are removed only where the database cascades from the
-                        account deletion, so treat this as permanent and export first if you want a copy.
-                        Deleting here cannot delete copies already shared with a connected AI
-                        (ChatGPT, Claude, Grok, …) — delete those chats in that AI too.
+                        Deletes everything in the export above — journal entries, timeline events, tasks,
+                        chapters, characters and their handles, relationships, people and places,
+                        task–memory bridges, voice memos, eras, agent session summaries, and
+                        activity/audit logs — then deletes your sign-in account. If any part fails,
+                        you will be told and your sign-in account is kept so you can retry; success is
+                        only reported when deletion actually completed. Treat this as permanent and
+                        export first if you want a copy. Backups may persist briefly for disaster
+                        recovery before being purged, and aggregated or de-identified analytics may be
+                        retained longer. Deleting here cannot delete copies already shared with a
+                        connected AI (ChatGPT, Claude, Grok, …) — delete those chats in that AI too.
                         This cannot be undone.
                       </p>
                       {showDeleteConfirm ? (
