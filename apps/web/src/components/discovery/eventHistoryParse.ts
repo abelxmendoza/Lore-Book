@@ -2,7 +2,7 @@
  * Event-platform import — your shows, meetups, and parties are chapters.
  *
  * Platforms, prioritised Ticketmaster/Live Nation, Eventbrite, Meetup,
- * then DICE, Partiful, Posh, Plots, and Luma. Honest API/export reality:
+ * then Luma, DICE, Partiful, Posh, and Plots. Honest API/export reality:
  * - Ticketmaster / Live Nation: no fan export, no account OAuth API
  *   (Discovery searches events; it cannot read an account). Guided
  *   own-account sign-in + read-only My Tickets/Past Events, or manual
@@ -36,6 +36,8 @@
  * past stories; upcoming RSVP/ticketed become plan stories;
  * discovered/option/interested/maybe/skipped/missed/cancelled never
  * become lore entries (counted in the preview, with reasons).
+ *
+ * Sync schedule (agent/user-initiated — credentials are session-only, so there is no background sync and no password/token is ever stored to automate one): weekly discovery crawl across Ticketmaster/Live Nation, Eventbrite, Meetup, then Luma, DICE, Partiful, Posh, Plots, plus Instagram flyers and Facebook Events, presenting discovered/planned options for the user to pick; re-import a platform right after a purchase/RSVP so it lands as ticketed/RSVP; confirm attendance the day after each event (attended becomes a past story, skipped/missed never do); monthly past-history re-import per platform, preview first, deduped across platforms by event name + date + venue (the dedupe key carries no platform) with import:<platform> provenance kept.
  */
 
 import type { ImportLoreEntry } from './importLoreParse';
@@ -78,6 +80,16 @@ export type EventParseResult = {
 };
 
 
+
+/**
+ * Sync schedule (agent/user-initiated — credentials are session-only, so there is no background sync and no password/token is ever stored to automate one): weekly discovery crawl across Ticketmaster/Live Nation, Eventbrite, Meetup, then Luma, DICE, Partiful, Posh, Plots, plus Instagram flyers and Facebook Events, presenting discovered/planned options for the user to pick; re-import a platform right after a purchase/RSVP so it lands as ticketed/RSVP; confirm attendance the day after each event (attended becomes a past story, skipped/missed never do); monthly past-history re-import per platform, preview first, deduped across platforms by event name + date + venue (the dedupe key carries no platform) with import:<platform> provenance kept.
+ */
+export const EVENT_SYNC_SCHEDULE = [
+  { cadence: 'weekly', step: 'discovery crawl: Ticketmaster/Live Nation, Eventbrite, Meetup, then Luma, DICE, Partiful, Posh, Plots, plus Instagram flyers and Facebook Events; present discovered/planned options, user picks' },
+  { cadence: 'on purchase/RSVP', step: 're-import that platform so the pick lands as ticketed/RSVP (plan story)' },
+  { cadence: 'day after event', step: 'confirm attendance: attended-confirmed becomes a past story; skipped/missed are excluded, never filed as attended' },
+  { cadence: 'monthly', step: 'past-history re-import per platform, preview first, dedupe across platforms by name + date + venue, keep import:<platform> provenance' },
+] as const;
 
 export type EventPlatformId =
   | 'ticketmaster'
@@ -139,6 +151,17 @@ export const EVENT_PLATFORMS: EventPlatform[] = [
     kind: 'rsvp',
   },
   {
+    id: 'luma',
+    label: 'Luma',
+    source: 'import:luma',
+    signInUrl: 'https://luma.com/home',
+    signInLabel: 'Luma — Home',
+    apiNote:
+      'Luma API access is an organizer / Luma Plus feature (calendar events and guests); an attendee\'s own history has no public export. Guided sign-in + manual paste.',
+    pullNote: 'Open Home / your registrations, copy past + upcoming events with their calendars/hosts.',
+    kind: 'rsvp',
+  },
+  {
     id: 'dice',
     label: 'DICE',
     source: 'import:dice',
@@ -177,17 +200,6 @@ export const EVENT_PLATFORMS: EventPlatform[] = [
     signInLabel: 'Plots — your events',
     apiNote: 'No public API/export found. Guided sign-in + manual paste.',
     pullNote: 'Open your events in Plots and copy the list.',
-    kind: 'rsvp',
-  },
-  {
-    id: 'luma',
-    label: 'Luma',
-    source: 'import:luma',
-    signInUrl: 'https://luma.com/home',
-    signInLabel: 'Luma — Home',
-    apiNote:
-      'Luma API access is an organizer / Luma Plus feature (calendar events and guests); an attendee\'s own history has no public export. Guided sign-in + manual paste.',
-    pullNote: 'Open Home / your registrations, copy past + upcoming events with their calendars/hosts.',
     kind: 'rsvp',
   },
 ];

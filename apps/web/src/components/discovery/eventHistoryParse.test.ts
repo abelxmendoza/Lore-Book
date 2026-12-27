@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   EVENT_PLATFORMS,
+  EVENT_SYNC_SCHEDULE,
   eventPlatformForFile,
   parseEventHistory,
 } from './eventHistoryParse';
@@ -10,21 +11,34 @@ import {
 const TODAY = '2026-12-26';
 
 describe('EVENT_PLATFORMS', () => {
-  it('prioritises Ticketmaster, Eventbrite, Meetup, then the rest incl. Luma', () => {
+  it('prioritises Ticketmaster, Eventbrite, Meetup, then Luma/DICE/Partiful/Posh/Plots', () => {
     expect(EVENT_PLATFORMS.map((p) => p.id)).toEqual([
       'ticketmaster',
       'eventbrite',
       'meetup',
+      'luma',
       'dice',
       'partiful',
       'posh',
       'plots',
-      'luma',
     ]);
     for (const platform of EVENT_PLATFORMS) {
       expect(platform.source).toBe(`import:${platform.id}`);
       expect(platform.apiNote.length).toBeGreaterThan(20);
     }
+  });
+
+  it('has a sync schedule: weekly discovery, on-purchase, day-after, monthly', () => {
+    expect(EVENT_SYNC_SCHEDULE.map((s) => s.cadence)).toEqual([
+      'weekly',
+      'on purchase/RSVP',
+      'day after event',
+      'monthly',
+    ]);
+    const text = EVENT_SYNC_SCHEDULE.map((s) => s.step).join(' ');
+    expect(text).toMatch(/Instagram flyers and Facebook Events/);
+    expect(text).toMatch(/attended-confirmed becomes a past story/);
+    expect(text).toMatch(/dedupe across platforms/);
   });
 });
 
