@@ -168,25 +168,11 @@ export const MemoirView = () => {
       const formData = new FormData();
       formData.append('file', file);
 
-      // Get auth token
-      const { supabase } = await import('../../lib/supabase');
-      const { data: session } = await supabase.auth.getSession();
-      const token = session?.session?.access_token;
-
-      const result = await fetch('/api/documents/upload', {
-        method: 'POST',
-        headers: {
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-        },
-        body: formData
-      });
-
-      if (!result.ok) {
-        const errorData = await result.json().catch(() => ({}));
-        throw new Error(errorData.error || 'Upload failed');
-      }
-
-      const data = await result.json();
+      const data = await fetchJson<{ message?: string }>(
+        '/api/documents/upload',
+        { method: 'POST', body: formData },
+        { timeoutMs: 120000 },
+      );
       setUploadResult(data.message || 'Document uploaded successfully');
       
       // Refresh all data

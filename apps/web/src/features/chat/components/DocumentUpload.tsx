@@ -22,6 +22,7 @@ import {
   simulateDemoDocumentUpload,
 } from '../../../services/demoDocumentUpload';
 import { config } from '../../../config/env';
+import { fetchJson } from '../../../lib/api';
 import { DemoUploadProgressPanel, type DemoUploadProgress } from '../../../components/demo/DemoUploadProgressPanel';
 import { compressChatImage, type ChatImageAttachment } from '../types/chatImageAttachment';
 
@@ -103,7 +104,11 @@ const RESUME_RECOVERY_TIMEOUT_MS = 4 * 60 * 1000;
 const RESUME_RECOVERY_POLL_MS = 5 * 1000;
 
 export function isResumeUploadAbort(error: unknown): boolean {
-  return Boolean(error && typeof error === 'object' && 'name' in error && error.name === 'AbortError');
+  if (error && typeof error === 'object' && 'name' in error && error.name === 'AbortError') {
+    return true;
+  }
+  // fetchJson surfaces its internal timeout as a plain Error.
+  return error instanceof Error && /request timed out/i.test(error.message);
 }
 
 export function resumeUploadErrorMessage(error: unknown): string {
@@ -285,20 +290,11 @@ export const DocumentUpload: React.FC<DocumentUploadProps> = ({
       const formData = new FormData();
       formData.append('photo', file);
 
-      const response = await fetch(apiUrl('/api/photos/analyze'), {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || errorData.message || 'Failed to analyze photo');
-      }
-
-      const analysis = await response.json();
+      const analysis = await fetchJson<Record<string, any>>(
+        '/api/photos/analyze',
+        { method: 'POST', body: formData },
+        { timeoutMs: 120000 },
+      );
       setPhotoReview({ file, analysis });
       setUploadProgress(null);
     } catch (error) {
@@ -415,20 +411,11 @@ export const DocumentUpload: React.FC<DocumentUploadProps> = ({
       formData.append('analysis', JSON.stringify(photoReview.analysis ?? {}));
       if (caption?.trim()) formData.append('caption', caption.trim());
 
-      const response = await fetch(apiUrl('/api/photos/process'), {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || errorData.message || 'Failed to process photo');
-      }
-
-      const result = await response.json();
+      const result = await fetchJson<Record<string, any>>(
+        '/api/photos/process',
+        { method: 'POST', body: formData },
+        { timeoutMs: 120000 },
+      );
       const analysis = photoReview.analysis;
       const parts: string[] = [];
       if (options.extractTextOnly) {
@@ -562,24 +549,13 @@ export const DocumentUpload: React.FC<DocumentUploadProps> = ({
       formData.append('resume', file);
       if (caption?.trim()) formData.append('caption', caption.trim());
 
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), RESUME_UPLOAD_TIMEOUT_MS);
-      let response: Response;
-      try {
-        response = await fetch('/api/resume/upload', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          body: formData,
-          signal: controller.signal,
-        });
-      } finally {
-        window.clearTimeout(timeoutId);
-      }
+      const data = await fetchJson<Record<string, any>>(
+        '/api/resume/upload',
+        { method: 'POST', body: formData },
+        { timeoutMs: RESUME_UPLOAD_TIMEOUT_MS },
+      );
 
-      if (response.status === 202) {
-        const data = await response.json().catch(() => ({}));
+      if (data.processing === true) {
         setUploadProgress('Resume is still processing — waiting to attach it to chat…');
         const recovered = await waitForResumeRecovery(file.name, token);
         if (recovered?.status === 'completed') {
@@ -605,13 +581,6 @@ export const DocumentUpload: React.FC<DocumentUploadProps> = ({
         if (fileInputRef.current) fileInputRef.current.value = '';
         return;
       }
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || errorData.message || 'Failed to process resume');
-      }
-
-      const data = await response.json();
 
       const feedbackText =
         typeof data.chatFeedback === 'string' && data.chatFeedback.trim()
@@ -721,22 +690,13 @@ export const DocumentUpload: React.FC<DocumentUploadProps> = ({
       formData.append('file', file);
       if (caption?.trim()) formData.append('caption', caption.trim());
 
-      const response = await fetch('/api/documents/upload', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || errorData.message || 'Upload failed');
-      }
+      const data = await fetchJson<Record<string, any>>(
+        '/api/documents/upload',
+        { method: 'POST', body: formData },
+        { timeoutMs: 120000 },
+      );
 
       setUploadProgress('Processing document...');
-
-      const data = await response.json();
 
       setUploadResult({
         success: true,

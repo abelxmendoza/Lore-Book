@@ -163,21 +163,26 @@ export const fetchJson = async <T>(
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
         });
 
-      timeoutId = setTimeout(
-        () => {
-          timedOut = true;
-          controller.abort();
-        },
-        options?.timeoutMs ?? config.api.timeout
-      );
-
       const userSignal = init?.signal;
       if (userSignal) {
         if (userSignal.aborted) controller.abort();
         else userSignal.addEventListener('abort', () => controller.abort(), { once: true });
       }
 
-      let res = await fetch(url, { ...init, headers: buildHeaders(token), signal: controller.signal });
+      const attemptFetch = async (authToken: string | undefined): Promise<Response> => {
+        if (timeoutId) clearTimeout(timeoutId);
+        timeoutId = setTimeout(
+          () => {
+            timedOut = true;
+            controller.abort();
+          },
+          options?.timeoutMs ?? config.api.timeout
+        );
+        return fetch(url, { ...init, headers: buildHeaders(authToken), signal: controller.signal });
+      };
+
+      let currentToken = token;
+      let res = await attemptFetch(currentToken);
 
       // 401 with a token usually means the access token expired while the tab
       // was asleep (session restored from storage as "authenticated", refresh
@@ -187,15 +192,25 @@ export const fetchJson = async <T>(
         const freshToken = await refreshAccessTokenOnce();
         if (freshToken && freshToken !== token) {
           log.debug(`[Auth] Refreshed stale session, retrying ${urlStr}`);
-          if (timeoutId) clearTimeout(timeoutId);
-          timeoutId = setTimeout(
-            () => {
-              timedOut = true;
-              controller.abort();
-            },
-            options?.timeoutMs ?? config.api.timeout
-          );
-          res = await fetch(url, { ...init, headers: buildHeaders(freshToken), signal: controller.signal });
+          currentToken = freshToken;
+          res = await attemptFetch(currentToken);
+        }
+      }
+
+      // CSRF rejection happens before the route handler runs, so retrying
+      // once with a freshly acquired token cannot duplicate the write. This
+      // covers a cached token expiring (1hr TTL) or a server restart wiping
+      // the in-memory token store while the tab stayed open.
+      if (res.status === 403 && isMutatingMethod && token) {
+        const csrfBody = await res.clone().json().catch(() => ({}));
+        const csrfErrors = new Set(['CSRF token required', 'CSRF token expired', 'Invalid CSRF token', 'CSRF token missing']);
+        if (csrfErrors.has(csrfBody.error)) {
+          console.warn(`[CSRF] ${csrfBody.error} on ${init?.method} ${urlStr} — re-acquiring and retrying once`);
+          invalidateCsrfToken();
+          const freshCsrf = await acquireCsrfToken(currentToken ?? token, apiBaseUrl).catch(() => null);
+          if (freshCsrf) {
+            res = await attemptFetch(currentToken);
+          }
         }
       }
 

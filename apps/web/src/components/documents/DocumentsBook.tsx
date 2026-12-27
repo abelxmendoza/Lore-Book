@@ -334,14 +334,17 @@ export function DocumentsBook() {
         uploadCategory,
       );
 
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok)
-        throw new Error(data.error || data.message || "Upload failed");
+      // Route uploads through fetchJson so the CSRF token is acquired and
+      // sent (raw fetch here caused live "CSRF token required" failures),
+      // with a longer timeout for large files.
+      const data = await fetchJson<{
+        message?: string;
+        userFileId?: string;
+      }>(
+        endpoint,
+        { method: "POST", body: formData },
+        { timeoutMs: 120000 },
+      );
 
       setUploadMsg(data.message || "Document processed.");
       dispatchStoryDataUpdated({ scopes: ["all"], delayMs: 2000 });

@@ -436,22 +436,11 @@ export const BiographyEditor = ({ onOpenAppSidebar }: { onOpenAppSidebar?: () =>
       const formData = new FormData();
       formData.append('file', file);
 
-      const { supabase } = await import('../../lib/supabase');
-      const { data: session } = await supabase.auth.getSession();
-      const token = session?.session?.access_token;
-
-      const result = await fetch('/api/documents/upload', {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: formData,
-      });
-
-      if (!result.ok) {
-        const errorData = await result.json().catch(() => ({}));
-        throw new Error(errorData.error || 'Upload failed');
-      }
-
-      const payload = await result.json();
+      const payload = await fetchJson<{ message?: string }>(
+        '/api/documents/upload',
+        { method: 'POST', body: formData },
+        { timeoutMs: 120000 },
+      );
       setUploadResult(payload.message || 'Document uploaded successfully');
       await Promise.all([refreshData(), refreshEntries(), refreshTimeline(), refreshChapters()]);
     } catch (error) {
