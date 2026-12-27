@@ -237,3 +237,7 @@ the user's recognisable lore. An empty graph can belong to a new account
 connection is bound to the wrong account — stop, write nothing, revoke,
 and reconnect. Connected AIs are listed in LoreBook under Account ->
 Integrations, each with its own revoke button.
+
+## Hivemind consent
+
+Hivemind tools appear only after the user opts in (`PUT /api/hivemind/consent {optIn:true}`) and the token carries `hivemind:read`/`hivemind:write`. Never opt a user in yourself; ask first. Revocation stops tools immediately.

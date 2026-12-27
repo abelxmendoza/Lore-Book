@@ -4,7 +4,10 @@
  * memories, milestones; REST at /api/hivemind and hivemind_* MCP tools).
  *
  * Hivemind ships as a LoreBook feature on the same account system, available
- * to every signed-in account by default. It can be narrowed with one env var:
+ * to every signed-in account who explicitly opts in. Consent is server-set
+ * app_metadata.hivemind_opt_in (user toggles it via PUT /api/hivemind/consent;
+ * user_metadata is never consulted). Revoking (false) overrides any grant.
+ * Eligibility can be narrowed with one env var:
  *
  *   HIVEMIND_ACCESS=all         every signed-in account (default)
  *   HIVEMIND_ACCESS=privileged  owner + admin + developer
@@ -31,13 +34,25 @@ export function hasHivemindGrant(appMetadata?: Record<string, unknown>): boolean
   return appMetadata?.hivemind_access === true;
 }
 
+/** Explicit per-user consent. Undefined = never opted in = off. */
+export function hivemindConsent(appMetadata?: Record<string, unknown>): 'opted_in'|'opted_out'|'never_asked' {
+  if (appMetadata?.hivemind_opt_in === true) return 'opted_in';
+  if (appMetadata?.hivemind_opt_in === false) return 'opted_out';
+  return 'never_asked';
+}
+
 export function canUseHivemind(params: {
   role: PlatformRole;
   appMetadata?: Record<string, unknown>;
   level?: HivemindAccessLevel;
 }): boolean {
   const level = params.level ?? config.hivemindAccess ?? 'all';
-  if (hasHivemindGrant(params.appMetadata)) return true;
+  const consent = hivemindConsent(params.appMetadata);
+  if (consent === 'opted_out') return false; // revocation beats every grant
   const allowed = ROLES_BY_LEVEL[level] ?? ROLES_BY_LEVEL.founder;
-  return allowed === 'all' ? true : allowed.has(params.role);
+  const eligible = allowed === 'all' ? true : allowed.has(params.role);
+  if (!eligible) return false;
+  // Opt-in for all users: eligibility alone is not consent. A server-set
+  // grant (beta/paid) counts as prior explicit enablement until revoked.
+  return consent === 'opted_in' || hasHivemindGrant(params.appMetadata);
 }

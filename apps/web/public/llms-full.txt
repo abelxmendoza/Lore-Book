@@ -422,3 +422,5 @@ Web-collection guardrails (Firecrawl or any scraper): only public pages the user
   present-tense it.
 - Verification codes, password resets, security alerts, and secrets
   never become lore, from any source.
+
+Hivemind: opt-in for all users, default off, scoped hivemind:read/write, revocable, audited, no cross-user leakage. Consent: PUT /api/hivemind/consent. Steal-list: approval typed units, selective recall, installer, benchmark, Mem rescue, paywall capture planned no checkout, export databases, Wrapped eras/photos/memories.
