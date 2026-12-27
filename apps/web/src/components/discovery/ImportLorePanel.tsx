@@ -13,6 +13,7 @@ import { Briefcase, Camera, CheckCircle2, Copy, FileText, FileUp, Import, Loader
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
 import { chatGptYearSummary, isChatGptFile, isChatGptFileName, parseChatGptHistory } from './chatgptHistoryParse';
+import { isClaudeFileName, looksLikeClaudeExport, parseClaudeHistory } from './claudeHistoryParse';
 import { createEmailStoryAggregator, isEmailFile, parseEmailHistory, parseMboxStream } from './emailHistoryParse';
 import { extractConversationsFromZip, extractZipMembers, isConversationsMember, isMboxMember, listZipMembers, streamZipMember } from './largeZip';
 import { isMemMarkdownMember, parseMemMarkdownNotes } from './memMarkdownParse';
@@ -71,6 +72,13 @@ export function ImportLorePanel() {
   const [copiedChatgpt, setCopiedChatgpt] = useState(false);
   const chatgptAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my ChatGPT history: guide me to export my data (ChatGPT Settings, Data controls, Export data), read only the conversations*.json files from the export zip (skip all media), use only my own messages, preview the dated stories grouped by year with me first, and ingest only the ones I approve via LoreBook MCP with import:chatgpt provenance. Never import codes, password resets, API keys, or secrets; duplicates merge and the Memory Review Queue guards canon.';
   const copyChatgptPrompt = async () => { try { await navigator.clipboard.writeText(chatgptAgentPrompt); setCopiedChatgpt(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  const [claudeEntries, setClaudeEntries] = useState<ReturnType<typeof parseClaudeHistory>['entries'] | null>(null);
+  const [claudeCount, setClaudeCount] = useState(0);
+  const [claudeYears, setClaudeYears] = useState<ReturnType<typeof chatGptYearSummary>>([]);
+  const [claudeSkipped, setClaudeSkipped] = useState(0);
+  const [copiedClaude, setCopiedClaude] = useState(false);
+  const claudeAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my Claude history: guide me to export my data myself (Claude Settings, Privacy, Export data — never ask for or type my password), then drop the export .zip into LoreBook Import Lore as-is. Read only the conversations.json file (skip projects, users, and media), use only my own (human) messages, preview the dated stories grouped by year with me first, and ingest only the ones I approve via LoreBook MCP with import:claude provenance. Honest note: this importer is new and not yet tested against a real Claude export, so check the preview carefully and stop if it looks wrong. Never import codes, password resets, API keys, or secrets; duplicates merge and the Memory Review Queue guards canon.';
+  const copyClaudePrompt = async () => { try { await navigator.clipboard.writeText(claudeAgentPrompt); setCopiedClaude(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const socialAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then audit the social accounts I have already connected (Instagram, Facebook, Threads, X) read-only and turn my own posts and profile history into lore fast: preview dated stories with me first, ingest only the ones I approve via LoreBook MCP with import:social provenance, and let duplicates merge and the Memory Review Queue guard canon. Privacy: my own posts only — never DMs, never other people\'s private content, no precise locations, no codes, password resets, or secrets, and flag stale/public profile info instead of importing it as fact.';
   const copySocialPrompt = async () => { try { await navigator.clipboard.writeText(socialAgentPrompt); setCopiedSocial(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const [dragging, setDragging] = useState(false);
@@ -94,7 +102,7 @@ export function ImportLorePanel() {
         : [],
     [playlistPreview, playlistsMine],
   );
-  const entries = memEntries ?? linkedinEntries ?? mapsEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
+  const entries = memEntries ?? linkedinEntries ?? mapsEntries ?? claudeEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
   const tooLongCount = entries.filter((e) => e.text.length > MAX_IMPORT_ENTRY_CHARS).length;
 
   const onFile = async (file: File | undefined) => {
@@ -111,6 +119,7 @@ export function ImportLorePanel() {
       setChatgptYears(chatGptYearSummary(conversations));
       setChatgptEntries(stories);
       setChatgptSkipped(skippedMembers);
+      setClaudeEntries(null);
       setEmailEntries(null);
       setSocialEntries(null);
       setMapsEntries(null);
@@ -118,6 +127,22 @@ export function ImportLorePanel() {
       setMemEntries(null);
       setRaw('');
       if (stories.length === 0) setError('No dated conversations found in that ChatGPT export — only your own messages are read, codes and secrets are dropped, and the file never leaves your browser.');
+    };
+    const showClaude = (texts: string[], skippedMembers: number) => {
+      const { conversations, entries: stories } = parseClaudeHistory(texts);
+      setClaudeCount(conversations.length);
+      setClaudeYears(chatGptYearSummary(conversations));
+      setClaudeEntries(stories);
+      setClaudeSkipped(skippedMembers);
+      setEmailEntries(null);
+      setSocialEntries(null);
+      setMapsEntries(null);
+      setLinkedinEntries(null);
+      setMemEntries(null);
+      setChatgptEntries(null);
+      setRaw('');
+      trackActivation('activation_import_preview_ready', { source: 'claude', entryCount: stories.length, noteCount: conversations.length });
+      if (stories.length === 0) setError('No dated conversations found in that Claude export — only your own (human) messages are read, codes and secrets are dropped, and the file never leaves your browser. Honest note: this importer is new and not yet tested against a real Claude export; if your preview is empty or wrong, nothing was imported — the format may differ from what we expect.');
     };
     const showEmail = (count: number, stories: ReturnType<typeof parseEmailHistory>['entries']) => {
       setEmailCount(count);
@@ -127,6 +152,7 @@ export function ImportLorePanel() {
       setLinkedinEntries(null);
       setMemEntries(null);
       setChatgptEntries(null);
+      setClaudeEntries(null);
       setLinkedinEntries(null);
       setMemEntries(null);
       setRaw('');
@@ -142,6 +168,7 @@ export function ImportLorePanel() {
       setSocialEntries(null);
       setMapsEntries(null);
       setChatgptEntries(null);
+      setClaudeEntries(null);
       setRaw('');
       if (stories.length === 0) setError('No career stories found in that LinkedIn export — only your own profile sections (positions, education, projects, skills…) are read; connections, messages, and contact info are never touched, and the file never leaves your browser.');
     };
@@ -154,6 +181,7 @@ export function ImportLorePanel() {
       setMapsEntries(null);
       setLinkedinEntries(null);
       setChatgptEntries(null);
+      setClaudeEntries(null);
       setRaw('');
       trackActivation('activation_import_preview_ready', { source: 'mem', entryCount: stories.length, noteCount: notes });
       if (stories.length === 0) setError('No readable Markdown notes found in that export — drop the .zip of .md notes from your Mem export, or a single .md note; the file never leaves your browser.');
@@ -221,7 +249,10 @@ export function ImportLorePanel() {
             : `Reading ${progress.member} (${progress.done + 1} of ${progress.total} conversation files)…`);
         });
         setFileProgress(`Read ${texts.length} conversation file${texts.length === 1 ? '' : 's'}; skipped ${skippedMembers} of ${totalMembers} files (media etc.) without reading them.`);
-        showChatGpt(texts, skippedMembers);
+        // Claude and ChatGPT exports both ship conversations.json — sniff
+        // the content (chat_messages/sender vs mapping/create_time).
+        if (texts.some((t) => looksLikeClaudeExport(t))) showClaude(texts, skippedMembers);
+        else showChatGpt(texts, skippedMembers);
         return;
       }
       if (/\.mbox$/i.test(file.name)) {
@@ -237,6 +268,10 @@ export function ImportLorePanel() {
         showLinkedin([{ name: file.name, text }]);
         return;
       }
+      if (isClaudeFileName(file.name) || looksLikeClaudeExport(text)) {
+        showClaude([text], 0);
+        return;
+      }
       if (isChatGptFileName(file.name) || isChatGptFile(file.name, text)) {
         showChatGpt([text], 0);
         return;
@@ -250,6 +285,7 @@ export function ImportLorePanel() {
         setEmailEntries(null);
         setSocialEntries(null);
         setChatgptEntries(null);
+      setClaudeEntries(null);
         setRaw('');
         if (stories.length === 0) setError('No named places found in that Timeline file — Home visits and coordinates are always dropped, and the file never leaves your browser.');
         return;
@@ -264,6 +300,7 @@ export function ImportLorePanel() {
         setMemEntries(null);
         setEmailEntries(null);
         setChatgptEntries(null);
+      setClaudeEntries(null);
         setRaw('');
         if (stories.length === 0) setError('No dated posts found in that social export — your own posts only are read, DMs and locations are dropped, and the file never leaves your browser.');
         return;
@@ -279,6 +316,7 @@ export function ImportLorePanel() {
       setLinkedinEntries(null);
       setMemEntries(null);
       setChatgptEntries(null);
+      setClaudeEntries(null);
       setRaw(text);
     } catch (err) {
       setFileProgress(null);
@@ -314,6 +352,7 @@ export function ImportLorePanel() {
       setLinkedinEntries(null);
       setMemEntries(null);
       setChatgptEntries(null);
+      setClaudeEntries(null);
       setPlaylistRaw('');
       setPlaylistsMine(false);
       setFileProgress(null);
@@ -446,6 +485,26 @@ export function ImportLorePanel() {
         </div>
       </section>
 
+
+      <section aria-label="Import Claude history" className="space-y-4 rounded-2xl border border-orange-400/30 bg-orange-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><MessageSquare className="h-5 w-5 text-orange-300" /><h3 className="text-lg font-semibold">Your Claude history is your life history too</h3></div>
+        <p className="text-sm text-white/65">Same pattern as ChatGPT: drop the whole export .zip as-is and only conversations.json is read, right in your browser — projects, users, and media are skipped without being read. Only your own (human) messages become lore; assistant replies, codes, and secrets are dropped. Preview every dated story before importing, with <strong className="text-white/85">import:claude</strong> provenance.</p>
+        <p className="rounded-xl border border-orange-400/30 bg-black/20 px-3 py-2 text-xs leading-relaxed text-orange-100/90"><strong>Honest note:</strong> this importer is new and not yet tested against a real Claude export — it is built from the documented export format and synthetic fixtures. Check the preview carefully; if it is empty or looks wrong, do not import — nothing is filed until you approve the preview.</p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>Export: in Claude, Settings → Privacy → Export data, then download the .zip it sends you. No password is ever typed into LoreBook.</li>
+          <li>Drop the .zip here{dragging ? ' — release to preview!' : ''} (no need to unzip) or <button type="button" className="text-orange-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button> — a conversations.json works too.</li>
+          <li>Review the dated stories by year below, then Import. Duplicates merge; review queue guards canon.</li>
+        </ol>
+        {fileProgress && <p aria-live="polite" className="flex items-center gap-2 text-xs text-orange-200/90"><Loader2 className="h-3.5 w-3.5 animate-spin" />{fileProgress}</p>}
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-orange-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Connect your AI once, paste this prompt, and your agent guides the export and imports approved stories via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyClaudePrompt()}><Copy className="h-4 w-4" />{copiedClaude ? 'Copied ✓' : 'Copy Claude agent prompt'}</Button>
+        </div>
+      </section>
+
       <section aria-label="Import email history" className="space-y-4 rounded-2xl border border-amber-400/30 bg-amber-400/[0.06] p-5"
         onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
         onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
@@ -564,6 +623,7 @@ export function ImportLorePanel() {
           onChange={(event) => {
             setRaw(event.target.value);
             setChatgptEntries(null);
+      setClaudeEntries(null);
             setEmailEntries(null);
             setSocialEntries(null);
             setMapsEntries(null);
@@ -637,6 +697,29 @@ export function ImportLorePanel() {
             </ul>
             <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
               {chatgptEntries.map((e) => (
+                <li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {claudeEntries && claudeEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              Your Claude history is your life history too: {claudeCount} conversations became {claudeEntries.length} dated
+              stories below{claudeSkipped > 0 ? `, and ${claudeSkipped} other files in the zip were skipped unread` : ''}.
+              Only your own (human) messages were read — codes, secrets, and assistant replies were dropped, and the
+              export never left your browser. This importer is not yet tested against a real Claude export, so
+              review carefully, then import; the review queue guards canon.
+            </p>
+            <ul className="flex flex-wrap gap-2 text-xs text-white/60">
+              {claudeYears.map((y) => (
+                <li key={y.year} className="rounded-full border border-orange-400/30 bg-orange-400/[0.08] px-2.5 py-1">
+                  {y.year}: {y.conversations} chats → {y.stories} {y.stories === 1 ? 'story' : 'stories'}
+                </li>
+              ))}
+            </ul>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {claudeEntries.map((e) => (
                 <li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>
               ))}
             </ul>

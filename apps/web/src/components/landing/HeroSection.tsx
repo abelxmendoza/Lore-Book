@@ -119,8 +119,8 @@ export const HeroSection = () => {
 
             <div className="hero-logo-support">
               <p className="hero-copy-lead">
-                Talk naturally. LoreBook stays aware of your whole life — and carries it into every
-                conversation, with every AI you use.
+                Collect your lore, weave it into chapters, compile your biography — and carry
+                yourself into every AI you connect.
               </p>
 
               <div className="hero-copy-actions">
@@ -164,10 +164,10 @@ export const HeroSection = () => {
 
         <div className="hero-flow-stats mt-8 sm:mt-10 lg:mt-12 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-6 border-t border-white/5 pt-6 sm:pt-8 lg:pt-10">
           {[
-            { value: 'Talk', sub: 'Think out loud' },
-            { value: 'Record', sub: 'Lore accumulates' },
-            { value: 'Compile', sub: 'Story becomes books' },
-            { value: 'Return', sub: 'Context is waiting' },
+            { value: 'Collect', sub: 'Talk + import your trail' },
+            { value: 'Weave', sub: 'Chapters in order' },
+            { value: 'Print', sub: 'Biography as a PDF book' },
+            { value: 'Carry', sub: 'Yourself into every AI' },
           ].map(({ value, sub }, stepIndex) => (
             <div
               key={value}

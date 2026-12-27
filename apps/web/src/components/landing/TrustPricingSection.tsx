@@ -61,7 +61,7 @@ const PLANS = [
     target: 'free' as ActivationTarget,
     points: [
       'Import preview and your first eras',
-      'One connected AI, read-only',
+      'Connect an AI and ask what chapters it knows',
       'Export, delete, and disconnect — always',
     ],
   },
@@ -71,16 +71,16 @@ const PLANS = [
     target: 'founding' as ActivationTarget,
     points: [
       'Planned for the first 100 paying users, price locked while subscribed',
-      'Multiple connected AIs, all importers, canonical eras, audit log',
-      'Plain usage caps published before checkout opens — no unlimited-AI trap',
+      'For people who felt the magic and want more of it',
+      'Usage caps are not decided yet — they will be published before checkout opens',
     ],
   },
   {
     name: 'Pro (later)',
-    price: '$99–119/yr planned',
+    price: 'Price not set',
     target: 'pro' as ActivationTarget,
     points: [
-      'Higher import and agent-write caps',
+      'No price or caps promised today',
       'Advanced review and truth tools',
       'Only after founding users prove the value',
     ],
