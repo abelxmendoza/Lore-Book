@@ -14,20 +14,39 @@ vi.mock('../../src/middleware/rateLimit', () => ({
   rateLimitMiddleware: (_req: unknown, _res: unknown, next: () => void) => next(),
 }));
 vi.mock('../../src/services/securityLog', () => ({ logSecurityEvent: vi.fn() }));
-vi.mock('../../src/services/supabaseClient', () => ({
-  supabaseAdmin: {
-    from: () => ({
-      select: () => ({ eq: () => Promise.resolve({ data: [], error: null }) }),
-      delete: () => ({ eq: () => Promise.resolve({ data: null, error: null }) }),
-    }),
-  },
-}));
-vi.mock('fs', () => {
-  const existsSync = vi.fn().mockReturnValue(false);
-  const rmSync = vi.fn();
-  const m = { existsSync, rmSync };
-  return { __esModule: true, default: m, ...m };
+vi.mock('../../src/services/supabaseClient', () => ({ supabaseAdmin: {} }));
+
+const svc = vi.hoisted(() => {
+  class AccountDataError extends Error {
+    failures: { table: string; error: string }[];
+    constructor(message: string, failures: { table: string; error: string }[]) {
+      super(message);
+      this.failures = failures;
+    }
+  }
+  return {
+    AccountDataError,
+    exportAccountData: vi.fn(),
+    accountExportToCsv: vi.fn(() => 'table,id\ncharacters,1\n'),
+    deleteAccountData: vi.fn(),
+    revokeOtherSessions: vi.fn(),
+  };
 });
+vi.mock('../../src/services/accountDataService', () => svc);
+
+const exportFixture = {
+  userId: 'user-123',
+  exportedAt: '2026-12-27T00:00:00.000Z',
+  data: {
+    characters: [{ id: 1 }],
+    user_activity_logs: [{ action: 'login', created_at: '2026-12-26T00:00:00Z' }],
+    mcp_tool_audit_log: [{ tool_name: 'search_memories', status: 'ok', created_at: '2026-12-26T01:00:00Z' }],
+  },
+  handles: [],
+  summary: { counts: { characters: 1 }, totalRecords: 3 },
+  unavailableTables: [],
+  retention: 'retention statement',
+};
 
 let app: express.Express;
 
@@ -41,51 +60,65 @@ beforeAll(async () => {
 describe('Account API Routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    svc.exportAccountData.mockResolvedValue(exportFixture);
+    svc.revokeOtherSessions.mockResolvedValue(undefined);
+    svc.deleteAccountData.mockResolvedValue({ deletedTables: ['characters'], unavailableTables: [], retention: 'r' });
   });
 
   describe('GET /api/account/export', () => {
-    it('should return JSON export when summary is not requested', async () => {
-      const response = await request(app)
-        .get('/api/account/export')
-        .expect(200);
-
-      expect(response.body).toHaveProperty('userId', 'user-123');
-      expect(response.body).toHaveProperty('exportedAt');
-      expect(response.body).toHaveProperty('data');
-      expect(response.body).toHaveProperty('audit');
+    it('returns the full JSON export by default', async () => {
+      const response = await request(app).get('/api/account/export').expect(200);
+      expect(response.body).toMatchObject({ userId: 'user-123', summary: { totalRecords: 3 } });
+      expect(response.body.data.characters).toHaveLength(1);
     });
 
-    it('should return gzip archive when summary=true', async () => {
-      const response = await request(app)
-        .get('/api/account/export?summary=true')
-        .expect(200);
+    it('returns counts and an audit summary when summary=true', async () => {
+      const response = await request(app).get('/api/account/export?summary=true').expect(200);
+      expect(response.headers['content-type']).toContain('application/json');
+      expect(response.body.summary).toEqual(exportFixture.summary);
+      expect(response.body.audit.audit).toEqual([
+        { path: 'login', status: 200, timestamp: '2026-12-26T00:00:00Z' },
+        { path: 'mcp:search_memories', status: 200, timestamp: '2026-12-26T01:00:00Z' },
+      ]);
+      expect(response.body).not.toHaveProperty('data');
+    });
 
-      expect(response.headers['content-type']).toContain('application/zip');
-      expect(response.headers['content-disposition']).toContain('lorebook-export.json.gz');
-      expect(Buffer.isBuffer(response.body) || typeof response.body).toBeTruthy();
+    it('returns CSV when format=csv', async () => {
+      const response = await request(app).get('/api/account/export?format=csv').expect(200);
+      expect(response.headers['content-type']).toContain('text/csv');
+      expect(response.headers['content-disposition']).toContain('lorebook-export-');
+      expect(response.text).toContain('characters,1');
+    });
+
+    it('reports table failures instead of a partial export', async () => {
+      svc.exportAccountData.mockRejectedValue(
+        new svc.AccountDataError('Export failed', [{ table: 'characters', error: 'boom' }]),
+      );
+      const response = await request(app).get('/api/account/export').expect(500);
+      expect(response.body).toEqual({ error: 'Export failed', failures: [{ table: 'characters', error: 'boom' }] });
     });
   });
 
   describe('POST /api/account/delete', () => {
-    it('should return 202 for session revocation when scope=sessions', async () => {
-      const response = await request(app)
-        .post('/api/account/delete')
-        .send({ scope: 'sessions' })
-        .expect(202);
-
-      expect(response.body).toEqual({
-        status: 'scheduled',
-        message: 'Other sessions will be revoked.',
-      });
+    it('revokes other sessions when scope=sessions', async () => {
+      const response = await request(app).post('/api/account/delete').send({ scope: 'sessions' }).expect(200);
+      expect(svc.revokeOtherSessions).toHaveBeenCalledWith(expect.anything(), 'user-123');
+      expect(svc.deleteAccountData).not.toHaveBeenCalled();
+      expect(response.body).toEqual({ success: true, message: 'Other sessions revoked.' });
     });
 
-    it('should queue account deletion when no scope', async () => {
-      const response = await request(app).post('/api/account/delete').send({});
-      if (response.status !== 202) {
-        const extra = (response.body as { _debug?: string })?._debug ? `\n_debug: ${(response.body as { _debug: string })._debug}` : '';
-        throw new Error(`Expected 202, got ${response.status}. Body: ${JSON.stringify(response.body)}.${extra}`);
-      }
-      expect(response.body).toEqual({ status: 'scheduled', message: 'Account data deletion queued.' });
+    it('deletes account data when no scope is given', async () => {
+      const response = await request(app).post('/api/account/delete').send({}).expect(200);
+      expect(svc.deleteAccountData).toHaveBeenCalledWith(expect.anything(), 'user-123', expect.any(Object));
+      expect(response.body).toMatchObject({ success: true, deletedTables: ['characters'] });
+    });
+
+    it('never reports success for a partial deletion', async () => {
+      svc.deleteAccountData.mockRejectedValue(
+        new svc.AccountDataError('Deletion incomplete', [{ table: 'journal_entries', error: 'timeout' }]),
+      );
+      const response = await request(app).post('/api/account/delete').send({}).expect(500);
+      expect(response.body.failures).toEqual([{ table: 'journal_entries', error: 'timeout' }]);
     });
   });
 });
