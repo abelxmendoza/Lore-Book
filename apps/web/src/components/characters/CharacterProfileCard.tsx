@@ -33,9 +33,11 @@ import {
   formatCharacterDate,
 } from '../../lib/characterTimeline';
 import { resolveCharacterPresence, type CharacterPresence } from '../../lib/characterPresence';
+import { attachedSocialAccounts, SOCIAL_PLATFORM_LABELS } from '../../lib/socialAccounts';
 
 export type SocialMedia = {
   instagram?: string;
+  threads?: string;
   twitter?: string;
   facebook?: string;
   linkedin?: string;
@@ -826,88 +828,34 @@ export const CharacterProfileCard = ({
           </div>
         )}
 
-        {character.social_media && Object.keys(character.social_media).length > 0 && (
+        {attachedSocialAccounts(character.social_media).length > 0 && (
           <div className="flex flex-wrap gap-1.5 pt-1.5 border-t border-border/30 hidden sm:flex">
-            {character.social_media.instagram && (
-              <a
-                href={`https://instagram.com/${character.social_media.instagram.replace('@', '')}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-white/50 hover:text-pink-400 transition-colors p-1 rounded hover:bg-pink-500/10"
-                onClick={(e) => e.stopPropagation()}
-                title="Instagram"
-              >
-                <Instagram className="h-4 w-4" />
-              </a>
-            )}
-            {character.social_media.twitter && (
-              <a
-                href={`https://twitter.com/${character.social_media.twitter.replace('@', '')}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-white/50 hover:text-blue-400 transition-colors p-1 rounded hover:bg-blue-500/10"
-                onClick={(e) => e.stopPropagation()}
-                title="Twitter"
-              >
-                <Twitter className="h-4 w-4" />
-              </a>
-            )}
-            {character.social_media.linkedin && (
-              <a
-                href={character.social_media.linkedin.startsWith('http') ? character.social_media.linkedin : `https://linkedin.com/in/${character.social_media.linkedin}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-white/50 hover:text-blue-500 transition-colors p-1 rounded hover:bg-blue-500/10"
-                onClick={(e) => e.stopPropagation()}
-                title="LinkedIn"
-              >
-                <Linkedin className="h-4 w-4" />
-              </a>
-            )}
-            {character.social_media.github && (
-              <a
-                href={`https://github.com/${character.social_media.github}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-white/50 hover:text-white transition-colors p-1 rounded hover:bg-white/10"
-                onClick={(e) => e.stopPropagation()}
-                title="GitHub"
-              >
-                <Github className="h-4 w-4" />
-              </a>
-            )}
-            {character.social_media.website && (
-              <a
-                href={character.social_media.website.startsWith('http') ? character.social_media.website : `https://${character.social_media.website}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-white/50 hover:text-primary transition-colors p-1 rounded hover:bg-primary/10"
-                onClick={(e) => e.stopPropagation()}
-                title="Website"
-              >
-                <Globe className="h-4 w-4" />
-              </a>
-            )}
-            {character.social_media.email && (
-              <a
-                href={`mailto:${character.social_media.email}`}
-                className="text-white/50 hover:text-primary transition-colors p-1 rounded hover:bg-primary/10"
-                onClick={(e) => e.stopPropagation()}
-                title="Email"
-              >
-                <Mail className="h-4 w-4" />
-              </a>
-            )}
-            {character.social_media.phone && (
-              <a
-                href={`tel:${character.social_media.phone}`}
-                className="text-white/50 hover:text-primary transition-colors p-1 rounded hover:bg-primary/10"
-                onClick={(e) => e.stopPropagation()}
-                title="Phone"
-              >
-                <Phone className="h-4 w-4" />
-              </a>
-            )}
+            {attachedSocialAccounts(character.social_media).map((account) => {
+              const Icon =
+                account.platform === 'instagram' ? Instagram
+                : account.platform === 'twitter' ? Twitter
+                : account.platform === 'linkedin' ? Linkedin
+                : account.platform === 'github' ? Github
+                : account.platform === 'website' ? Globe
+                : account.platform === 'email' ? Mail
+                : account.platform === 'phone' ? Phone
+                : null;
+              return (
+                <a
+                  key={account.platform}
+                  href={account.url ?? undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-white/50 hover:text-white transition-colors p-1 rounded hover:bg-white/10 inline-flex items-center gap-1"
+                  onClick={(e) => e.stopPropagation()}
+                  title={`${SOCIAL_PLATFORM_LABELS[account.platform]} ${account.label}`}
+                >
+                  {Icon ? <Icon className="h-4 w-4" /> : (
+                    <span className="text-[10px] leading-none">{SOCIAL_PLATFORM_LABELS[account.platform]}</span>
+                  )}
+                </a>
+              );
+            })}
           </div>
         )}
 

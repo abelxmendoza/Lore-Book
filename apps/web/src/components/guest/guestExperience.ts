@@ -23,14 +23,15 @@ export function getGuestUsage(guestState: GuestState | null | undefined): GuestU
 }
 
 export const GUEST_SESSION_FEATURES = [
-  'Real AI chat with live extraction',
-  'Temporary characters, memories & locations',
-  'Browse your lore in Characters & Timeline',
+  'Simulated preview chat — replies are scripted, not live AI',
+  'Basic on-device name & place spotting (it can be wrong — check Characters)',
+  'Temporary characters, memories & locations, in this browser only',
+  'Export this guest session as JSON from here',
 ] as const;
 
 export const GUEST_UNLOCK_FEATURES = [
-  'Unlimited chat with persistent memory',
+  'Live AI chat with persistent memory',
   'Save conversations across devices',
+  'Dashboard Insights, People, Themes & Timeline (unavailable as guest)',
   'Full timeline, characters, and lore book',
-  '7-day free Pro trial after sign-up',
 ] as const;

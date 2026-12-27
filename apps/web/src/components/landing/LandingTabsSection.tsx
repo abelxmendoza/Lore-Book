@@ -14,6 +14,7 @@ import {
   MapPin,
   Music,
   ScrollText,
+  Ticket,
   ShieldCheck,
   Trash2,
   Unplug,
@@ -61,7 +62,7 @@ const TABS: Array<{
     wispLine: 'Your life already left a trail. I preview everything with you before a single story is kept.',
     heading: 'Your life already left a trail',
     intro:
-      'ChatGPT, Claude, Gmail, socials, LinkedIn, Maps, Spotify, Mem — importers parse in your browser, show dated stories first, and file only what you approve, with provenance.',
+      'ChatGPT, Claude, Gmail/Yahoo, Instagram/Facebook/Threads/X/TikTok/YouTube, LinkedIn, Maps, Spotify, Mem, health, your own messages, taste, travel, and your event platforms — importers parse in your browser, show dated stories first, and file only what you approve, with provenance. Calendar, photos, notes, GitHub, and movie tickets (Fandango, AMC, Regal, Cinemark, Atom) are building, not live yet.',
   },
   {
     id: 'connected',
@@ -129,6 +130,14 @@ const HOW_STEPS = [
     body: 'Compiled chapters become a readable biography in your library — download it as a PDF to print or keep offline. The same record carries into every AI you connect, so you stop re-explaining your own life. Honest limit: LoreBook gives you the PDF; it does not print or ship a physical book.',
     demo: 'You ask a new AI: “What chapters of my life do you know?” It answers from your eras — Garage Band Years, Night Shift Degree, Studio Launch.',
     demoLabel: 'The magic moment',
+  },
+  {
+    id: 'ticketmaster',
+    icon: Ticket,
+    label: 'Events',
+    body: 'Built: paste/email import for Ticketmaster, Eventbrite, Meetup, Luma, DICE, Partiful, Posh, Plots, movie tickets (Fandango, AMC, Regal, Cinemark, Atom), and event flyers (attach image, OCR first) — past shows and upcoming tickets/RSVPs become dated chapters, preview first. Building: daily Luma iCal + Partiful ICS snapshot sync. No platform offers a consumer my-tickets API (Ticketmaster Discovery is enrichment only; Eventbrite/Meetup are organizer/Pro), so the rest is honest fallback — confirmation emails and paste, never fake native sync. Credentials and secret feed URLs are never typed into lore. Order numbers, barcodes, and prices never become lore.',
+    preview: ['2019 · First headline show, Hollywood Palladium', '2027 · Upcoming stadium show (tickets held)'],
+    provenance: 'import:ticketmaster · import:eventbrite · import:meetup · guided sign-in, manual fallback',
   },
 ] as const;
 
@@ -213,6 +222,22 @@ const IMPORT_SOURCES = [
     body: 'The playlists you created — only yours, never followed or editorial ones — carry date ranges that name the era you were living in.',
     preview: ['2016–2018 · “Garage Band Years” playlist chapter', '2023–now · “Studio Launch” playlist chapter'],
     provenance: 'import:spotify-playlist · only playlists you created',
+  },
+  {
+    id: 'own-content',
+    icon: Instagram,
+    label: 'X / TikTok / YouTube',
+    body: 'Your own posts, videos, and uploads become dated stories — captions and transcripts where your export has them. Retweets, liked videos, DMs, comments, followers, and watch/search history are never read here. New importers, not yet tested against real exports — preview carefully.',
+    preview: ['2023 · First devlog series (own uploads)', '2025 · Album rollout posts (own posts)'],
+    provenance: 'import:x · import:tiktok · import:youtube-own · own content only',
+  },
+  {
+    id: 'health-messages-travel',
+    icon: Layers,
+    label: 'Health · Messages · Travel',
+    body: 'Health becomes aggregate era chapters only — workout counts by year, never weight, heart rate, sleep, or labs. WhatsApp/Discord/Messenger/iMessage import your own messages only; other people are never quoted. TripIt/Airbnb/airline receipts become destination-and-dates chapters, never codes, seats, or prices. New importers — preview carefully.',
+    preview: ['2024 · 112 workouts, mostly running (aggregate only)', '2025 · Guanajuato, 6 days (travel chapter)'],
+    provenance: 'import:apple-health · import:whatsapp · import:travel · aggregates and own words only',
   },
   {
     id: 'mem',
