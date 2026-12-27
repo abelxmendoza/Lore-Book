@@ -35,6 +35,7 @@ import { supabaseAdmin } from './supabaseClient';
 import { incrementEntityResolutionMetric } from './entities/entityResolutionMetrics';
 import { assertEntityMergeAuthorized } from './entities/entityTypeCompatibility';
 import { rewriteResolvedEventPeopleCharacterIds } from './characters/resolvedEventPeopleRewrite';
+import { filterCarriedAliases } from './characters/aliasProvenanceValidation';
 
 export interface MergeReport {
   sourceId: string;
@@ -223,7 +224,7 @@ class CharacterMergeService {
     userId: string,
     sourceId: string,
     targetId: string,
-    opts: { mergedBy?: 'SYSTEM' | 'USER'; reason?: string; evidenceIds?: string[]; resolverVersion?: string } = {}
+    opts: { mergedBy?: 'SYSTEM' | 'USER'; reason?: string; evidenceIds?: string[]; resolverVersion?: string; confirmSelfMerge?: boolean } = {}
   ): Promise<MergeReport> {
     // Resolve both ids to the canonical `characters` authority before any check.
     const [resolvedSource, resolvedTarget] = await Promise.all([
@@ -288,7 +289,13 @@ class CharacterMergeService {
 
     const targetIsSelf = target.metadata?.is_self === true || target.metadata?.is_user === true;
     const sourceIsSelf = source.metadata?.is_self === true || source.metadata?.is_user === true;
-    if (sourceIsSelf && !targetIsSelf) {
+    const SELF_CARD_NAMES = ['you', 'me', 'myself', 'self', 'i', 'my', 'mine'];
+    const sourceSelfNamed = SELF_CARD_NAMES.includes(source.name.trim().toLowerCase());
+    // User-confirmed dedupe-queue shape: the protagonist card is literally
+    // named "You" and the named duplicate should survive as the protagonist.
+    const confirmedSelfRename =
+      opts.confirmSelfMerge === true && sourceIsSelf && sourceSelfNamed && !targetIsSelf;
+    if (sourceIsSelf && !targetIsSelf && !confirmedSelfRename) {
       throw new Error(
         'Cannot merge the protagonist into another character. Merge the other person into your protagonist card instead.'
       );
@@ -339,7 +346,8 @@ class CharacterMergeService {
     const omega = await this.mergeOmega(userId, source, target);
     report.omegaMerged = omega.merged;
     const cardUpdate = await this.mergeCardData(userId, source, target, omega.adoptOmegaId, {
-      preserveTargetIdentity: targetIsSelf || opts.reason?.toLowerCase().includes('self') === true,
+      preserveTargetIdentity:
+        targetIsSelf || confirmedSelfRename || opts.reason?.toLowerCase().includes('self') === true,
     });
     report.canonicalName = cardUpdate.name;
     report.aliases = cardUpdate.aliases;
@@ -679,7 +687,12 @@ class CharacterMergeService {
       }
     }
     const displayNameKey = normalizeNameKey(displayName);
-    const finalAliases = aliases.filter(alias => normalizeNameKey(alias) !== displayNameKey);
+    // A confirmed merge must not spread alias pollution ("You", discourse
+    // fragments, generic descriptors) onto the survivor. A bare kinship
+    // title ("Mom") is kept: it is how future mentions match this person.
+    const finalAliases = filterCarriedAliases(aliases, {
+      canonicalName: displayName,
+    }).filter(alias => normalizeNameKey(alias) !== displayNameKey);
     const nameParts = splitDisplayName(displayName);
 
     const sm = source.metadata ?? {};

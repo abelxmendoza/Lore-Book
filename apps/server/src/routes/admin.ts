@@ -604,4 +604,51 @@ router.post('/agent/skills/run', async (req: AuthenticatedRequest, res) => {
   }
 });
 
+/**
+ * POST /admin/import/backfill-occurred-at
+ * Re-date the CALLER's suffix-dated imported lore (see
+ * services/import/backfillImportOccurredAt). Caller-scoped only — there is
+ * deliberately no target-user parameter. Dry-run unless { apply: true }.
+ * Apply is capped per request (default BACKFILL_APPLY_BATCH_LIMIT);
+ * loop until `remaining` is 0.
+ */
+router.post('/import/backfill-occurred-at', async (req: AuthenticatedRequest, res) => {
+  try {
+    const body = z
+      .object({
+        apply: z.boolean().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      })
+      .parse(req.body ?? {});
+    logAdminAction(req.user!.id, 'backfill_import_occurred_at', { apply: body.apply === true });
+    const { runBackfillImportOccurredAt, BACKFILL_APPLY_BATCH_LIMIT } = await import(
+      '../services/import/backfillImportOccurredAt'
+    );
+    const apply = body.apply === true;
+    const result = await runBackfillImportOccurredAt({
+      userId: req.user!.id,
+      apply,
+      limit: apply ? (body.limit ?? BACKFILL_APPLY_BATCH_LIMIT) : undefined,
+    });
+    if (result.failures.length > 0) {
+      logger.warn(
+        {
+          candidates: result.candidates.length,
+          updated: result.updated,
+          remaining: result.remaining,
+          failureSummary: result.failureSummary,
+        },
+        'Backfill import occurredAt: some entries could not be updated',
+      );
+    }
+    res.json({ success: true, ...result });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ error: error.flatten() });
+    }
+    logger.error({ error }, 'Backfill import occurredAt failed');
+    res.status(500).json({ error: 'Backfill failed' });
+  }
+});
+
 export const adminRouter = router;

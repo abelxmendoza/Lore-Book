@@ -16,6 +16,7 @@ import { findSimilarCharacter } from '../services/characterDeduplicationService'
 import { characterMergeService } from '../services/characterMergeService';
 import { characterRegistry } from '../services/characterRegistry';
 import { countCanonicalEventsForCharacters } from '../services/characters/canonicalCharacterEventCount';
+import { mergeSocialMedia } from '../services/characters/socialAccounts';
 import { queryCharactersForUser } from '../services/characters/characterBookQueryService';
 import {
   deriveRosterCharacterEvidence,
@@ -84,6 +85,21 @@ function sanitizeCharacterCreateBody(body: unknown): unknown {
   return record;
 }
 
+const socialMediaSchema = z.object({
+  instagram: z.string().optional(),
+  threads: z.string().optional(),
+  facebook: z.string().optional(),
+  twitter: z.string().optional(),
+  tiktok: z.string().optional(),
+  youtube: z.string().optional(),
+  linkedin: z.string().optional(),
+  github: z.string().optional(),
+  spotify: z.string().optional(),
+  website: z.string().optional(),
+  email: z.string().optional(),
+  phone: z.string().optional(),
+});
+
 const createCharacterSchema = z.object({
   name: z.string().min(1),
   firstName: z.string().optional(),
@@ -107,18 +123,10 @@ const createCharacterSchema = z.object({
   relationshipDepth: z.enum(['close', 'moderate', 'casual', 'acquaintance', 'mentioned_only']).optional(),
   associatedWith: z.array(z.string()).optional(), // Character names
   likelihoodToMeet: z.enum(['likely', 'possible', 'unlikely', 'never']).optional(),
-  social_media: z
-    .object({
-      instagram: z.string().optional(),
-      twitter: z.string().optional(),
-      facebook: z.string().optional(),
-      linkedin: z.string().optional(),
-      github: z.string().optional(),
-      website: z.string().optional(),
-      email: z.string().email().optional(),
-      phone: z.string().optional()
-    })
-    .optional(),
+  // Attached handles/social accounts: paste an @handle or a profile URL;
+  // the server canonicalizes to a bare handle (see socialAccounts.ts).
+  // An empty string clears that platform; omitted platforms are untouched.
+  social_media: socialMediaSchema.optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
   omegaEntityId: z.string().uuid().optional(),
   questionId: z.string().uuid().optional(),
@@ -145,18 +153,10 @@ const updateCharacterSchema = z.object({
   relationshipDepth: z.enum(['close', 'moderate', 'casual', 'acquaintance', 'mentioned_only']).optional(),
   associatedWith: z.array(z.string()).optional(), // Character names
   likelihoodToMeet: z.enum(['likely', 'possible', 'unlikely', 'never']).optional(),
-  social_media: z
-    .object({
-      instagram: z.string().optional(),
-      twitter: z.string().optional(),
-      facebook: z.string().optional(),
-      linkedin: z.string().optional(),
-      github: z.string().optional(),
-      website: z.string().optional(),
-      email: z.string().email().optional(),
-      phone: z.string().optional()
-    })
-    .optional(),
+  // Attached handles/social accounts: paste an @handle or a profile URL;
+  // the server canonicalizes to a bare handle (see socialAccounts.ts).
+  // An empty string clears that platform; omitted platforms are untouched.
+  social_media: socialMediaSchema.optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
   /** Manual pin. A level sets metadata.importance_level_source='user_confirmed'; null clears the pin and re-scores. */
   importanceLevel: z.enum(['protagonist', 'major', 'supporting', 'minor', 'background']).nullable().optional(),
@@ -172,6 +172,9 @@ const mergeCharactersSchema = z.object({
   source_id: z.string().uuid(),
   target_id: z.string().uuid(),
   reason: z.string().optional(),
+  // Explicit user confirmation from the dedupe queue, required before a
+  // duplicate self card ("You") may merge into the protagonist card.
+  confirm_self_merge: z.boolean().optional(),
 });
 
 const keepSeparateSchema = z.object({
@@ -450,7 +453,16 @@ async function mergeExtractedCharacterData(
   const metadata = {
     ...((existing.metadata ?? {}) as Record<string, unknown>),
     ...(characterData.metadata ?? {}),
-    ...(characterData.social_media ? { social_media: characterData.social_media } : {}),
+    ...(characterData.social_media
+      ? {
+          social_media: mergeSocialMedia(
+            ((existing.metadata ?? {}) as Record<string, unknown>).social_media as
+              | Record<string, unknown>
+              | undefined,
+            characterData.social_media,
+          ).value,
+        }
+      : {}),
     relationship_categories: uniqueNames([
       ...(((existing.metadata as any)?.relationship_categories ?? []) as string[]),
       ...inferredCategories.confirmed,
@@ -596,6 +608,15 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     }
 
     const characterData = parsed.data;
+    if (characterData.social_media) {
+      const merged = mergeSocialMedia(null, characterData.social_media);
+      if (merged.invalid.length > 0) {
+        return res.status(400).json({
+          error: `Invalid social account value for: ${merged.invalid.join(', ')}`,
+        });
+      }
+      characterData.social_media = merged.value;
+    }
     const inferredSpecies = resolveCompanionSpecies({
       name: characterData.name,
       species: characterData.species,
@@ -1003,22 +1024,60 @@ router.post('/merge', requireAuth, async (req: AuthenticatedRequest, res) => {
     if (!parsed.success) {
       return res.status(400).json({ error: 'Invalid merge request', details: parsed.error.flatten() });
     }
-    const { source_id, target_id, reason } = parsed.data;
+    const { source_id, target_id, reason, confirm_self_merge } = parsed.data;
     const userId = req.user!.id;
     const { data: mergeRows } = await supabaseAdmin
       .from('characters')
-      .select('id, metadata')
+      .select('id, name, metadata')
       .eq('user_id', userId)
       .in('id', [source_id, target_id]);
-    const selfInvolved = (mergeRows ?? []).some(
-      row => row.metadata?.is_self === true || row.metadata?.is_user === true
-    );
+    const isFlaggedSelf = (row: { metadata?: Record<string, unknown> | null }) =>
+      row.metadata?.is_self === true || row.metadata?.is_user === true;
+    const sourceRow = (mergeRows ?? []).find(row => row.id === source_id);
+    const targetRow = (mergeRows ?? []).find(row => row.id === target_id);
+    const selfInvolved =
+      (sourceRow ? isFlaggedSelf(sourceRow) : false) ||
+      (targetRow ? isFlaggedSelf(targetRow) : false);
     if (selfInvolved) {
-      return res.status(400).json({ error: 'Cannot merge your own protagonist card' });
+      // Only one shape is allowed, and only on explicit user confirmation
+      // from the dedupe queue: a duplicate self card (flagged self, or
+      // named like "You") merging INTO the flagged protagonist card, which
+      // stays the survivor. Merging the protagonist into someone else, or
+      // someone else into the protagonist, stays blocked.
+      const sourceIsSelfDuplicate =
+        sourceRow !== undefined &&
+        (isFlaggedSelf(sourceRow) ||
+          ['you', 'me', 'myself', 'self', 'i', 'my', 'mine'].includes(
+            String(sourceRow.name ?? '').trim().toLowerCase(),
+          ));
+      const targetIsSelfNamed =
+        targetRow !== undefined &&
+        ['you', 'me', 'myself', 'self', 'i', 'my', 'mine'].includes(
+          String(targetRow.name ?? '').trim().toLowerCase(),
+        );
+      const sourceIsFlaggedSelfNamed =
+        sourceRow !== undefined && isFlaggedSelf(sourceRow) && sourceIsSelfDuplicate &&
+        ['you', 'me', 'myself', 'self', 'i', 'my', 'mine'].includes(
+          String(sourceRow.name ?? '').trim().toLowerCase(),
+        );
+      const allowedSelfMerge =
+        confirm_self_merge === true &&
+        targetRow !== undefined &&
+        ((isFlaggedSelf(targetRow) && sourceIsSelfDuplicate) ||
+          // Protagonist card named "You" merging into the named duplicate,
+          // which then becomes the protagonist card.
+          (sourceIsFlaggedSelfNamed && !targetIsSelfNamed));
+      if (!allowedSelfMerge) {
+        return res.status(400).json({
+          error:
+            'Cannot merge your own protagonist card without confirming a duplicate-self merge into it',
+        });
+      }
     }
     const report = await characterMergeService.merge(userId, source_id, target_id, {
       mergedBy: 'USER',
       reason,
+      confirmSelfMerge: confirm_self_merge === true,
     });
     const survivorId = report.targetId;
     const { data: mergedCharacter } = await supabaseAdmin
@@ -1821,13 +1880,27 @@ router.patch('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
       }
     }
 
-    // Merge social_media into metadata
+    // Merge attached social accounts into metadata: only platforms in the
+    // patch change, empty string clears, values canonicalize to handles.
     const existingMetadata = (existing.metadata || {}) as Record<string, unknown>;
+    let mergedSocialMedia: Record<string, string> | undefined;
+    if (updateData.social_media) {
+      const merged = mergeSocialMedia(
+        existingMetadata.social_media as Record<string, unknown> | undefined,
+        updateData.social_media,
+      );
+      if (merged.invalid.length > 0) {
+        return res.status(400).json({
+          error: `Invalid social account value for: ${merged.invalid.join(', ')}`,
+        });
+      }
+      mergedSocialMedia = merged.value;
+    }
     const metadataPatch = (updateData.metadata || {}) as Record<string, unknown>;
     const updatedMetadata: Record<string, unknown> = {
       ...existingMetadata,
       ...metadataPatch,
-      ...(updateData.social_media ? { social_media: updateData.social_media } : {}),
+      ...(mergedSocialMedia ? { social_media: mergedSocialMedia } : {}),
       ...(updateData.middleName !== undefined
         ? {
             middle_name: updateData.middleName.trim() || null,

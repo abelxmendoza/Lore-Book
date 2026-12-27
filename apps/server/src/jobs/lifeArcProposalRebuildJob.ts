@@ -7,7 +7,21 @@ import { supabaseAdmin } from '../services/supabaseClient';
 const BATCH_SIZE = 20;
 
 class LifeArcProposalRebuildJob {
+  private batchInFlight = false;
+
   async runBatch(): Promise<void> {
+    // Overlap guard: a slow rebuild must not stack concurrent batches
+    // (extra reads/writes against the Disk IO budget).
+    if (this.batchInFlight) return;
+    this.batchInFlight = true;
+    try {
+      await this.runBatchInner();
+    } finally {
+      this.batchInFlight = false;
+    }
+  }
+
+  private async runBatchInner(): Promise<void> {
     const { data, error } = await supabaseAdmin
       .from('life_arc_proposal_rebuild_requests')
       .select('user_id, attempts')

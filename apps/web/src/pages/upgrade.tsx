@@ -26,7 +26,7 @@ const VALUE_PILLARS = [
     color: 'text-emerald-400',
     bg: 'bg-emerald-400/10',
     title: 'Private by design',
-    body: 'End-to-end encrypted. Your conversations stay yours. We don\'t train on your data, sell your story, or share what you tell us.',
+    body: 'Your lore stays yours. We don\'t train on your data, sell your story, or share what you tell us \u2014 and you can export or delete it anytime.',
   },
   {
     icon: Repeat2,

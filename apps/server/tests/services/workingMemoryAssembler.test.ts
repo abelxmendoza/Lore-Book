@@ -467,11 +467,11 @@ describe('Working Memory Assembler', () => {
     fromMock.mockClear();
     await assembleWorkingMemory({ userId: 'user-1', question: 'What do you know about Alex?' });
     const characterQueries = fromMock.mock.calls.filter(([table]) => table === 'characters').length;
-    // Person dossiers already used six character-table projections (identity,
-    // aliases, memberships, relationships, target record, filtered resolve).
-    // Canonical attribution adds one more: a tenant-scoped maybeSingle name
-    // lookup so stitched chronology can apply characterBelongsOnCanonicalEvent
-    // instead of treating people[] as attendance. Guard fan-out, not the old 6.
+    // Seven character-table projections: filtered resolve, canonical
+    // attribution name lookup, identity, roster (aliases/related reuse it),
+    // blurb, identity-strength persist, and roster evidence. Related
+    // characters and canonical event counts reuse roster reads already made
+    // instead of re-querying. Guard fan-out at 7.
     expect(characterQueries).toBeLessThanOrEqual(7);
   });
 

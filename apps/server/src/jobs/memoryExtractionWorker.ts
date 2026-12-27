@@ -16,8 +16,19 @@ const MAX_ATTEMPTS = 3;
  */
 class MemoryExtractionWorker {
   private isRunning = false;
+  private batchInFlight = false;
   private readonly BATCH_SIZE = 10;
-  private readonly PROCESSING_INTERVAL_MS = 60000; // 1 minute
+  // Disk IO budget guard: this scan filters on JSON metadata
+  // (metadata->>extractionStatus) with no supporting index, so every tick can
+  // scan conversation_sessions. 60s ticks were 1,440 scans/day even when idle.
+  // Default to 5 minutes (5x fewer idle scans); override with
+  // MEMORY_EXTRACTION_INTERVAL_MS if a deployment truly needs faster pickup.
+  // Queueing a session still goes through queueSession(); this only bounds
+  // the background sweep cadence.
+  private readonly PROCESSING_INTERVAL_MS = Math.max(
+    60_000,
+    Number(process.env.MEMORY_EXTRACTION_INTERVAL_MS) || 5 * 60_000
+  );
 
   start(): void {
     if (this.isRunning) {
@@ -48,6 +59,20 @@ class MemoryExtractionWorker {
 
   async processBatch(): Promise<{ processed: number; errors: number; skipped: number }> {
     const stats = { processed: 0, errors: 0, skipped: 0 };
+    // Never let interval ticks stack up overlapping scans/writes when a batch
+    // runs long (e.g. during a large import re-weave).
+    if (this.batchInFlight) return stats;
+    this.batchInFlight = true;
+    try {
+      return await this.processBatchInner(stats);
+    } finally {
+      this.batchInFlight = false;
+    }
+  }
+
+  private async processBatchInner(
+    stats: { processed: number; errors: number; skipped: number }
+  ): Promise<{ processed: number; errors: number; skipped: number }> {
 
     try {
       const staleThreshold = new Date(Date.now() - 30 * 60 * 1000).toISOString();

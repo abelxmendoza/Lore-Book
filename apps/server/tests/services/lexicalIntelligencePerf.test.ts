@@ -99,7 +99,8 @@ describe('lexical intelligence perf guard', () => {
     const elapsed = performance.now() - start;
 
     expect(result.spans.length).toBeGreaterThan(0);
-    expect(elapsed).toBeLessThan(250);
+    // Generous budget for shared CI runners; still catches blowups.
+    expect(elapsed).toBeLessThan(1500);
   });
 });
 

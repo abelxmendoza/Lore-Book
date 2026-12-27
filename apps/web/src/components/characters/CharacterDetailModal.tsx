@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { shortDisplayName } from '../../lib/displayName';
+import { attachedSocialAccounts, SOCIAL_PLATFORM_LABELS } from '../../lib/socialAccounts';
 import { EntityModalBottomNav } from '../common/EntityModalBottomNav';
 import { dedupeRelationshipsByPerson } from '../../lib/dedupeCharacterRelationships';
 import { isKinshipConnection, groupKinshipConnections } from '../../lib/characterKinshipGroups';
@@ -10,7 +11,7 @@ import { composeRomanticRelationshipBadgeLabel } from '../../lib/romanticRelatio
 import { CharacterKinshipLists } from './CharacterKinshipLists';
 import { ConnectionsCopyAllButton } from './ConnectionsCopyAllButton';
 import { CharacterPerceptionsTab } from '../perceptions/CharacterPerceptionsTab';
-import { X, Save, Instagram, Twitter, Facebook, Linkedin, Github, Globe, Mail, Phone, Calendar, Users, Tag, Sparkles, FileText, Network, MessageSquare, Brain, Clock, Database, Layers, TrendingUp, TrendingDown, Minus, Heart, Star, Zap, BarChart3, Lightbulb, Award, User, Hash, Link2, Eye, Building2, UserCircle, TreePine, AlertCircle, AlertTriangle, Briefcase, DollarSign, Activity, Smile, Heart as HeartIcon, Home, Trash2, RefreshCw, Loader2, ImageIcon, Shield, ChevronDown, MapPin, Plus, BookOpen, Pin } from 'lucide-react';
+import { X, Save, Instagram, Twitter, Facebook, Linkedin, Github, Globe, Mail, Phone, AtSign, Music2, Youtube, Calendar, Users, Tag, Sparkles, FileText, Network, MessageSquare, Brain, Clock, Database, Layers, TrendingUp, TrendingDown, Minus, Heart, Star, Zap, BarChart3, Lightbulb, Award, User, Hash, Link2, Eye, Building2, UserCircle, TreePine, AlertCircle, AlertTriangle, Briefcase, DollarSign, Activity, Smile, Heart as HeartIcon, Home, Trash2, RefreshCw, Loader2, ImageIcon, Shield, ChevronDown, MapPin, Plus, BookOpen, Pin } from 'lucide-react';
 import { XProvenanceBadge } from '../integrations/XProvenanceBadge';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -126,10 +127,14 @@ import { isDemoRuntimeActive } from '../../lib/demoRuntime';
 
 type SocialMedia = {
   instagram?: string;
-  twitter?: string;
+  threads?: string;
   facebook?: string;
+  twitter?: string;
+  tiktok?: string;
+  youtube?: string;
   linkedin?: string;
   github?: string;
+  spotify?: string;
   website?: string;
   email?: string;
   phone?: string;
@@ -4135,6 +4140,31 @@ export const CharacterDetailModal = ({
             {!loadingDetails && activeTab === 'social' && (
               <div className="space-y-4">
                 <div>
+                  <p className="text-sm text-white/70">
+                    Attach this person&apos;s handles and social accounts. Paste an @handle or a
+                    profile link — LoreBook saves the canonical handle, so imports and your AIs
+                    can recognize the same account. Clear a field to detach it.
+                  </p>
+                  {attachedSocialAccounts(editedCharacter.social_media).length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {attachedSocialAccounts(editedCharacter.social_media).map((account) => (
+                        <a
+                          key={account.platform}
+                          href={account.url ?? undefined}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-border/50 bg-black/40 px-3 py-1 text-xs text-white/85 hover:text-white"
+                        >
+                          <span className="text-white/50">
+                            {SOCIAL_PLATFORM_LABELS[account.platform]}
+                          </span>
+                          {account.label}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div>
                   <label className="text-sm font-medium text-white/80 mb-2 flex items-center gap-2">
                     <Instagram className="h-4 w-4" />
                     Instagram
@@ -4143,6 +4173,19 @@ export const CharacterDetailModal = ({
                     value={editedCharacter.social_media?.instagram || ''}
                     onChange={(e) => updateSocialMedia('instagram', e.target.value)}
                     placeholder="@username"
+                    className="bg-black/40 border-border/50 text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium text-white/80 mb-2 flex items-center gap-2">
+                    <AtSign className="h-4 w-4" />
+                    Threads
+                  </label>
+                  <Input
+                    value={editedCharacter.social_media?.threads || ''}
+                    onChange={(e) => updateSocialMedia('threads', e.target.value)}
+                    placeholder="@username or profile URL"
                     className="bg-black/40 border-border/50 text-white"
                   />
                 </div>
@@ -4175,6 +4218,32 @@ export const CharacterDetailModal = ({
 
                 <div>
                   <label className="text-sm font-medium text-white/80 mb-2 flex items-center gap-2">
+                    <Music2 className="h-4 w-4" />
+                    TikTok
+                  </label>
+                  <Input
+                    value={editedCharacter.social_media?.tiktok || ''}
+                    onChange={(e) => updateSocialMedia('tiktok', e.target.value)}
+                    placeholder="@username or profile URL"
+                    className="bg-black/40 border-border/50 text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium text-white/80 mb-2 flex items-center gap-2">
+                    <Youtube className="h-4 w-4" />
+                    YouTube
+                  </label>
+                  <Input
+                    value={editedCharacter.social_media?.youtube || ''}
+                    onChange={(e) => updateSocialMedia('youtube', e.target.value)}
+                    placeholder="@channel or channel URL"
+                    className="bg-black/40 border-border/50 text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium text-white/80 mb-2 flex items-center gap-2">
                     <Linkedin className="h-4 w-4" />
                     LinkedIn
                   </label>
@@ -4195,6 +4264,19 @@ export const CharacterDetailModal = ({
                     value={editedCharacter.social_media?.github || ''}
                     onChange={(e) => updateSocialMedia('github', e.target.value)}
                     placeholder="username"
+                    className="bg-black/40 border-border/50 text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium text-white/80 mb-2 flex items-center gap-2">
+                    <Music2 className="h-4 w-4" />
+                    Spotify
+                  </label>
+                  <Input
+                    value={editedCharacter.social_media?.spotify || ''}
+                    onChange={(e) => updateSocialMedia('spotify', e.target.value)}
+                    placeholder="username or artist/user URL"
                     className="bg-black/40 border-border/50 text-white"
                   />
                 </div>

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BookMarked, Loader2, AlertCircle, ChevronDown, RefreshCw } from 'lucide-react';
+import { BookMarked, Loader2, AlertCircle, ChevronDown, RefreshCw, ArrowDown, ArrowUp } from 'lucide-react';
+import { eraStoryCurationApi } from '../../api/eraStoryCuration';
+import { movedOrder, sortCurated } from '../../lib/spotifyPlaylist';
+import { EraStoryCurationControls, PlaylistChips } from './EraStoryCurationControls';
 import {
   getChapterContributions,
   getChapterOwnership,
@@ -28,11 +31,19 @@ function StoryChapterCard({
   selected,
   defaultOpen,
   onSelect,
+  onChanged,
+  onMove,
+  isFirst,
+  isLast,
 }: {
   chapter: StoryChapter;
   selected?: boolean;
   defaultOpen?: boolean;
   onSelect?: (chapter: StoryChapter) => void;
+  onChanged?: (chapter: StoryChapter) => void;
+  onMove?: (chapter: StoryChapter, direction: -1 | 1) => void;
+  isFirst?: boolean;
+  isLast?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen ?? false);
   const ownership = getChapterOwnership(chapter);
@@ -82,6 +93,7 @@ function StoryChapterCard({
             {chapter.significance_score > 0 && (
               <span>· sig {chapter.significance_score}</span>
             )}
+            <PlaylistChips metadata={chapter.metadata} />
           </div>
         </div>
         <ChevronDown
@@ -126,6 +138,27 @@ function StoryChapterCard({
               With {chapter.participants.map((p) => p.replace(/\b\w/g, (c) => c.toUpperCase())).join(', ')}
             </p>
           )}
+          <div className="flex items-center gap-2 pt-1">
+            <span className="text-[10px] text-white/35">Reorder story</span>
+            <button type="button" aria-label="Move story up" disabled={isFirst}
+              onClick={() => onMove?.(chapter, -1)}
+              className="text-white/45 hover:text-white/85 disabled:opacity-30">
+              <ArrowUp className="h-3.5 w-3.5" />
+            </button>
+            <button type="button" aria-label="Move story down" disabled={isLast}
+              onClick={() => onMove?.(chapter, 1)}
+              className="text-white/45 hover:text-white/85 disabled:opacity-30">
+              <ArrowDown className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <EraStoryCurationControls
+            kind="story"
+            id={chapter.id}
+            title={chapter.title}
+            summary={chapter.summary}
+            metadata={chapter.metadata}
+            onChanged={(item) => onChanged?.(item as unknown as StoryChapter)}
+          />
         </div>
       )}
     </div>
@@ -252,13 +285,24 @@ export function StoryChaptersPanel({
         </div>
       ) : (
         <div className="space-y-2">
-          {[...chapters].reverse().map((chapter, i) => (
+          {sortCurated(chapters).map((chapter, i, ordered) => (
             <StoryChapterCard
               key={chapter.id}
               chapter={chapter}
               selected={chapter.id === selectedId}
               defaultOpen={i === 0}
               onSelect={onSelectChapter}
+              isFirst={i === 0}
+              isLast={i === ordered.length - 1}
+              onChanged={(updated) =>
+                setChapters((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
+              }
+              onMove={(moved, direction) => {
+                const ids = movedOrder(ordered.map((c) => c.id), moved.id, direction);
+                const byId = new Map(chapters.map((c) => [c.id, c]));
+                setChapters(ids.map((id) => byId.get(id)!).filter(Boolean));
+                void eraStoryCurationApi.reorder('story', ids).catch(() => undefined);
+              }}
             />
           ))}
         </div>

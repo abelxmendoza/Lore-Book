@@ -1,0 +1,33 @@
+/* Wisp the Lorekeeper — gentle float + weaving thread. Motion is decorative
+   only and fully disabled for reduced-motion users. */
+
+@keyframes wisp-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes wisp-thread-dash {
+  to {
+    stroke-dashoffset: -26;
+  }
+}
+
+.wisp-mark {
+  animation: wisp-float 4.5s ease-in-out infinite;
+}
+
+.wisp-thread-weaving {
+  animation: wisp-thread-dash 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wisp-mark,
+  .wisp-thread-weaving {
+    animation: none;
+  }
+}

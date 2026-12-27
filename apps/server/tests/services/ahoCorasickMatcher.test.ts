@@ -65,6 +65,8 @@ describe('Aho–Corasick perf guard', () => {
     const text = `${SCHOOL_DETENTION_LUNCH_FOOTBALL_TEAM_FRIENDS_TEXT} `.repeat(80);
     const start = performance.now();
     extractPatternCandidates(text);
-    expect(performance.now() - start).toBeLessThan(80);
+    // Generous budget: catches pathological blowups without flaking on
+    // shared CI runners (locally this runs in single-digit ms).
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });

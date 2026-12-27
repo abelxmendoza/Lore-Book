@@ -11,6 +11,9 @@ import {
 } from '../services/chronologyV2/stitchedTimelineService';
 import type { MemoryEntry } from '../types';
 import { JOURNAL_COLS } from '../db/journalEntryColumns';
+import { buildCanonicalEraList, type CanonicalEraList } from '../services/narrative/canonicalEras';
+import { narrativeLifeEraService } from '../services/narrative/narrativeLifeEraService';
+import { narrativeStoryChapterService } from '../services/narrative/narrativeStoryChapterService';
 
 import { auditMcpToolCall } from './mcpAuditService';
 import {
@@ -21,6 +24,7 @@ import {
 } from './provenanceBundle';
 import type {
   GetEntityInput,
+  GetErasInput,
   GetRelationshipsInput,
   GetTimelineInput,
   McpAuthContext,
@@ -488,4 +492,36 @@ export async function fetchJournalEntriesInRange(
     .limit(50);
 
   return (data ?? []) as unknown as MemoryEntry[];
+}
+
+/**
+ * Canonical ordered era list for connected AIs: chronological, deduped,
+ * corrected titles, chapters attached, only user-created playlists,
+ * not-owned names stripped. The single answer to "what chapters of my
+ * life do you know?" — search results alone fragment the narrative.
+ */
+export async function mcpGetEras(
+  ctx: McpAuthContext,
+  input: GetErasInput
+): Promise<McpToolResult<CanonicalEraList>> {
+  return withAudit(ctx, 'get_eras', input, async () => {
+    const [eras, chapters] = await Promise.all([
+      narrativeLifeEraService.listEras(ctx.user.id, { limit: 500 }),
+      narrativeStoryChapterService.listChapters(ctx.user.id, { limit: 5000 }),
+    ]);
+    const canonical = buildCanonicalEraList(eras, chapters);
+    const provenance = bundleFromSources(
+      canonical.eras.map((era) => ({
+        artifact_type: 'narrative_life_era',
+        artifact_id: era.id,
+        relation: 'canonical_era',
+        excerpt: era.title,
+        occurred_at: era.time_start ?? undefined,
+      }))
+    );
+    return {
+      result: wrapResult(ctx, canonical, provenance),
+      artifactIds: canonical.eras.map((era) => era.id),
+    };
+  });
 }

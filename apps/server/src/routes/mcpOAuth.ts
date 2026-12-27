@@ -14,6 +14,7 @@ import {
   exchangeRefreshToken,
   getOAuthClient,
   listConnectedApps,
+  listMcpAuditLog,
   parsePendingAuthorizeToken,
   registerOAuthClient,
   revokeConnectedApp,
@@ -504,5 +505,20 @@ mcpOAuthApproveRouter.post(
     }
     const result = await revokeConnectedApp({ userId: req.user!.id, clientId });
     res.json({ revoked: true, clientId, revokedSessions: result.revokedSessions });
+  })
+);
+
+/**
+ * Audit log: which connected AI read/wrote this user's lore, and when.
+ * Same auth and mount as /connected-apps; who/what/when only, never the
+ * lore content itself.
+ */
+mcpOAuthApproveRouter.get(
+  '/audit-log',
+  authMiddleware,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const limit = Number(req.query.limit ?? 30);
+    const entries = await listMcpAuditLog(req.user!.id, Number.isFinite(limit) ? limit : 30);
+    res.json({ entries });
   })
 );

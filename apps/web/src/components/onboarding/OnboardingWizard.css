@@ -1,0 +1,119 @@
+/* Onboarding 3D polish: pointer tilt, parallax glow, step transitions.
+   Pure CSS + CSS variables set from pointer position. No animation library.
+   Everything collapses to static under prefers-reduced-motion. */
+
+.onboarding-scene {
+  perspective: 1400px;
+}
+
+.onboarding-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(60px);
+  pointer-events: none;
+  will-change: transform;
+  transform: translate3d(
+    calc(var(--tilt-x, 0) * var(--orb-depth, 12px)),
+    calc(var(--tilt-y, 0) * var(--orb-depth, 12px)),
+    0
+  );
+  transition: transform 0.35s ease-out;
+}
+
+.onboarding-card {
+  transform-style: preserve-3d;
+  transform: rotateX(calc(var(--tilt-y, 0) * -2.2deg))
+    rotateY(calc(var(--tilt-x, 0) * 2.8deg));
+  transition: transform 0.35s ease-out, box-shadow 0.35s ease-out;
+  box-shadow:
+    calc(var(--tilt-x, 0) * -18px) calc(24px + var(--tilt-y, 0) * -12px) 60px
+      rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(192, 132, 252, 0.08),
+    0 0 80px rgba(168, 85, 247, 0.12);
+}
+
+.onboarding-card[data-tilting='true'] {
+  transition: box-shadow 0.35s ease-out;
+}
+
+.onboarding-step-enter {
+  animation: onboarding-step-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: 50% 40%;
+}
+
+@keyframes onboarding-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) rotateX(4deg) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotateX(0deg) scale(1);
+  }
+}
+
+.onboarding-lift {
+  transform-style: preserve-3d;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.3s ease, background-color 0.3s ease;
+}
+
+.onboarding-lift:hover,
+.onboarding-lift:focus-visible {
+  transform: translateY(-4px) rotateX(2deg) scale(1.015);
+}
+
+.onboarding-float {
+  animation: onboarding-float 5s ease-in-out infinite;
+  transform-style: preserve-3d;
+}
+
+@keyframes onboarding-float {
+  0%,
+  100% {
+    transform: translateY(0) rotateY(-6deg);
+  }
+  50% {
+    transform: translateY(-8px) rotateY(6deg);
+  }
+}
+
+.onboarding-progress-fill {
+  position: relative;
+  overflow: hidden;
+}
+
+.onboarding-progress-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 80%
+  );
+  animation: onboarding-sheen 2.4s ease-in-out infinite;
+}
+
+@keyframes onboarding-sheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-orb,
+  .onboarding-card,
+  .onboarding-step-enter,
+  .onboarding-lift,
+  .onboarding-float,
+  .onboarding-progress-fill::after {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}

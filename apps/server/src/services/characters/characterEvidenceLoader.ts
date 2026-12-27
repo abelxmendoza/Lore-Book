@@ -49,7 +49,6 @@ export async function loadRosterCharacterEvidence(
       memoryLinkResult,
       relationshipResult,
       perceptionResult,
-      canonicalEventCounts,
     ] = await Promise.all([
       supabaseAdmin
         .from('journal_entries')
@@ -85,14 +84,6 @@ export async function loadRosterCharacterEvidence(
         .or(
           `subject_person_id.in.(${characterIds.join(',')}),source_character_id.in.(${characterIds.join(',')})`,
         ),
-      import('./canonicalCharacterEventCount')
-        .then(({ countCanonicalEventsForCharacters }) =>
-          countCanonicalEventsForCharacters(userId, characterIds),
-        )
-        .catch((err) => {
-          logger.error({ err, userId }, 'canonical event counts failed — evidence degraded');
-          return new Map<string, number>();
-        }),
     ]);
 
     // A failed evidence query returns data:null, not a throw — deriving
@@ -112,6 +103,20 @@ export async function loadRosterCharacterEvidence(
         );
       }
     }
+
+    // Reuse the roster already read above instead of re-querying characters
+    // inside the canonical counter. (Its resolved_events read stays
+    // unlimited; the evidence read above is capped at 1000.)
+    const canonicalEventCounts = await import('./canonicalCharacterEventCount')
+      .then(({ countCanonicalEventsForCharacters }) =>
+        countCanonicalEventsForCharacters(userId, characterIds, {
+          characters: roster,
+        }),
+      )
+      .catch((err) => {
+        logger.error({ err, userId }, 'canonical event counts failed — evidence degraded');
+        return new Map<string, number>();
+      });
 
     return deriveRosterCharacterEvidence({
       characters: roster,

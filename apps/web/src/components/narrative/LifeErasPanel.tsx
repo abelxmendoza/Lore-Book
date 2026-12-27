@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Landmark, Loader2, AlertCircle, ChevronDown } from 'lucide-react';
+import { Landmark, Loader2, AlertCircle, ChevronDown, ArrowDown, ArrowUp } from 'lucide-react';
+import { eraStoryCurationApi } from '../../api/eraStoryCuration';
+import { movedOrder, sortCurated } from '../../lib/spotifyPlaylist';
+import { EraStoryCurationControls, PlaylistChips } from './EraStoryCurationControls';
 import { lifeErasApi, type LifeEraRecord } from '../../api/lifeEras';
 import { cn } from '../../lib/cn';
 
@@ -18,11 +21,19 @@ function EraCard({
   selected,
   defaultOpen,
   onSelect,
+  onChanged,
+  onMove,
+  isFirst,
+  isLast,
 }: {
   era: LifeEraRecord;
   selected?: boolean;
   defaultOpen?: boolean;
   onSelect?: (era: LifeEraRecord) => void;
+  onChanged?: (era: LifeEraRecord) => void;
+  onMove?: (era: LifeEraRecord, direction: -1 | 1) => void;
+  isFirst?: boolean;
+  isLast?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen ?? false);
 
@@ -65,6 +76,7 @@ function EraCard({
             {era.scene_ids.length > 0 && (
               <span>· {era.scene_ids.length} scenes</span>
             )}
+            <PlaylistChips metadata={era.metadata} />
           </div>
         </div>
         <ChevronDown
@@ -74,7 +86,10 @@ function EraCard({
       {open && (
         <div className="px-3 pb-3 space-y-2 border-t border-white/8">
           {era.summary && (
-            <p className="text-xs text-white/60 pt-2 leading-relaxed">{era.summary}</p>
+            <div className="pt-2">
+              <p className="text-[10px] text-sky-300/70 uppercase tracking-widest font-mono">Era summary</p>
+              <p className="text-xs text-white/60 pt-1 leading-relaxed">{era.summary}</p>
+            </div>
           )}
           {era.themes.length > 0 && (
             <div className="flex flex-wrap gap-1">
@@ -88,6 +103,27 @@ function EraCard({
               ))}
             </div>
           )}
+          <div className="flex items-center gap-2 pt-1">
+            <span className="text-[10px] text-white/35">Reorder era</span>
+            <button type="button" aria-label="Move era up" disabled={isFirst}
+              onClick={() => onMove?.(era, -1)}
+              className="text-white/45 hover:text-white/85 disabled:opacity-30">
+              <ArrowUp className="h-3.5 w-3.5" />
+            </button>
+            <button type="button" aria-label="Move era down" disabled={isLast}
+              onClick={() => onMove?.(era, 1)}
+              className="text-white/45 hover:text-white/85 disabled:opacity-30">
+              <ArrowDown className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <EraStoryCurationControls
+            kind="era"
+            id={era.id}
+            title={era.title}
+            summary={era.summary}
+            metadata={era.metadata}
+            onChanged={(item) => onChanged?.(item as unknown as LifeEraRecord)}
+          />
         </div>
       )}
     </div>
@@ -156,13 +192,24 @@ export function LifeErasPanel({
         <span className="text-[10px] text-white/35 ml-auto">{eras.length} from chapters</span>
       </div>
       <div className="space-y-2">
-        {[...eras].reverse().map((era, i) => (
+        {sortCurated(eras).map((era, i, ordered) => (
           <EraCard
             key={era.id}
             era={era}
             selected={era.id === selectedId}
             defaultOpen={i === 0}
             onSelect={onSelectEra}
+            isFirst={i === 0}
+            isLast={i === ordered.length - 1}
+            onChanged={(updated) =>
+              setEras((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
+            }
+            onMove={(moved, direction) => {
+              const ids = movedOrder(ordered.map((e) => e.id), moved.id, direction);
+              const byId = new Map(eras.map((e) => [e.id, e]));
+              setEras(ids.map((id) => byId.get(id)!).filter(Boolean));
+              void eraStoryCurationApi.reorder('era', ids).catch(() => undefined);
+            }}
           />
         ))}
       </div>
@@ -199,7 +246,13 @@ export function LifeEraReader({
         {era.thesis && (
           <p className="text-base text-white/80 leading-relaxed italic">{era.thesis}</p>
         )}
-        <p className="text-sm text-white/65 leading-relaxed">{era.summary}</p>
+        {era.summary && (
+          <section aria-label="Era summary">
+            <h3 className="text-[10px] text-sky-300/70 uppercase tracking-widest font-mono mb-1">Era summary</h3>
+            <p className="text-sm text-white/65 leading-relaxed">{era.summary}</p>
+          </section>
+        )}
+        <PlaylistChips metadata={era.metadata} />
         <div className="flex flex-wrap gap-3 text-xs text-white/40">
           <span>{era.chapter_ids.length} chapters</span>
           <span>{era.scene_ids.length} scenes</span>

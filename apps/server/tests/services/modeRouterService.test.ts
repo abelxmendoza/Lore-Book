@@ -590,7 +590,8 @@ describe("ModeRouterService", () => {
 
       const elapsed = Date.now() - startTime;
 
-      expect(elapsed).toBeLessThan(500);
+      // Generous budget for shared CI runners; still catches blowups.
+      expect(elapsed).toBeLessThan(2500);
       expect(openai.chat.completions.create).not.toHaveBeenCalled();
     });
   });

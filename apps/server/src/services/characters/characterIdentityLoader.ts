@@ -184,7 +184,7 @@ export async function loadCharacterIdentity(
   }
   const { data: rosterRows } = await supabaseAdmin
     .from('characters')
-    .select('id, name')
+    .select('id, name, metadata')
     .eq('user_id', userId);
   const otherCanonicalNames = (rosterRows ?? [])
     .filter((row) => row.id !== character.id)
@@ -244,13 +244,11 @@ export async function loadCharacterIdentity(
   });
   associatedCharacterIds.forEach((id) => relationshipCharacterIds.add(id));
 
-  const { data: relatedCharacters } =
-    relationshipCharacterIds.size > 0
-      ? await supabaseAdmin
-          .from('characters')
-          .select('id, name, metadata')
-          .in('id', Array.from(relationshipCharacterIds))
-      : { data: [] };
+  // Related characters are a subset of the roster already read above —
+  // reuse it (user-scoped) instead of a second characters query.
+  const relatedCharacters = (rosterRows ?? []).filter((row) =>
+    relationshipCharacterIds.has(row.id),
+  );
 
   const characterNameMap = new Map<string, string>(
     relatedCharacters?.map((char) => [char.id, char.name] as [string, string]) || [],

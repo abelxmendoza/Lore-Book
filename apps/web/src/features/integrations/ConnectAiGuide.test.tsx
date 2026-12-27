@@ -50,6 +50,15 @@ describe('ConnectAiGuide', () => {
     expect(screen.getByText(/claude mcp add --transport http lorebook https:\/\/.+\/mcp/)).toBeInTheDocument();
   });
 
+  it('shows the Gemini CLI command and auth step on its tab', async () => {
+    const user = userEvent.setup();
+    render(<ConnectAiGuide />);
+    await user.click(screen.getByRole('tab', { name: 'Gemini' }));
+    expect(screen.getByText(/gemini mcp add --transport http -s user lorebook https:\/\/.+\/mcp/)).toBeInTheDocument();
+    expect(screen.getByText(/\/mcp auth lorebook/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy Gemini command' })).toBeInTheDocument();
+  });
+
   it('offers copyable OAuth endpoints for custom integrations', () => {
     render(<ConnectAiGuide />);
     expect(screen.getByText('Building your own integration?')).toBeInTheDocument();

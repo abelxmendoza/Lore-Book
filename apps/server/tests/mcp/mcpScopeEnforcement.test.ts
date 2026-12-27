@@ -13,6 +13,7 @@ vi.mock('../../src/mcp/mcpDomainService', () => ({
   mcpGetEntity: vi.fn(async () => ({ ok: true, data: null })),
   mcpGetTimeline: vi.fn(async () => ({ ok: true, data: [] })),
   mcpGetRelationships: vi.fn(async () => ({ ok: true, data: [] })),
+  mcpGetEras: vi.fn(async () => ({ ok: true, data: [] })),
 }));
 
 vi.mock('@supabase/supabase-js', () => ({
@@ -66,7 +67,9 @@ async function listToolNames(ctx: McpAuthContext): Promise<string[]> {
   }
 }
 
-const READ_TOOLS = ['get_entity', 'get_relationships', 'get_timeline', 'list_session_summaries', 'search_entities', 'search_memories'];
+// Read tools: search/fetch are read-only aliases (ChatGPT deep research),
+// get_eras is the canonical life-chapters read. All need memory:read only.
+const READ_TOOLS = ['fetch', 'get_entity', 'get_eras', 'get_relationships', 'get_timeline', 'list_session_summaries', 'search', 'search_entities', 'search_memories'];
 
 describe('MCP scope enforcement — tool registration', () => {
   beforeEach(() => {
@@ -87,7 +90,7 @@ describe('MCP scope enforcement — tool registration', () => {
     await expect(
       listToolNames(ctxWithScopes(['memory:read', 'memory:write', 'entity:write']))
     ).resolves.toEqual(
-      [...READ_TOOLS, 'correct_lore', 'ingest_stories', 'ingest_story', 'save_session_summary'].sort(),
+      [...READ_TOOLS, 'attach_social_account', 'correct_lore', 'ingest_stories', 'ingest_story', 'save_session_summary'].sort(),
     );
   });
 });

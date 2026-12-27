@@ -8,10 +8,22 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { CheckCircle2, FileUp, Import, Loader2 } from 'lucide-react';
+import { Briefcase, Camera, CheckCircle2, Copy, FileText, FileUp, Import, Loader2, Mail, MessageSquare, MapPin, Music2, Sparkles } from 'lucide-react';
 
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
+import { chatGptYearSummary, isChatGptFile, isChatGptFileName, parseChatGptHistory } from './chatgptHistoryParse';
+import { createEmailStoryAggregator, isEmailFile, parseEmailHistory, parseMboxStream } from './emailHistoryParse';
+import { extractConversationsFromZip, extractZipMembers, isConversationsMember, isMboxMember, listZipMembers, streamZipMember } from './largeZip';
+import { isMemMarkdownMember, parseMemMarkdownNotes } from './memMarkdownParse';
+import { trackActivation } from '../../lib/activationMetrics';
+import { isLinkedInFile, isLinkedInZipMember, parseLinkedInHistory } from './linkedinHistoryParse';
+import { isSocialFile, parseSocialHistory } from './socialHistoryParse';
+import { isMapsTimelineFile, parseMapsTimeline } from './mapsTimelineParse';
+import {
+  parseSpotifyPlaylistChapters,
+  playlistChaptersToEntries,
+} from './spotifyPlaylistChaptersParse';
 import {
   chunkImportEntries,
   MAX_IMPORT_ENTRY_CHARS,
@@ -23,34 +35,267 @@ type ImportResponse = { counts: ImportCounts };
 
 export function ImportLorePanel() {
   const [raw, setRaw] = useState('');
+  const [emailEntries, setEmailEntries] = useState<ReturnType<typeof parseEmailHistory>['entries'] | null>(null);
+  const [emailCount, setEmailCount] = useState(0);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportCounts | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [copied, setCopied] = useState(false);
+  const [socialEntries, setSocialEntries] = useState<ReturnType<typeof parseSocialHistory>['entries'] | null>(null);
+  const [socialCount, setSocialCount] = useState(0);
+  const [socialPlatform, setSocialPlatform] = useState('');
+  const [copiedSocial, setCopiedSocial] = useState(false);
+  const [mapsEntries, setMapsEntries] = useState<ReturnType<typeof parseMapsTimeline>['entries'] | null>(null);
+  const [mapsCount, setMapsCount] = useState(0);
+  const [copiedMaps, setCopiedMaps] = useState(false);
+  const [linkedinEntries, setLinkedinEntries] = useState<ReturnType<typeof parseLinkedInHistory>['entries'] | null>(null);
+  const [linkedinCount, setLinkedinCount] = useState(0);
+  const [linkedinSections, setLinkedinSections] = useState<string[]>([]);
+  const [memEntries, setMemEntries] = useState<ReturnType<typeof parseMemMarkdownNotes>['entries'] | null>(null);
+  const [memCount, setMemCount] = useState(0);
+  const [copiedMem, setCopiedMem] = useState(false);
+  const memAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me rescue my Mem notes before Mem shuts down on January 15, 2027: guide me to export my notes from Mem myself (never ask for or type my Mem password), then drop the export .zip of Markdown notes into LoreBook Import Lore as-is. Each note becomes a dated story with import:mem provenance — titles and note dates preserved, undated notes stay undated, nothing invented. Preview the stories with me first and ingest only the ones I approve via LoreBook MCP. Never import codes, password resets, API keys, or secrets; duplicates merge and the Memory Review Queue guards canon.';
+  const copyMemPrompt = async () => { try { await navigator.clipboard.writeText(memAgentPrompt); setCopiedMem(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  const [copiedLinkedin, setCopiedLinkedin] = useState(false);
+  const linkedinAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my LinkedIn profile as career lore: guide me to export my own data myself (LinkedIn Settings & Privacy, Data privacy, Get a copy of your data — never ask for or type my LinkedIn password), then drop the export .zip into LoreBook Import Lore as-is. Only my own profile becomes lore: positions, education, projects, certifications, honors, volunteering, organizations, publications, my own posts, skills, languages, and courses, as dated career stories. Never import connections, messages, invitations, recommendations about other people, email addresses, phone numbers, my street address, birth date, or license numbers, and flag stale profile info instead of importing it as fact. Preview the dated stories with me first and ingest only the ones I approve via LoreBook MCP with import:linkedin provenance. Duplicates merge and the Memory Review Queue guards canon.';
+  const copyLinkedinPrompt = async () => { try { await navigator.clipboard.writeText(linkedinAgentPrompt); setCopiedLinkedin(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  const mapsAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my Google Maps Timeline as places attached to my eras: guide me to export it myself (Google Takeout Location History, or Maps Timeline export on my phone — never ask for my Google password, no live tracking), parse it locally, drop every Home visit and all coordinates/precise addresses, cluster the remaining places by year/era, preview the dated era stories with me first, and ingest only the ones I approve via LoreBook MCP with import:google-maps-timeline provenance. Duplicates merge and the Memory Review Queue guards canon.';
+  const copyMapsPrompt = async () => { try { await navigator.clipboard.writeText(mapsAgentPrompt); setCopiedMaps(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  const [chatgptEntries, setChatgptEntries] = useState<ReturnType<typeof parseChatGptHistory>['entries'] | null>(null);
+  const [chatgptCount, setChatgptCount] = useState(0);
+  const [chatgptYears, setChatgptYears] = useState<ReturnType<typeof chatGptYearSummary>>([]);
+  const [chatgptSkipped, setChatgptSkipped] = useState(0);
+  const [fileProgress, setFileProgress] = useState<string | null>(null);
+  const [importProgress, setImportProgress] = useState<string | null>(null);
+  const [copiedChatgpt, setCopiedChatgpt] = useState(false);
+  const chatgptAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my ChatGPT history: guide me to export my data (ChatGPT Settings, Data controls, Export data), read only the conversations*.json files from the export zip (skip all media), use only my own messages, preview the dated stories grouped by year with me first, and ingest only the ones I approve via LoreBook MCP with import:chatgpt provenance. Never import codes, password resets, API keys, or secrets; duplicates merge and the Memory Review Queue guards canon.';
+  const copyChatgptPrompt = async () => { try { await navigator.clipboard.writeText(chatgptAgentPrompt); setCopiedChatgpt(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  const socialAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then audit the social accounts I have already connected (Instagram, Facebook, Threads, X) read-only and turn my own posts and profile history into lore fast: preview dated stories with me first, ingest only the ones I approve via LoreBook MCP with import:social provenance, and let duplicates merge and the Memory Review Queue guard canon. Privacy: my own posts only — never DMs, never other people\'s private content, no precise locations, no codes, password resets, or secrets, and flag stale/public profile info instead of importing it as fact.';
+  const copySocialPrompt = async () => { try { await navigator.clipboard.writeText(socialAgentPrompt); setCopiedSocial(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  const [dragging, setDragging] = useState(false);
+  const [playlistRaw, setPlaylistRaw] = useState('');
+  const [playlistsMine, setPlaylistsMine] = useState(false);
+  const [copiedPlaylists, setCopiedPlaylists] = useState(false);
+  const playlistAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then turn my own Spotify playlists into life chapters fast. Fastest path: if you are a connected AI / MCP agent, or a browser agent where I log in to Spotify myself (never ask for or type my Spotify password), list only the playlists I created — exclude every playlist I merely follow and all Spotify editorial playlists. For each of my own playlists, read its public metadata where it is public (title, description, and any date range in the description) via Firecrawl/scrape of the public playlist page; for private playlists, use only the links/titles/dates I paste to you. Never invent tracks, descriptions, or dates. Preview the eras/chapters with me in chronological order first, then ingest only the ones I approve via LoreBook MCP (or /api/import/lore) with import:spotify-playlist provenance, one dated story per playlist chapter; duplicates merge and the Memory Review Queue guards canon.';
+  const copyPlaylistPrompt = async () => { try { await navigator.clipboard.writeText(playlistAgentPrompt); setCopiedPlaylists(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  const agentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my email history: guide me to export Gmail (Google Takeout, Mail only) or Yahoo (.mbox via Thunderbird/Apple Mail), then drop the whole .zip or .mbox into LoreBook Import Lore as-is — even if it is gigabytes, never unzip, split, or recompress it, and never ask for my password. LoreBook streams it in my browser, headers only; bodies and attachments are never decoded or uploaded. Preview the dated stories with me and ingest only the ones I approve via LoreBook MCP with import:email provenance. Never import codes, password resets, or secrets; duplicates merge and the Memory Review Queue guards canon.';
+  const copyAgentPrompt = async () => { try { await navigator.clipboard.writeText(agentPrompt); setCopied(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
 
   const parsed = useMemo(() => (raw.trim() ? parseImportLoreInput(raw) : null), [raw]);
-  const entries = parsed?.ok ? parsed.entries : [];
+  const playlistPreview = useMemo(
+    () => (playlistRaw.trim() ? parseSpotifyPlaylistChapters(playlistRaw) : null),
+    [playlistRaw],
+  );
+  const playlistEntries = useMemo(
+    () =>
+      playlistPreview
+        ? playlistChaptersToEntries(playlistPreview.chapters, { createdByUser: playlistsMine })
+        : [],
+    [playlistPreview, playlistsMine],
+  );
+  const entries = memEntries ?? linkedinEntries ?? mapsEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
   const tooLongCount = entries.filter((e) => e.text.length > MAX_IMPORT_ENTRY_CHARS).length;
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
+    trackActivation('activation_import_started', {
+      source: /\.zip$/i.test(file.name) ? 'zip' : /\.(md|markdown)$/i.test(file.name) ? 'markdown' : /\.json$/i.test(file.name) ? 'json' : /\.csv$/i.test(file.name) ? 'csv' : /\.mbox$/i.test(file.name) ? 'mbox' : /\.txt$/i.test(file.name) ? 'txt' : 'other',
+    });
     setError(null);
     setResult(null);
+    setFileProgress(null);
+    const showChatGpt = (texts: string[], skippedMembers: number) => {
+      const { conversations, entries: stories } = parseChatGptHistory(texts);
+      setChatgptCount(conversations.length);
+      setChatgptYears(chatGptYearSummary(conversations));
+      setChatgptEntries(stories);
+      setChatgptSkipped(skippedMembers);
+      setEmailEntries(null);
+      setSocialEntries(null);
+      setMapsEntries(null);
+      setLinkedinEntries(null);
+      setMemEntries(null);
+      setRaw('');
+      if (stories.length === 0) setError('No dated conversations found in that ChatGPT export — only your own messages are read, codes and secrets are dropped, and the file never leaves your browser.');
+    };
+    const showEmail = (count: number, stories: ReturnType<typeof parseEmailHistory>['entries']) => {
+      setEmailCount(count);
+      setEmailEntries(stories);
+      setSocialEntries(null);
+      setMapsEntries(null);
+      setLinkedinEntries(null);
+      setMemEntries(null);
+      setChatgptEntries(null);
+      setLinkedinEntries(null);
+      setMemEntries(null);
+      setRaw('');
+      if (stories.length === 0) setError('No dated life stories found in that mailbox — headers only are read, bodies never leave your browser.');
+    };
+    const showLinkedin = (files: Array<{ name: string; text: string }>) => {
+      const { entries: stories, items, sections } = parseLinkedInHistory(files);
+      setLinkedinCount(items);
+      setMemEntries(null);
+      setLinkedinSections(sections);
+      setLinkedinEntries(stories);
+      setEmailEntries(null);
+      setSocialEntries(null);
+      setMapsEntries(null);
+      setChatgptEntries(null);
+      setRaw('');
+      if (stories.length === 0) setError('No career stories found in that LinkedIn export — only your own profile sections (positions, education, projects, skills…) are read; connections, messages, and contact info are never touched, and the file never leaves your browser.');
+    };
+    const showMem = (files: Array<{ name: string; text: string }>) => {
+      const { entries: stories, notes } = parseMemMarkdownNotes(files);
+      setMemCount(notes);
+      setMemEntries(stories);
+      setEmailEntries(null);
+      setSocialEntries(null);
+      setMapsEntries(null);
+      setLinkedinEntries(null);
+      setChatgptEntries(null);
+      setRaw('');
+      trackActivation('activation_import_preview_ready', { source: 'mem', entryCount: stories.length, noteCount: notes });
+      if (stories.length === 0) setError('No readable Markdown notes found in that export — drop the .zip of .md notes from your Mem export, or a single .md note; the file never leaves your browser.');
+    };
+    // Stream a mailbox (plain .mbox, or .mbox members inside a Takeout zip)
+    // headers-only: bodies/attachments are scanned past, never decoded,
+    // retained, or uploaded — so a multi-GB archive needs no unzipping,
+    // splitting, or recompressing first.
+    const streamMailbox = async (streams: Array<{ name: string; stream: ReadableStream<Uint8Array> }>) => {
+      const aggregator = createEmailStoryAggregator('import:email');
+      let messages = 0;
+      let lastShown = 0;
+      for (const { name, stream } of streams) {
+        const result = await parseMboxStream(stream, {
+          aggregator,
+          onProgress: ({ bytesScanned, messages: seen }) => {
+            const now = Date.now();
+            if (now - lastShown < 250) return;
+            lastShown = now;
+            setFileProgress(`Streaming ${name} — ${(bytesScanned / 1e6).toFixed(0)} MB scanned, ${(messages + seen).toLocaleString()} messages, headers only…`);
+          },
+        });
+        messages += result.messages;
+      }
+      setFileProgress(`Scanned ${messages.toLocaleString()} messages headers-only — bodies and attachments were never decoded or uploaded.`);
+      showEmail(aggregator.kept, aggregator.entries());
+    };
     try {
-      setRaw(await file.text());
-    } catch {
-      setError('Could not read that file. Try pasting its contents instead.');
+      // Huge export zip: read its directory first (largeZip) — never
+      // file.text() the whole archive. A Takeout mailbox streams
+      // headers-only; a ChatGPT export reads only conversations*.json and
+      // skips media without reading it at all.
+      if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
+        setFileProgress(`Reading the directory of ${file.name} (${(file.size / 1e9).toFixed(2)} GB)…`);
+        const members = await listZipMembers(file);
+        // LinkedIn export zip: extract only allowlisted own-profile career
+        // CSVs; connections/messages/contact files are skipped unread.
+        if (members.some((m) => isLinkedInZipMember(m.name))) {
+          const { texts, extracted, skippedMembers } = await extractZipMembers(file, (m) => isLinkedInZipMember(m.name));
+          setFileProgress(`Read ${extracted.length} LinkedIn profile file${extracted.length === 1 ? '' : 's'} (${extracted.map((n) => n.split('/').pop()).join(', ')}); skipped ${skippedMembers} other files — connections, messages, and contact info were never read.`);
+          showLinkedin(extracted.map((name, i) => ({ name, text: texts[i] })));
+          return;
+        }
+        const mailboxMembers = members.filter((m) => isMboxMember(m.name));
+        if (mailboxMembers.length > 0) {
+          const streams = [];
+          for (const member of mailboxMembers) {
+            streams.push({ name: member.name.split('/').pop() ?? member.name, stream: await streamZipMember(file, member) });
+          }
+          await streamMailbox(streams);
+          return;
+        }
+        // Mem / Markdown-notes export zip: one .md note per file. Extract
+        // only the notes; anything else in the archive is skipped unread.
+        // A ChatGPT zip (conversations*.json present) keeps its own path.
+        if (members.some((m) => isMemMarkdownMember(m.name)) && !members.some((m) => isConversationsMember(m.name))) {
+          const { texts, extracted, skippedMembers } = await extractZipMembers(file, (m) => isMemMarkdownMember(m.name));
+          setFileProgress(`Read ${extracted.length} Markdown note${extracted.length === 1 ? '' : 's'}; skipped ${skippedMembers} other files unread.`);
+          showMem(extracted.map((name, i) => ({ name, text: texts[i] })));
+          return;
+        }
+        const { texts, skippedMembers, totalMembers } = await extractConversationsFromZip(file, (progress) => {
+          setFileProgress(progress.phase === 'directory'
+            ? `Found ${progress.total} files in the zip — reading only conversations, skipping media…`
+            : `Reading ${progress.member} (${progress.done + 1} of ${progress.total} conversation files)…`);
+        });
+        setFileProgress(`Read ${texts.length} conversation file${texts.length === 1 ? '' : 's'}; skipped ${skippedMembers} of ${totalMembers} files (media etc.) without reading them.`);
+        showChatGpt(texts, skippedMembers);
+        return;
+      }
+      if (/\.mbox$/i.test(file.name)) {
+        await streamMailbox([{ name: file.name, stream: file.stream() }]);
+        return;
+      }
+      const text = await file.text();
+      if (/\.(md|markdown)$/i.test(file.name) && (/^---\r?\n/.test(text) || /^\s*#\s+/.test(text))) {
+        showMem([{ name: file.name, text }]);
+        return;
+      }
+      if (isLinkedInFile(file.name, text)) {
+        showLinkedin([{ name: file.name, text }]);
+        return;
+      }
+      if (isChatGptFileName(file.name) || isChatGptFile(file.name, text)) {
+        showChatGpt([text], 0);
+        return;
+      }
+      if (isMapsTimelineFile(file.name, text)) {
+        const { visits, entries: stories } = parseMapsTimeline(text);
+        setMapsCount(visits.length);
+        setMapsEntries(stories);
+        setLinkedinEntries(null);
+        setMemEntries(null);
+        setEmailEntries(null);
+        setSocialEntries(null);
+        setChatgptEntries(null);
+        setRaw('');
+        if (stories.length === 0) setError('No named places found in that Timeline file — Home visits and coordinates are always dropped, and the file never leaves your browser.');
+        return;
+      }
+      if (isSocialFile(file.name, text)) {
+        const { platform, posts, entries: stories } = parseSocialHistory(file.name, text);
+        setSocialPlatform(platform);
+        setSocialCount(posts.length);
+        setSocialEntries(stories);
+        setMapsEntries(null);
+        setLinkedinEntries(null);
+        setMemEntries(null);
+        setEmailEntries(null);
+        setChatgptEntries(null);
+        setRaw('');
+        if (stories.length === 0) setError('No dated posts found in that social export — your own posts only are read, DMs and locations are dropped, and the file never leaves your browser.');
+        return;
+      }
+      if (isEmailFile(file.name, text)) {
+        const { headers, entries: stories } = parseEmailHistory(text, 'import:email');
+        showEmail(headers.length, stories);
+        return;
+      }
+      setEmailEntries(null);
+      setSocialEntries(null);
+      setMapsEntries(null);
+      setLinkedinEntries(null);
+      setMemEntries(null);
+      setChatgptEntries(null);
+      setRaw(text);
+    } catch (err) {
+      setFileProgress(null);
+      setError(err instanceof Error ? err.message : 'Could not read that file. Try pasting its contents instead.');
     }
   };
 
-  const runImport = async () => {
-    if (!parsed?.ok || entries.length === 0) return;
+  const runImport = async (entriesToImport = entries) => {
+    if (entriesToImport.length === 0) return;
     setImporting(true);
     setError(null);
     setResult(null);
     const totals: ImportCounts = { created: 0, merged: 0, failed: 0, total: 0 };
     try {
-      for (const chunk of chunkImportEntries(entries)) {
+      const chunks = chunkImportEntries(entriesToImport);
+      for (const [index, chunk] of chunks.entries()) {
+        setImportProgress(`Importing chunk ${index + 1} of ${chunks.length} (${chunk.length} entries)…`);
         const data = await fetchJson<ImportResponse>('/api/import/lore', {
           method: 'POST',
           body: JSON.stringify({ entries: chunk }),
@@ -61,8 +306,19 @@ export function ImportLorePanel() {
         totals.total += data.counts.total;
         setResult({ ...totals });
       }
+      trackActivation('activation_import_completed', { entryCount: totals.total, createdCount: totals.created, mergedCount: totals.merged, failedCount: totals.failed });
       setRaw('');
+      setEmailEntries(null);
+      setSocialEntries(null);
+      setMapsEntries(null);
+      setLinkedinEntries(null);
+      setMemEntries(null);
+      setChatgptEntries(null);
+      setPlaylistRaw('');
+      setPlaylistsMine(false);
+      setFileProgress(null);
     } catch (err) {
+      trackActivation('activation_import_failed', { entryCount: entriesToImport.length });
       setError(
         err instanceof Error
           ? err.message
@@ -71,6 +327,7 @@ export function ImportLorePanel() {
       if (totals.total > 0) setResult({ ...totals });
     } finally {
       setImporting(false);
+      setImportProgress(null);
     }
   };
 
@@ -89,6 +346,195 @@ export function ImportLorePanel() {
           recorded; anything it already knows merges instead of duplicating.
         </p>
       </header>
+
+
+
+      <section aria-label="Import Spotify playlist chapters" className="space-y-4 rounded-2xl border border-green-400/40 bg-green-400/[0.07] p-5">
+        <div className="flex items-center gap-2"><Music2 className="h-5 w-5 text-green-300" /><h3 className="text-lg font-semibold">Your playlists are chapters</h3></div>
+        <p className="text-sm text-white/65">Made a playlist for every era — a year, a city, a job, a person? Each playlist <em>you created</em> is a dated chapter of your life. Three fast ways in; all of them preview your chapters in chronological order, import only what you approve, and merge duplicates. Followed and Spotify editorial playlists always stay out — only your own chapters become lore.</p>
+        <div className="rounded-xl border border-green-400/30 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-green-300" /> 1 · Fastest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Copy this prompt into your connected AI. It lists only playlists you created (you log in yourself if it uses a browser — never share your Spotify password), reads public playlist titles/descriptions/date ranges where they are public, previews your eras with you, and imports the approved chapters via LoreBook MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={() => void copyPlaylistPrompt()}><Copy className="h-4 w-4" />{copiedPlaylists ? 'Copied ✓' : 'Copy playlist chapters agent prompt'}</Button>
+        </div>
+        <p className="text-sm font-medium text-white/80">2 · Paste your playlist links</p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>In Spotify, open a playlist you made → Share → Copy link. Repeat for each era.</li>
+          <li>Paste one link per line below. Add the title and date range when you know them — check the playlist description, it often has the dates: <span className="text-green-200/90">2019–2021 | Night drives | https://open.spotify.com/playlist/…</span></li>
+          <li>Preview your chapters in order, tick that you created them, then Import.</li>
+        </ol>
+        <label htmlFor="import-playlist-chapters" className="block text-sm font-medium text-white/80">Your playlist links, one per line</label>
+        <textarea
+          id="import-playlist-chapters"
+          value={playlistRaw}
+          onChange={(event) => { setPlaylistRaw(event.target.value); setResult(null); }}
+          rows={5}
+          placeholder={'2019–2021 | Night drives | https://open.spotify.com/playlist/…\n2023 | Blue Screen | https://open.spotify.com/playlist/…'}
+          className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm leading-relaxed text-white placeholder:text-white/30 focus:border-green-400/50 focus:outline-none"
+        />
+        {playlistPreview && playlistPreview.chapters.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-black/20 px-4 py-3">
+            <p className="text-xs text-white/60">
+              {playlistPreview.chapters.length} {playlistPreview.chapters.length === 1 ? 'chapter' : 'chapters'} previewed in chronological order
+              {playlistPreview.duplicateCount > 0 ? `; ${playlistPreview.duplicateCount} duplicate ${playlistPreview.duplicateCount === 1 ? 'link' : 'links'} merged` : ''}.
+              Review, then import; the review queue guards canon.
+            </p>
+            <ul className="max-h-48 space-y-1 overflow-auto text-xs text-white/60">
+              {playlistPreview.chapters.map((chapter) => (
+                <li key={chapter.id}>
+                  <span className="text-green-200/90">{chapter.rangeLabel}</span> — {chapter.title}{' '}
+                  <a className="text-white/40 underline" href={chapter.url} target="_blank" rel="noreferrer">playlist</a>
+                  {!chapter.start && <span className="text-white/40"> (add a year or range to date this chapter)</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {playlistPreview && playlistPreview.rejected.length > 0 && (
+          <ul className="space-y-1 text-xs text-red-300/90">
+            {playlistPreview.rejected.map((rejected, index) => (
+              <li key={`${index}-${rejected.line}`}>Skipped “{rejected.line}” — {rejected.reason}</li>
+            ))}
+          </ul>
+        )}
+        <label className="flex items-start gap-2 text-sm text-white/75">
+          <input
+            type="checkbox"
+            checked={playlistsMine}
+            onChange={(event) => setPlaylistsMine(event.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-green-400"
+          />
+          <span>I created these playlists. They are my own chapters — not playlists I follow and not Spotify editorial playlists.</span>
+        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            onClick={() => void runImport(playlistEntries)}
+            disabled={importing || playlistEntries.length === 0}
+            className="gap-2"
+          >
+            {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Music2 className="h-4 w-4" />}
+            {importing
+              ? 'Importing…'
+              : playlistPreview && playlistPreview.chapters.length > 0 && !playlistsMine
+                ? 'Tick “I created these” to import'
+                : playlistEntries.length > 0
+                  ? `Import ${playlistEntries.length} ${playlistEntries.length === 1 ? 'chapter' : 'chapters'}`
+                  : 'Import chapters'}
+          </Button>
+        </div>
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="text-sm font-medium">3 · Manual, one chapter at a time</p>
+          <p className="mt-1 text-xs text-white/55">No links handy? Type each era yourself in the box above as you remember it (date range, title, link), or attach a playlist to an existing era/story from its card in Life Eras / Story Chapters. One honest chapter beats a guessed timeline — you can always add more later, and duplicates merge.</p>
+        </div>
+      </section>
+
+      <section aria-label="Import ChatGPT history" className="space-y-4 rounded-2xl border border-emerald-400/30 bg-emerald-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><MessageSquare className="h-5 w-5 text-emerald-300" /><h3 className="text-lg font-semibold">Your ChatGPT history is your life history</h3></div>
+        <p className="text-sm text-white/65">Fast, easy, private — even if the export is gigabytes: drop the whole .zip as-is and only the conversations files are read, right in your browser. Images and other media are skipped without being read, only your own messages become lore, and codes/secrets are dropped. Preview every story before importing.</p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>Export: in ChatGPT, Settings → Data controls → Export data, then download the .zip from the email it sends you.</li>
+          <li>Drop the huge .zip here{dragging ? ' — release to preview!' : ''} (no need to unzip) or <button type="button" className="text-emerald-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button> — a conversations.json works too.</li>
+          <li>Review the dated stories by year below, then Import. Duplicates merge; review queue guards canon.</li>
+        </ol>
+        {fileProgress && <p aria-live="polite" className="flex items-center gap-2 text-xs text-emerald-200/90"><Loader2 className="h-3.5 w-3.5 animate-spin" />{fileProgress}</p>}
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-emerald-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Connect your AI once, paste this prompt, and your agent guides the export and imports approved stories via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyChatgptPrompt()}><Copy className="h-4 w-4" />{copiedChatgpt ? 'Copied ✓' : 'Copy ChatGPT agent prompt'}</Button>
+        </div>
+      </section>
+
+      <section aria-label="Import email history" className="space-y-4 rounded-2xl border border-amber-400/30 bg-amber-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><Mail className="h-5 w-5 text-amber-300" /><h3 className="text-lg font-semibold">Your inbox is your life history</h3></div>
+        <p className="text-sm text-white/65"><strong className="text-white/85">Big file? That is normal — do not unzip, split, or shrink it.</strong> Drop the whole export here exactly as you downloaded it, even if it is several gigabytes.</p>
+        <div className="space-y-2 rounded-xl border border-white/10 bg-black/20 p-3 text-sm text-white/70">
+          <p><strong className="text-white/85">What LoreBook does:</strong> it reads your file slowly, piece by piece, right in this browser tab — like flipping through an inbox without loading it all at once. It only looks at who sent each email, when, and the subject line, then groups those into dated stories by year (school, work, travel, purchases…).</p>
+          <p><strong className="text-white/85">Why:</strong> your inbox already knows when you joined things, started jobs, traveled, and moved through life. Those dates fill in your timeline and eras automatically.</p>
+          <p><strong className="text-white/85">Privacy:</strong> the file never leaves your computer and is never uploaded. Email bodies and attachments are not opened or read. Verification codes and password resets are thrown away. Nothing is saved until you review the preview stories below and tap Import.</p>
+        </div>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>Export your mail: <a className="text-amber-300 underline" href="https://takeout.google.com/settings/takeout/custom/mail" target="_blank" rel="noreferrer">Gmail — Google Takeout (Mail only)</a>, or Yahoo via Thunderbird/Apple Mail (.mbox). No password is ever typed into LoreBook.</li>
+          <li>Drop the downloaded .zip (or .mbox/.eml) here{dragging ? ' — release to preview!' : ''} or <button type="button" className="text-amber-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button>. Leave it zipped — LoreBook handles the size.</li>
+          <li>Wait while it scans — a few gigabytes can take a few minutes. Keep this tab open; progress shows below.</li>
+          <li>Review the dated stories, then tap Import. Duplicates merge; the review queue guards canon.</li>
+        </ol>
+        {fileProgress && <p aria-live="polite" className="flex items-center gap-2 text-xs text-amber-200/90"><Loader2 className="h-3.5 w-3.5 animate-spin" />{fileProgress}</p>}
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-amber-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Connect your AI once, paste this prompt, and your agent guides the export and imports approved stories via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyAgentPrompt()}><Copy className="h-4 w-4" />{copied ? 'Copied ✓' : 'Copy agent prompt'}</Button>
+        </div>
+      </section>
+
+      <section aria-label="Import Google Maps Timeline places" className="space-y-4 rounded-2xl border border-sky-400/30 bg-sky-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><MapPin className="h-5 w-5 text-sky-300" /><h3 className="text-lg font-semibold">Places belong to eras too</h3></div>
+        <p className="text-sm text-white/65">Your Google Maps Timeline knows where each era happened. Drop the export file and LoreBook attaches the places to your years — parsed right in your browser, no Google sign-in, no live tracking. <strong className="text-white/85">No precise home, ever:</strong> Home visits are dropped, coordinates are never read into lore, and addresses are generalized to city/region before preview.</p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>Export: <a className="text-sky-300 underline" href="https://takeout.google.com/settings/takeout/custom/location_history" target="_blank" rel="noreferrer">Google Takeout — Location History</a>, or export Timeline from Google Maps on your phone (Timeline.json).</li>
+          <li>Drop the Timeline .json here{dragging ? ' — release to preview!' : ''} or <button type="button" className="text-sky-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button>. The raw file never leaves your browser.</li>
+          <li>Review the places-by-era stories below, then Import. Duplicates merge; review queue guards canon.</li>
+        </ol>
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-sky-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Copy this prompt into your connected AI — it guides the export, drops Home/coordinates, previews places by era, and imports only what you approve via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyMapsPrompt()}><Copy className="h-4 w-4" />{copiedMaps ? 'Copied ✓' : 'Copy Maps Timeline agent prompt'}</Button>
+        </div>
+      </section>
+
+      <section aria-label="Import social history" className="space-y-4 rounded-2xl border border-violet-400/30 bg-violet-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><Camera className="h-5 w-5 text-violet-300" /><h3 className="text-lg font-semibold">Your socials are your life history too</h3></div>
+        <p className="text-sm text-white/65">Fast, easy, private: your own posts only — no DMs, no other people's private content, no precise locations, no password. Preview every story before importing; duplicates merge and the review queue guards canon.</p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>Fastest: let your connected AI audit Instagram / Facebook / Threads / X read-only (prompt below) — no export wait.</li>
+          <li>Or export: <a className="text-violet-300 underline" href="https://accountscenter.meta.com/info_and_permissions/dyi/" target="_blank" rel="noreferrer">Instagram/Facebook/Threads — Download your information</a> or your X archive, then drop the posts .json here{dragging ? ' — release to preview!' : ''} or <button type="button" className="text-violet-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button>.</li>
+          <li>Review the dated stories below, then Import. Stale or public profile info gets flagged, not imported as fact.</li>
+        </ol>
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-violet-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Connect your AI and socials once, paste this prompt, and your agent audits read-only, previews stories with you, and imports approved ones via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copySocialPrompt()}><Copy className="h-4 w-4" />{copiedSocial ? 'Copied ✓' : 'Copy social agent prompt'}</Button>
+        </div>
+      </section>
+
+      <section aria-label="Import LinkedIn career history" className="space-y-4 rounded-2xl border border-blue-400/30 bg-blue-400/[0.06] p-5"
+        onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+        <div className="flex items-center gap-2"><Briefcase className="h-5 w-5 text-blue-300" /><h3 className="text-lg font-semibold">Your LinkedIn is your career history</h3></div>
+        <p className="text-sm text-white/65">Jobs, education, projects, certifications, and skills — already dated, already in order. Drop your LinkedIn export and LoreBook turns your own profile into dated career stories that land in the right years and eras, parsed right in your browser. <strong className="text-white/85">Your profile only:</strong> connections, messages, invitations, recommendations about other people, email addresses, phone numbers, street address, and birth date are never read.</p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+          <li>Export: in LinkedIn, Settings &amp; Privacy → Data privacy → Get a copy of your data, then download the .zip it emails you. No password is ever typed into LoreBook.</li>
+          <li>Drop the whole export .zip here{dragging ? ' — release to preview!' : ''} as-is (no need to unzip) or <button type="button" className="text-blue-300 underline" onClick={()=>fileInputRef.current?.click()}>choose a file</button> — a single Positions.csv / Education.csv works too.</li>
+          <li>Review the dated career stories below, then Import. Duplicates merge; the review queue guards canon, and stale profile info can be corrected instead of becoming fact.</li>
+        </ol>
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-blue-300" /> Easiest: let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Copy this prompt into your connected AI — it guides the export, previews your career stories, and imports only what you approve via MCP.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyLinkedinPrompt()}><Copy className="h-4 w-4" />{copiedLinkedin ? 'Copied ✓' : 'Copy LinkedIn agent prompt'}</Button>
+        </div>
+      </section>
+
+      <section aria-label="Import Mem markdown notes" className="space-y-4 rounded-2xl border border-rose-400/30 bg-rose-400/[0.06] p-5">
+        <div className="flex items-center gap-2"><FileText className="h-5 w-5 text-rose-300" /><h3 className="text-lg font-semibold">Coming from Mem? Rescue your notes before January 15, 2027</h3></div>
+        <p className="text-sm text-white/65">Mem shuts down January 15, 2027, and its export is Markdown notes — the notes leave, the learned layer does not. Export your notes from Mem while you still can, then drop the .zip of .md files (or a single note) below as-is. Each note becomes a dated story with <strong className="text-white/85">import:mem</strong> provenance — titles and note dates preserved, undated notes stay undated, nothing invented — parsed right in your browser and previewed before anything is filed. No password is ever typed into LoreBook.</p>
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-white/65">
+          <li>Export: in Mem, export/download your notes as Markdown before January 15, 2027.</li>
+          <li>Drop the whole .zip below — do not unzip it first; non-note files are skipped unread.</li>
+          <li>Review the dated stories, then import. Duplicates merge; the review queue guards canon.</li>
+        </ol>
+        <div className="rounded-xl border border-rose-400/25 bg-black/20 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-rose-300" /> Or let your AI do it</p>
+          <p className="mt-1 text-xs text-white/55">Copy this prompt into your connected AI. It guides your Mem export, previews the dated stories with you, and imports only what you approve.</p>
+          <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyMemPrompt()}><Copy className="h-4 w-4" />{copiedMem ? 'Copied ✓' : 'Copy Mem rescue agent prompt'}</Button>
+        </div>
+      </section>
 
       {error && (
         <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
@@ -117,6 +563,12 @@ export function ImportLorePanel() {
           value={raw}
           onChange={(event) => {
             setRaw(event.target.value);
+            setChatgptEntries(null);
+            setEmailEntries(null);
+            setSocialEntries(null);
+            setMapsEntries(null);
+            setLinkedinEntries(null);
+      setMemEntries(null);
             setResult(null);
           }}
           rows={12}
@@ -146,18 +598,19 @@ export function ImportLorePanel() {
             disabled={importing}
           >
             <FileUp className="h-4 w-4 text-amber-300" />
-            Upload .txt / .md / .json
+            Upload .zip / .json / .csv / .txt / .md / .mbox
           </Button>
           <input
             ref={fileInputRef}
             type="file"
-            accept=".txt,.md,.json,text/plain,text/markdown,application/json"
+            accept=".zip,.txt,.md,.json,.csv,.mbox,.eml,application/zip,text/plain,text/markdown,application/json,text/csv"
             className="hidden"
             aria-label="Upload a lore file"
             onChange={(event) => void onFile(event.target.files?.[0])}
           />
         </div>
 
+        {importProgress && <p aria-live="polite" className="text-xs text-white/60">{importProgress}</p>}
         {parsed && !parsed.ok && <p className="text-xs text-red-300/90">{parsed.error}</p>}
         {parsed?.ok && (
           <p className="text-xs text-white/45">
@@ -166,6 +619,103 @@ export function ImportLorePanel() {
             {tooLongCount > 0 &&
               ` ${tooLongCount} ${tooLongCount === 1 ? 'entry is' : 'entries are'} over the ${MAX_IMPORT_ENTRY_CHARS.toLocaleString()}-character limit and will be skipped — split ${tooLongCount === 1 ? 'it' : 'them'} into smaller memories.`}
           </p>
+        )}
+        {chatgptEntries && chatgptEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              Your ChatGPT history is your life history: {chatgptCount} conversations became {chatgptEntries.length} dated
+              stories below{chatgptSkipped > 0 ? `, and ${chatgptSkipped} media/other files in the zip were skipped unread` : ''}.
+              Only your own messages were read — codes, secrets, and assistant replies were dropped, and the
+              export never left your browser. Review, then import; the review queue guards canon.
+            </p>
+            <ul className="flex flex-wrap gap-2 text-xs text-white/60">
+              {chatgptYears.map((y) => (
+                <li key={y.year} className="rounded-full border border-emerald-400/30 bg-emerald-400/[0.08] px-2.5 py-1">
+                  {y.year}: {y.conversations} chats → {y.stories} {y.stories === 1 ? 'story' : 'stories'}
+                </li>
+              ))}
+            </ul>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {chatgptEntries.map((e) => (
+                <li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {emailEntries && emailEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              Your inbox is your life history: {emailCount} messages became {emailEntries.length} dated
+              stories below. Headers only — bodies never left your browser, codes and password resets
+              were dropped. Review, then import. Yahoo/Gmail: export a mailbox (.mbox) from Thunderbird,
+              Apple Mail, or Google Takeout and drop it here — no password needed.
+            </p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {emailEntries.map((e) => (
+                <li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {memEntries && memEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              Your Mem notes are chapters too: {memCount} note{memCount === 1 ? '' : 's'} became {memEntries.length} dated
+              {memEntries.length === 1 ? ' story' : ' stories'} below, titles and note dates preserved, undated notes left
+              undated. Parsed in your browser — the export never left it. Review, then import; the review queue guards canon.
+            </p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {memEntries.map((e) => (
+                <li key={`${e.occurredAt ?? 'undated'}-${e.text}`}>{e.occurredAt ?? 'undated'} — {e.text.split('\n')[0]}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {linkedinEntries && linkedinEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              Your LinkedIn is your career history: {linkedinCount} profile items
+              {linkedinSections.length > 0 ? ` (${linkedinSections.join(', ')})` : ''} became {linkedinEntries.length} dated
+              career {linkedinEntries.length === 1 ? 'story' : 'stories'} below. Your own profile only —
+              connections, messages, and contact info were never read, and the export never left your
+              browser. Review, then import; the review queue guards canon.
+            </p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {linkedinEntries.map((e) => (
+                <li key={`${e.occurredAt ?? 'undated'}-${e.text}`}>{e.occurredAt ?? 'profile'} — {e.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {mapsEntries && mapsEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              Places by era: {mapsCount} place visits became {mapsEntries.length} dated era
+              {mapsEntries.length === 1 ? ' story' : ' stories'} below. Home visits, coordinates,
+              and precise addresses were dropped in your browser — review, then import; the
+              review queue guards canon.
+            </p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {mapsEntries.map((e) => (
+                <li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {socialEntries && socialEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              Your socials are your life history: {socialCount} {socialPlatform} posts became {socialEntries.length} dated
+              stories below. Own posts only — DMs, locations, codes and secrets were dropped, and the
+              export never left your browser. Review, then import; the review queue guards canon.
+            </p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {socialEntries.map((e) => (
+                <li key={`${e.occurredAt}-${e.text}`}>{e.occurredAt} — {e.text}</li>
+              ))}
+            </ul>
+          </div>
         )}
         <p className="text-xs text-white/45">
           Tip: ask your other AI to list everything it remembers about you, then paste the list

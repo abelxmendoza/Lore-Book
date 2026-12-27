@@ -16,6 +16,7 @@ import { SubscriptionManagement } from '../components/subscription/SubscriptionM
 import { IntegrationsStack } from '../features/integrations/IntegrationsStack';
 import { LivingMemoryPanel } from '../components/discovery/LivingMemoryPanel';
 import { RepairDuplicatesPanel } from '../components/account/RepairDuplicatesPanel';
+import { FixImportDatesPanel } from '../components/account/FixImportDatesPanel';
 import { UserAvatarButton } from '../components/UserAvatarButton';
 import { resolveAccountTab, type AccountTab } from '../lib/accountTabs';
 import { useAccountAuthority } from '../hooks/useAccountAuthority';
@@ -717,13 +718,19 @@ export default function AccountCenter() {
                       <RepairDuplicatesPanel />
                     </Section>
 
+                    {/* Fix import dates (dry-run first, confirm, re-date to original year) */}
+                    <Section title="Fix Import Dates">
+                      <FixImportDatesPanel />
+                    </Section>
+
                     {/* Export — honest scope: a fixed set of tables, not everything */}
                     <Section title="Export Your Data">
                       <p className="text-sm text-white/45 mb-4 leading-relaxed">
                         Downloads a file with your journal entries, timeline events, tasks, characters,
                         relationships, task–memory bridges, and voice memos. That is the full scope of
                         this export today — it does not yet include conversations, canon facts, connected-app
-                        records, or attachments.
+                        records, or attachments. Exporting does not disconnect any AI; revoke
+                        connected AIs in the Integrations tab if you want access to stop.
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <button
@@ -768,6 +775,8 @@ export default function AccountCenter() {
                         task–memory bridges, and voice memos, then deletes your sign-in account.
                         Records in other tables are removed only where the database cascades from the
                         account deletion, so treat this as permanent and export first if you want a copy.
+                        Deleting here cannot delete copies already shared with a connected AI
+                        (ChatGPT, Claude, Grok, …) — delete those chats in that AI too.
                         This cannot be undone.
                       </p>
                       {showDeleteConfirm ? (

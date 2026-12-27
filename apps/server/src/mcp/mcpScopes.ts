@@ -28,15 +28,20 @@ export const MCP_SCOPE_HIVEMIND_WRITE = 'hivemind:write';
  *  enforced for every MCP request by `mcpAuthMiddleware`). */
 export const MCP_TOOL_REQUIRED_SCOPES: Record<string, readonly string[]> = {
   search_memories: [MCP_SCOPE_READ],
+  // Read-only aliases for ChatGPT deep research / company knowledge.
+  search: [MCP_SCOPE_READ],
+  fetch: [MCP_SCOPE_READ],
   search_entities: [MCP_SCOPE_READ],
   get_entity: [MCP_SCOPE_READ],
   get_timeline: [MCP_SCOPE_READ],
+  get_eras: [MCP_SCOPE_READ],
   get_relationships: [MCP_SCOPE_READ],
   list_session_summaries: [MCP_SCOPE_READ],
   save_session_summary: [MCP_SCOPE_WRITE],
   ingest_story: [MCP_SCOPE_WRITE],
   ingest_stories: [MCP_SCOPE_WRITE],
   correct_lore: [MCP_SCOPE_WRITE, MCP_SCOPE_ENTITY_WRITE],
+  attach_social_account: [MCP_SCOPE_WRITE, MCP_SCOPE_ENTITY_WRITE],
   // Hivemind tools also require the account-level Hivemind feature
   // (ctx.features.hivemind); see mcpHivemind.ts.
   hivemind_where_i_left_off: [MCP_SCOPE_HIVEMIND_READ],

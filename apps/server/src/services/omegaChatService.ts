@@ -4584,12 +4584,16 @@ When updating relationship analytics or emotional signals from this thread, weig
   async ingestStandaloneText(
     userId: string,
     text: string,
-    opts?: { source?: string; priority?: JobPriority },
+    opts?: { source?: string; priority?: JobPriority; occurredAt?: string },
   ): Promise<string | null> {
     const content = text?.trim();
     if (!content) return null;
     try {
       const sessionId = await this.getOrCreateChatSession(userId);
+      const occurredAt =
+        opts?.occurredAt && Number.isFinite(Date.parse(opts.occurredAt))
+          ? new Date(opts.occurredAt).toISOString()
+          : undefined;
       const { data, error } = await supabaseAdmin
         .from('chat_messages')
         .insert({
@@ -4597,7 +4601,13 @@ When updating relationship analytics or emotional signals from this thread, weig
           session_id: sessionId,
           role: 'user',
           content,
-          metadata: { source: opts?.source ?? 'standalone' },
+          metadata: {
+            source: opts?.source ?? 'standalone',
+            // Occurrence stays distinct from recorded/imported time.
+            ...(occurredAt
+              ? { occurredAt, sourceCreatedAt: occurredAt, importedAt: new Date().toISOString() }
+              : {}),
+          },
         })
         .select('id')
         .single();

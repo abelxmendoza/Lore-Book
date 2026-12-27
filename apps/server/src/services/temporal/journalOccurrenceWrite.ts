@@ -36,6 +36,18 @@ const WRITE_SPEECH_RE =
   /\b(wrote (this|about)|writing this|telling you|i(?:'m| am) (writing|journaling)|mention(?:ed|ing) this)\b/i;
 const RIGHT_NOW_RE = /\b(right now|just now)\b/i;
 const WRITE_TODAY_LABELS = new Set(['today', 'this morning', 'right now', 'just now']);
+// Import paths (email/social/ChatGPT/MCP ingest) stamp the source date as an
+// explicit suffix: "(This happened on 2022-03-04.)". That is occurrence
+// evidence, not mention time — imported clusters must land in their own
+// year on the timeline/swimlanes, not on import day.
+const HAPPENED_ON_RE = /\(This happened on ([0-9]{4}-[0-9]{2}-[0-9]{2}(?:T[0-9:.+-]+Z?)?)\.\)/i;
+
+export function parseHappenedOnSuffix(content: string): string | null {
+  const match = HAPPENED_ON_RE.exec(content ?? '');
+  if (!match) return null;
+  const parsed = Date.parse(match[1]);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
+}
 
 function toDbPrecision(precision: TemporalPrecision): JournalDbTimePrecision {
   switch (precision) {
@@ -105,6 +117,22 @@ export function classifyJournalOccurrenceFromText(
   }
   if (UNKNOWN_WHEN_RE.test(trimmed)) {
     return unresolvedWrite(recordedAt, mentionedAt, 'user said occurrence is unknown');
+  }
+
+  const happenedOn = parseHappenedOnSuffix(trimmed);
+  if (happenedOn && Date.parse(happenedOn) <= now.getTime() + 24 * 60 * 60 * 1000) {
+    return {
+      occurredAt: happenedOn,
+      occurredEnd: null,
+      mentionedAt,
+      recordedAt,
+      precision: 'date',
+      dbPrecision: 'day',
+      confidence: 0.95,
+      temporalSource: 'user_stated',
+      expression: 'imported occurred_at',
+      unresolvedReason: null,
+    };
   }
 
   const windows = collectSentenceWindows(trimmed, now);
@@ -233,7 +261,12 @@ export function resolveJournalWriteOccurrence(input: {
     return unresolvedWrite(recordedAt, mentionedAt, 'caller marked recording_fallback');
   }
 
-  const explicitDate = typeof input.explicitDate === 'string' ? input.explicitDate.trim() : '';
+  const metadataOccurredAt =
+    typeof input.metadata?.occurredAt === 'string' ? input.metadata.occurredAt.trim() : '';
+  const explicitDate =
+    typeof input.explicitDate === 'string' && input.explicitDate.trim()
+      ? input.explicitDate.trim()
+      : metadataOccurredAt;
   if (explicitDate) {
     const parsed = Date.parse(explicitDate);
     if (Number.isFinite(parsed)) {

@@ -86,6 +86,14 @@ type EnvConfig = {
   openAiUseInputTokenCountApi: boolean;
   /** Webhook signing secret from OpenAI dashboard (for background response events). */
   openAiWebhookSecret?: string;
+  /** Shared secret for the Supabase auth.users INSERT webhook (new-user alert). */
+  supabaseNewUserWebhookSecret?: string;
+  /** Resend API key for transactional alert email (new-user alert). */
+  resendApiKey?: string;
+  /** Inbox that receives a new-user alert email on every signup. */
+  newUserAlertEmail?: string;
+  /** From header for new-user alerts; defaults to noreply@lorebookai.com. */
+  newUserAlertFrom?: string;
   /** Admin-only OpenAI shell + skills agent (Responses API). */
   openAiSkillsAgentEnabled: boolean;
   /** Model for hosted shell + skills agent runs. */
@@ -110,6 +118,9 @@ type EnvConfig = {
   xOAuthRedirectUri?: string;
   xDefaultHandle?: string;
   xDefaultUserId?: string;
+  spotifyClientId?: string;
+  spotifyClientSecret?: string;
+  spotifyRedirectUri?: string;
   microsoftClientId?: string;
   microsoftClientSecret?: string;
   microsoftTenantId?: string;
@@ -228,6 +239,10 @@ export const config: EnvConfig = {
         : undefined,
   openAiUseInputTokenCountApi: process.env.OPENAI_USE_INPUT_TOKEN_COUNT !== 'false',
   openAiWebhookSecret: process.env.OPENAI_WEBHOOK_SECRET,
+  supabaseNewUserWebhookSecret: process.env.SUPABASE_NEW_USER_WEBHOOK_SECRET,
+  resendApiKey: process.env.RESEND_API_KEY,
+  newUserAlertEmail: process.env.NEW_USER_ALERT_EMAIL,
+  newUserAlertFrom: process.env.NEW_USER_ALERT_FROM,
   openAiSkillsAgentEnabled: process.env.OPENAI_SKILLS_AGENT_ENABLED === 'true',
   openAiAgentModel:
     process.env.OPENAI_AGENT_MODEL ??
@@ -251,6 +266,11 @@ export const config: EnvConfig = {
   xOAuthRedirectUri: process.env.X_OAUTH_REDIRECT_URI,
   xDefaultHandle: process.env.X_API_HANDLE ?? process.env.X_HANDLE ?? process.env.TWITTER_HANDLE,
   xDefaultUserId: process.env.X_API_USER_ID ?? process.env.TWITTER_USER_ID,
+  // Spotify own-playlists OAuth. Unset = feature reports "not configured"
+  // and stays inert; see docs/integrations/spotify-own-playlists.md.
+  spotifyClientId: process.env.SPOTIFY_CLIENT_ID ?? '',
+  spotifyClientSecret: process.env.SPOTIFY_CLIENT_SECRET ?? '',
+  spotifyRedirectUri: process.env.SPOTIFY_REDIRECT_URI,
   microsoftClientId: process.env.MICROSOFT_CLIENT_ID ?? '',
   microsoftClientSecret: process.env.MICROSOFT_CLIENT_SECRET ?? '',
   microsoftTenantId: process.env.MICROSOFT_TENANT_ID ?? 'common',

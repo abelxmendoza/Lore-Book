@@ -133,8 +133,11 @@ export async function mcpIngestStory(
 
   const { omegaChatService } = await import('../services/omegaChatService');
   const story = args.occurred_at ? `${args.story}\n\n(This happened on ${args.occurred_at}.)` : args.story;
+  const { normalizeOccurredAt } = await import('../services/import/loreImportService');
+  const occurredAt = normalizeOccurredAt(args.occurred_at);
   const messageId = await omegaChatService.ingestStandaloneText(ctx.user.id, story, {
     source: `dev_session:${sourceTool}`,
+    ...(occurredAt ? { occurredAt } : {}),
   });
 
   void auditMcpToolCall({
