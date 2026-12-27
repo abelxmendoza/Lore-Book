@@ -8,7 +8,7 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { Briefcase, Camera, CheckCircle2, Clapperboard, Copy, FileText, FileUp, HeartPulse, Import, Loader2, Mail, MessageSquare, MessagesSquare, MapPin, Music2, Plane, Sparkles, Ticket, Video } from 'lucide-react';
+import { Briefcase, CalendarDays, Camera, CheckCircle2, Clapperboard, Copy, FileText, FileUp, GitBranch, HeartPulse, Images, Import, Loader2, Mail, MessageSquare, MessagesSquare, MapPin, Music2, NotebookText, Plane, Sparkles, Ticket, Video } from 'lucide-react';
 
 import { fetchJson } from '../../lib/api';
 import { Button } from '../ui/button';
@@ -32,6 +32,10 @@ import {
   type EventPlatformId,
 } from './eventHistoryParse';
 import { isOwnContentFile, isOwnContentZipMember, ownYearSummary, parseOwnContent } from './ownContentParse';
+import { isCalendarFile, isCalendarZipMember, parseCalendarHistory } from './calendarHistoryParse';
+import { isPhotosMetadataFile, isPhotosMetadataMember, looksLikePhotosZip, parsePhotosMetadata } from './photosMetadataParse';
+import { isNotesFile, isNotesZipMember, looksLikeNotesZip, parseNotesDocs } from './notesDocsParse';
+import { looksLikeGithubExport, parseGithubHistory } from './githubHistoryParse';
 import { isMapsTimelineFile, parseMapsTimeline } from './mapsTimelineParse';
 import {
   parseSpotifyPlaylistChapters,
@@ -127,6 +131,47 @@ export function ImportLorePanel() {
   const [copiedTravel, setCopiedTravel] = useState(false);
   const travelAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my trips as chapters: I will paste or drop TripIt / Airbnb / airline receipts or exports myself (never ask for or type my password, never log in as me). Only destination, dates, and broad kind (flight/stay/trip) become lore — never confirmation codes, ticket numbers, seats, prices, payment/card data, passenger or host names, or exact street addresses. Future trips are planned chapters, never attended; drop anything cancelled. Preview the trip chapters with me first and ingest only the ones I approve via LoreBook MCP with import:tripit / import:airbnb / import:travel provenance. Duplicates merge and the Memory Review Queue guards canon.';
   const copyTravelPrompt = async () => { try { await navigator.clipboard.writeText(travelAgentPrompt); setCopiedTravel(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  // Integrations slice A (Calendar / Photos metadata / Notes-Docs / GitHub)
+  // shares one preview slot: same drop -> parse in browser -> preview ->
+  // import flow as every other importer, one source at a time.
+  type SliceSource = 'calendar' | 'photos' | 'notes' | 'github';
+  const [sliceEntries, setSliceEntries] = useState<ReturnType<typeof parseCalendarHistory>['entries'] | null>(null);
+  const [sliceSource, setSliceSource] = useState<SliceSource | null>(null);
+  const [sliceLabel, setSliceLabel] = useState('');
+  const [sliceCount, setSliceCount] = useState(0);
+  const [sliceDetail, setSliceDetail] = useState('');
+  const [copiedSlice, setCopiedSlice] = useState<SliceSource | null>(null);
+  const [githubRaw, setGithubRaw] = useState('');
+  const sliceAgentPrompts: Record<SliceSource, string> = {
+    calendar: 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my calendar as dated life stories: guide me to export it myself (Google Calendar Settings, Import & export, Export — or Apple Calendar File, Export; never ask for or type my password), then drop the .ics file or Takeout .zip into LoreBook Import Lore as-is. Events cluster by month with import:calendar provenance; attendee names/emails, meeting links, dial-ins, and passcodes never become lore, cancelled events are skipped, and recurring events file once with the recurrence named. Honest note: this importer is new and not yet tested against a real Google/Apple export, so preview the stories with me first, ingest only the ones I approve via LoreBook MCP, and stop if the preview looks wrong. Never import codes, password resets, API keys, or secrets; duplicates merge and the Memory Review Queue guards canon.',
+    photos: 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my photo history from metadata only: guide me to export it myself (Google Takeout, Google Photos — or Apple privacy export; never ask for or type my password), then drop the export .zip into LoreBook Import Lore as-is. Only the metadata .json sidecars are read in my browser; image files are never read or uploaded, there is no face recognition (people labels are dropped), and precise coordinates are dropped. Photos cluster by month with import:photos provenance. Honest note: this importer is new and not yet tested against a real Apple/Google export, so preview the stories with me first, ingest only the ones I approve via LoreBook MCP, and stop if the preview looks wrong. Never import codes, password resets, API keys, or secrets; duplicates merge and the Memory Review Queue guards canon.',
+    notes: 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my notes and docs: guide me to export them myself (Apple Notes export, Notion Settings, Export all workspace content, an Obsidian vault folder zipped, or Google Takeout Drive/Docs — never ask for or type my password), then drop the export .zip into LoreBook Import Lore as-is. Each Markdown/text/HTML note becomes a dated story with import:notes provenance — titles and note dates preserved, undated notes stay undated, scripts and secret-shaped lines dropped, nothing invented. Honest note: this importer is new and not yet tested against real Apple Notes/Notion/Obsidian/Google Docs exports, so preview the stories with me first, ingest only the ones I approve via LoreBook MCP, and stop if the preview looks wrong. Never import codes, password resets, API keys, or secrets; duplicates merge and the Memory Review Queue guards canon.',
+    github: 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then help me import my GitHub history as maker lore: read only my own repos, commits, pull requests, and issues through whatever GitHub access I have already connected for you (never ask me to paste a GitHub token anywhere — LoreBook never accepts or stores tokens, and a token is never lore), or guide me to export my account data myself (GitHub Settings, Account, Export account data) and drop/paste the metadata into LoreBook Import Lore. Repos become dated stories, commits/PRs/issues cluster by repo and month, with import:github provenance; code itself is never imported. Honest note: this importer is new and not yet tested against a real GitHub account export, so preview the stories with me first, ingest only the ones I approve via LoreBook MCP, and stop if the preview looks wrong. Never import codes, password resets, API keys, tokens, or secrets; duplicates merge and the Memory Review Queue guards canon.',
+  };
+  const copySlicePrompt = async (source: SliceSource) => { try { await navigator.clipboard.writeText(sliceAgentPrompts[source]); setCopiedSlice(source); } catch { setError('Copy failed — select the prompt text manually.'); } };
+  const showSlice = (source: SliceSource, label: string, count: number, detail: string, stories: ReturnType<typeof parseCalendarHistory>['entries'], emptyError: string) => {
+    setSliceSource(source);
+    setSliceLabel(label);
+    setSliceCount(count);
+    setSliceDetail(detail);
+    setSliceEntries(stories);
+    setEmailEntries(null);
+    setSocialEntries(null);
+    setMapsEntries(null);
+    setLinkedinEntries(null);
+    setMemEntries(null);
+    setChatgptEntries(null);
+    setClaudeEntries(null);
+    setEventEntries(null);
+    setHealthEntries(null);
+    setMessagesEntries(null);
+    setMediaEntries(null);
+    setTravelEntries(null);
+    setOwnEntries(null);
+    setRaw('');
+    trackActivation('activation_import_preview_ready', { source, entryCount: stories.length, noteCount: count });
+    if (stories.length === 0) setError(emptyError);
+  };
   const socialAgentPrompt = 'Connect to my LoreBook (https://lorebookai.com/agent-onboarding/SKILL.md), then audit the social accounts I have already connected (Instagram, Facebook, Threads, X) read-only and turn my own posts and profile history into lore fast: preview dated stories with me first, ingest only the ones I approve via LoreBook MCP with import:social provenance, and let duplicates merge and the Memory Review Queue guard canon. Privacy: my own posts only — never DMs, never other people\'s private content, no precise locations, no codes, password resets, or secrets, and flag stale/public profile info instead of importing it as fact.';
   const copySocialPrompt = async () => { try { await navigator.clipboard.writeText(socialAgentPrompt); setCopiedSocial(true); } catch { setError('Copy failed — select the prompt text manually.'); } };
   const [ownEntries, setOwnEntries] = useState<ReturnType<typeof parseOwnContent>['entries'] | null>(null);
@@ -161,7 +206,7 @@ export function ImportLorePanel() {
     [eventRaw, eventPlatformId],
   );
   const eventPasteEntries = eventMine && eventPreview ? eventPreview.entries : [];
-  const entries = eventEntries ?? healthEntries ?? messagesEntries ?? mediaEntries ?? travelEntries ?? ownEntries ?? memEntries ?? linkedinEntries ?? mapsEntries ?? claudeEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
+  const entries = sliceEntries ?? eventEntries ?? healthEntries ?? messagesEntries ?? mediaEntries ?? travelEntries ?? ownEntries ?? memEntries ?? linkedinEntries ?? mapsEntries ?? claudeEntries ?? chatgptEntries ?? socialEntries ?? emailEntries ?? (parsed?.ok ? parsed.entries : []);
   const tooLongCount = entries.filter((e) => e.text.length > MAX_IMPORT_ENTRY_CHARS).length;
 
   const onFile = async (file: File | undefined) => {
@@ -186,6 +231,7 @@ export function ImportLorePanel() {
       setMemEntries(null);
       setEventEntries(null);
       setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
+      setSliceEntries(null);
       setRaw('');
       setOwnEntries(null);
       if (stories.length === 0) setError('No dated conversations found in that ChatGPT export — only your own messages are read, codes and secrets are dropped, and the file never leaves your browser.');
@@ -203,6 +249,7 @@ export function ImportLorePanel() {
       setMemEntries(null);
       setEventEntries(null);
       setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
+      setSliceEntries(null);
       setChatgptEntries(null);
       setRaw('');
       setOwnEntries(null);
@@ -221,6 +268,7 @@ export function ImportLorePanel() {
       setClaudeEntries(null);
       setLinkedinEntries(null);
       setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
+      setSliceEntries(null);
       setRaw('');
       setOwnEntries(null);
       if (stories.length === 0) setError('No dated life stories found in that mailbox — headers only are read, bodies never leave your browser.');
@@ -231,6 +279,7 @@ export function ImportLorePanel() {
       setMemEntries(null);
       setEventEntries(null);
       setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
+      setSliceEntries(null);
       setLinkedinSections(sections);
       setLinkedinEntries(stories);
       setEmailEntries(null);
@@ -255,6 +304,7 @@ export function ImportLorePanel() {
       setClaudeEntries(null);
       setRaw('');
       setOwnEntries(null);
+      setSliceEntries(null);
       trackActivation('activation_import_preview_ready', { source: 'mem', entryCount: stories.length, noteCount: notes });
       if (stories.length === 0) setError('No readable Markdown notes found in that export — drop the .zip of .md notes from your Mem export, or a single .md note; the file never leaves your browser.');
     };
@@ -273,6 +323,7 @@ export function ImportLorePanel() {
       setMemEntries(null);
       setChatgptEntries(null);
       setClaudeEntries(null);
+      setSliceEntries(null);
       setRaw('');
       trackActivation('activation_import_preview_ready', { source: platformId, entryCount: result.entries.length, noteCount: result.pastCount + result.upcomingCount });
       if (result.entries.length === 0) setError(`No dated events found in that ${eventPlatform(platformId).label} list — each event needs a name and a real show date; order numbers, barcodes, prices, and seats are always dropped, and the file never leaves your browser.`);
@@ -283,6 +334,7 @@ export function ImportLorePanel() {
       setOwnYears(ownYearSummary(items));
       setOwnEntries(stories);
       setEventEntries(null);
+      setSliceEntries(null);
       setEmailEntries(null); setSocialEntries(null); setMapsEntries(null);
       setLinkedinEntries(null); setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setChatgptEntries(null); setClaudeEntries(null); setEventEntries(null);
       setRaw('');
@@ -292,7 +344,7 @@ export function ImportLorePanel() {
     const clearOthers = () => {
       setEmailEntries(null); setSocialEntries(null); setMapsEntries(null);
       setLinkedinEntries(null); setMemEntries(null); setChatgptEntries(null); setClaudeEntries(null);
-      setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setOwnEntries(null); setEventEntries(null);
+      setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setOwnEntries(null); setEventEntries(null); setSliceEntries(null);
       setRaw('');
     };
     const showHealth = (name: string, text: string) => {
@@ -403,6 +455,34 @@ export function ImportLorePanel() {
           await streamMailbox(streams);
           return;
         }
+        // Calendar export zip (Google Takeout Calendar): read only .ics
+        // members; everything else is skipped unread.
+        if (members.some((m) => isCalendarZipMember(m.name))) {
+          const { texts, extracted, skippedMembers } = await extractZipMembers(file, (m) => isCalendarZipMember(m.name));
+          const { entries: stories, events, skippedCancelled } = parseCalendarHistory(extracted.map((name, i) => ({ name, text: texts[i] })));
+          setFileProgress(`Read ${extracted.length} calendar file${extracted.length === 1 ? '' : 's'}; skipped ${skippedMembers} other files unread.`);
+          showSlice('calendar', 'calendar events', events.length, `Attendee names/emails, meeting links, and passcodes were dropped${skippedCancelled > 0 ? `, and ${skippedCancelled} cancelled event${skippedCancelled === 1 ? '' : 's'} skipped` : ''}.`, stories, 'No dated events found in that calendar export — cancelled events, attendee details, and meeting links are always dropped, and the file never leaves your browser. Honest note: this importer is new and not yet tested against a real Google/Apple export; if your preview is empty or wrong, nothing was imported.');
+          return;
+        }
+        // Photos export zip (Google Takeout): read only metadata .json
+        // sidecars — image/video members are skipped without being read.
+        if (looksLikePhotosZip(members.map((m) => m.name))) {
+          const { texts, extracted, skippedMembers } = await extractZipMembers(file, (m) => isPhotosMetadataMember(m.name));
+          const { entries: stories, photos } = parsePhotosMetadata(extracted.map((name, i) => ({ name, text: texts[i] })));
+          setFileProgress(`Read ${extracted.length} photo metadata file${extracted.length === 1 ? '' : 's'}; skipped ${skippedMembers} other files (media included) unread.`);
+          showSlice('photos', 'photos', photos.length, 'Metadata only — no image was read, no face recognition, people labels and precise coordinates dropped.', stories, 'No dated photo metadata found in that export — only metadata .json sidecars are read, images are never touched, and the file never leaves your browser. Honest note: this importer is new and not yet tested against a real Apple/Google export; if your preview is empty or wrong, nothing was imported.');
+          return;
+        }
+        // Notes/Docs export zip (Notion / Obsidian / Apple Notes / Google
+        // Docs): read only .md/.txt/.html members; attachments and app
+        // config are skipped unread. A plain Markdown zip stays with Mem.
+        if (looksLikeNotesZip(members.map((m) => m.name)) && !members.some((m) => isConversationsMember(m.name))) {
+          const { texts, extracted, skippedMembers } = await extractZipMembers(file, (m) => isNotesZipMember(m.name));
+          const { entries: stories, notes, dated } = parseNotesDocs(extracted.map((name, i) => ({ name, text: texts[i] })));
+          setFileProgress(`Read ${extracted.length} note/doc file${extracted.length === 1 ? '' : 's'}; skipped ${skippedMembers} other files unread.`);
+          showSlice('notes', 'notes/docs', notes, `${dated} dated, ${notes - dated} undated (kept undated — nothing invented); scripts and secret-shaped lines dropped.`, stories, 'No readable notes/docs found in that export — drop the .zip from Apple Notes, Notion, Obsidian, or Google Docs as-is; the file never leaves your browser. Honest note: this importer is new and not yet tested against real exports from those apps; if your preview is empty or wrong, nothing was imported.');
+          return;
+        }
         // Mem / Markdown-notes export zip: one .md note per file. Extract
         // only the notes; anything else in the archive is skipped unread.
         // A ChatGPT zip (conversations*.json present) keeps its own path.
@@ -433,6 +513,26 @@ export function ImportLorePanel() {
       if (isMessagesFile(file.name, text)) { showMessages([{ name: file.name, text }]); return; }
       if (isMediaFile(file.name, text)) { showMedia([{ name: file.name, text }]); return; }
       if (isTravelFile(file.name, text)) { showTravel([{ name: file.name, text }]); return; }
+      if (isCalendarFile(file.name, text)) {
+        const { entries: stories, events, skippedCancelled } = parseCalendarHistory([{ name: file.name, text }]);
+        showSlice('calendar', 'calendar events', events.length, `Attendee names/emails, meeting links, and passcodes were dropped${skippedCancelled > 0 ? `, and ${skippedCancelled} cancelled event${skippedCancelled === 1 ? '' : 's'} skipped` : ''}.`, stories, 'No dated events found in that .ics file — cancelled events, attendee details, and meeting links are always dropped, and the file never leaves your browser.');
+        return;
+      }
+      if (isPhotosMetadataFile(file.name, text)) {
+        const { entries: stories, photos } = parsePhotosMetadata([{ name: file.name, text }]);
+        showSlice('photos', 'photos', photos.length, 'Metadata only — no image was read, no face recognition, people labels and precise coordinates dropped.', stories, 'No dated photo metadata found in that file — only metadata JSON is read and it never leaves your browser.');
+        return;
+      }
+      if (looksLikeGithubExport(file.name, text)) {
+        const { entries: stories, items, droppedSecrets } = parseGithubHistory(text);
+        showSlice('github', 'GitHub items', items.length, `Repo/commit/PR metadata only — no code, and no token is ever accepted or stored${droppedSecrets > 0 ? ` (${droppedSecrets} secret-shaped item${droppedSecrets === 1 ? '' : 's'} dropped)` : ''}.`, stories, 'No repos/commits/PRs found in that GitHub export — paste a repo list or drop the account-export JSON; never paste a token.');
+        return;
+      }
+      if (isNotesFile(file.name) && (!/\.txt$/i.test(file.name) || /note|notion|obsidian|journal/i.test(file.name))) {
+        const { entries: stories, notes, dated } = parseNotesDocs([{ name: file.name, text }]);
+        showSlice('notes', 'notes/docs', notes, `${dated} dated, ${notes - dated} undated (kept undated — nothing invented); scripts and secret-shaped lines dropped.`, stories, 'No readable note/doc found in that file — .md, .txt, and .html exports work; the file never leaves your browser.');
+        return;
+      }
       if (/\.(md|markdown)$/i.test(file.name) && (/^---\r?\n/.test(text) || /^\s*#\s+/.test(text))) {
         showMem([{ name: file.name, text }]);
         return;
@@ -462,6 +562,7 @@ export function ImportLorePanel() {
         setMemEntries(null);
       setEventEntries(null);
         setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
+      setSliceEntries(null);
         setEmailEntries(null);
         setSocialEntries(null);
         setChatgptEntries(null);
@@ -484,6 +585,7 @@ export function ImportLorePanel() {
         setMemEntries(null);
       setEventEntries(null);
         setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
+      setSliceEntries(null);
         setEmailEntries(null);
         setChatgptEntries(null);
       setClaudeEntries(null);
@@ -503,6 +605,7 @@ export function ImportLorePanel() {
       setMemEntries(null);
       setEventEntries(null);
       setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
+      setSliceEntries(null);
       setChatgptEntries(null);
       setClaudeEntries(null);
       setRaw(text);
@@ -541,6 +644,7 @@ export function ImportLorePanel() {
       setMemEntries(null);
       setEventEntries(null);
       setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
+      setSliceEntries(null);
       setChatgptEntries(null);
       setClaudeEntries(null);
       setEventRaw('');
@@ -548,6 +652,7 @@ export function ImportLorePanel() {
       setOwnEntries(null);
       setPlaylistRaw('');
       setPlaylistsMine(false);
+      setGithubRaw('');
       setFileProgress(null);
     } catch (err) {
       trackActivation('activation_import_failed', { entryCount: entriesToImport.length });
@@ -562,6 +667,84 @@ export function ImportLorePanel() {
       setImportProgress(null);
     }
   };
+
+  const sliceSections: Array<{
+    source: SliceSource;
+    icon: typeof CalendarDays;
+    title: string;
+    border: string;
+    bg: string;
+    iconClass: string;
+    linkClass: string;
+    body: string;
+    steps: string[];
+    promptLabel: string;
+  }> = [
+    {
+      source: 'calendar',
+      icon: CalendarDays,
+      title: 'Your calendar is your life history',
+      border: 'border-cyan-400/30',
+      bg: 'bg-cyan-400/[0.06]',
+      iconClass: 'text-cyan-300',
+      linkClass: 'text-cyan-300',
+      body: 'First days, trips, appointments, seasons of work — already dated. Drop a Google Calendar or Apple Calendar .ics export and events cluster by month into dated stories, parsed right in your browser with import:calendar provenance. Attendee names and emails, meeting links, dial-ins, and passcodes never become lore; cancelled events are skipped and recurring events file once with the recurrence named.',
+      steps: [
+        'Export: Google Calendar Settings → Import & export → Export, or Apple Calendar File → Export. No password is ever typed into LoreBook.',
+        'Drop the .ics file (or the Takeout .zip as-is) here or choose a file below.',
+        'Review the dated stories by month, then Import. Duplicates merge; the review queue guards canon.',
+      ],
+      promptLabel: 'Copy Calendar agent prompt',
+    },
+    {
+      source: 'photos',
+      icon: Images,
+      title: 'Your photos know the dates — metadata only',
+      border: 'border-fuchsia-400/30',
+      bg: 'bg-fuchsia-400/[0.06]',
+      iconClass: 'text-fuchsia-300',
+      linkClass: 'text-fuchsia-300',
+      body: 'Your photo library is a dated record of your life, and LoreBook only needs the metadata. Drop a Google Takeout (Google Photos) or Apple export .zip as-is: only the metadata .json sidecars are read in your browser — image files are never read or uploaded. No face recognition, ever: people labels are dropped, and precise coordinates are dropped too. Photos cluster by month with import:photos provenance.',
+      steps: [
+        'Export: Google Takeout → Google Photos, or an Apple privacy export. No password is ever typed into LoreBook.',
+        'Drop the whole export .zip here as-is (media is skipped unread) or choose a metadata .json file below.',
+        'Review the photos-by-month stories, then Import. Duplicates merge; the review queue guards canon.',
+      ],
+      promptLabel: 'Copy Photos metadata agent prompt',
+    },
+    {
+      source: 'notes',
+      icon: NotebookText,
+      title: 'Your notes and docs are chapters',
+      border: 'border-lime-400/30',
+      bg: 'bg-lime-400/[0.06]',
+      iconClass: 'text-lime-300',
+      linkClass: 'text-lime-300',
+      body: 'Apple Notes, Notion, Obsidian, Google Docs — years of thinking, already written. Drop the export .zip as-is and each Markdown, text, or HTML note becomes a dated story with import:notes provenance: titles and note dates preserved, undated notes stay undated, nothing invented. Attachments and app config are skipped unread; scripts and secret-shaped lines are dropped.',
+      steps: [
+        'Export: Apple Notes export, Notion Settings → Export all workspace content, your Obsidian vault folder zipped, or Google Takeout (Drive/Docs). No password is ever typed into LoreBook.',
+        'Drop the export .zip here as-is, or choose a single .md / .txt / .html note below. (A plain Markdown-notes zip routes to the Mem importer above — same note-per-file shape.)',
+        'Review the dated stories, then Import. Duplicates merge; the review queue guards canon.',
+      ],
+      promptLabel: 'Copy Notes/Docs agent prompt',
+    },
+    {
+      source: 'github',
+      icon: GitBranch,
+      title: 'Your GitHub is your maker history',
+      border: 'border-zinc-400/30',
+      bg: 'bg-zinc-400/[0.06]',
+      iconClass: 'text-zinc-200',
+      linkClass: 'text-zinc-200',
+      body: 'Repos you started, commits you shipped, PRs you merged — a dated record of what you built. Paste a repo/commit list below or drop your GitHub account-export JSON, and it becomes dated stories with import:github provenance, parsed right in your browser. Metadata only, never code — and no token, ever: LoreBook never asks for, accepts, or stores a GitHub token.',
+      steps: [
+        'Export: GitHub Settings → Account → Export account data, or just paste your repo links / owner/repo lines / git log lines below. Never paste a token.',
+        'Drop the export .json here, choose a file below, or paste and tap Preview.',
+        'Review the dated stories, then Import. Duplicates merge; the review queue guards canon.',
+      ],
+      promptLabel: 'Copy GitHub agent prompt',
+    },
+  ];
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 text-white">
@@ -984,6 +1167,50 @@ export function ImportLorePanel() {
           <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copyOwnPrompt()}><Copy className="h-4 w-4" />{copiedOwn ? 'Copied ✓' : 'Copy own-content agent prompt'}</Button>
         </div>
       </section>
+      {sliceSections.map((section) => (
+        <section key={section.source} aria-label={`Import ${section.title}`} className={`space-y-4 rounded-2xl border ${section.border} ${section.bg} p-5`}
+          onDragOver={(e)=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+          onDrop={(e)=>{e.preventDefault();setDragging(false);void onFile(e.dataTransfer.files?.[0]);}}>
+          <div className="flex items-center gap-2"><section.icon className={`h-5 w-5 ${section.iconClass}`} /><h3 className="text-lg font-semibold">{section.title}</h3></div>
+          <p className="text-sm text-white/65">{section.body}</p>
+          <p className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs leading-relaxed text-white/70"><strong>Honest note:</strong> this importer is new and not yet tested against a real export — it is built from the documented format and synthetic fixtures. Check the preview carefully; if it is empty or looks wrong, do not import — nothing is filed until you approve the preview.</p>
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-white/75">
+            {section.steps.map((step, index) => (
+              <li key={index}>{step}{index === 1 && dragging ? ' — release to preview!' : ''}</li>
+            ))}
+          </ol>
+          {section.source === 'github' && (
+            <div className="space-y-2">
+              <label htmlFor="import-github-paste" className="block text-sm font-medium text-white/80">Paste repo links, owner/repo lines, or git log lines</label>
+              <textarea
+                id="import-github-paste"
+                value={githubRaw}
+                onChange={(event) => { setGithubRaw(event.target.value); setResult(null); }}
+                rows={4}
+                placeholder={'you/your-repo | What it is | 2024-01-15\nhttps://github.com/you/another-repo'}
+                className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm leading-relaxed text-white placeholder:text-white/30 focus:border-zinc-400/50 focus:outline-none"
+              />
+              <Button
+                variant="outline"
+                className="gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10"
+                disabled={!githubRaw.trim()}
+                onClick={() => {
+                  const { entries: stories, items, droppedSecrets } = parseGithubHistory(githubRaw);
+                  setError(null);
+                  showSlice('github', 'GitHub items', items.length, `Repo/commit/PR metadata only — no code, and no token is ever accepted or stored${droppedSecrets > 0 ? ` (${droppedSecrets} secret-shaped item${droppedSecrets === 1 ? '' : 's'} dropped)` : ''}.`, stories, 'No repos/commits/PRs found in that paste — one repo link, owner/repo line, or git log line per line works; never paste a token.');
+                }}
+              >
+                <GitBranch className="h-4 w-4" /> Preview GitHub stories
+              </Button>
+            </div>
+          )}
+          <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+            <p className="flex items-center gap-2 text-sm font-medium"><Sparkles className={`h-4 w-4 ${section.iconClass}`} /> Easiest: let your AI do it</p>
+            <p className="mt-1 text-xs text-white/55">Copy this prompt into your connected AI — it guides the export, previews the dated stories with you, and imports only what you approve via MCP.</p>
+            <Button variant="outline" className="mt-2 gap-2 border-white/15 bg-white/[0.03] text-white hover:bg-white/10" onClick={()=>void copySlicePrompt(section.source)}><Copy className="h-4 w-4" />{copiedSlice === section.source ? 'Copied ✓' : section.promptLabel}</Button>
+          </div>
+        </section>
+      ))}
 
       {error && (
         <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
@@ -1022,6 +1249,7 @@ export function ImportLorePanel() {
       setEventEntries(null);
       setMemEntries(null); setHealthEntries(null); setMessagesEntries(null); setMediaEntries(null); setTravelEntries(null); setEventEntries(null);
             setOwnEntries(null);
+      setSliceEntries(null);
             setResult(null);
           }}
           rows={12}
@@ -1051,12 +1279,12 @@ export function ImportLorePanel() {
             disabled={importing}
           >
             <FileUp className="h-4 w-4 text-amber-300" />
-            Upload .zip / .json / .csv / .txt / .md / .mbox / .xml / .html
+            Upload .zip / .json / .csv / .txt / .md / .mbox / .ics / .xml / .html
           </Button>
           <input
             ref={fileInputRef}
             type="file"
-            accept=".zip,.txt,.md,.json,.csv,.mbox,.eml,.js,.srt,.vtt,.xml,.html,application/zip,text/plain,text/markdown,application/json,text/csv,text/xml,text/html"
+            accept=".zip,.txt,.md,.json,.csv,.mbox,.eml,.ics,.js,.srt,.vtt,.xml,.html,.htm,application/zip,text/plain,text/markdown,application/json,text/csv,text/calendar,text/xml,text/html"
             className="hidden"
             aria-label="Upload a lore file"
             onChange={(event) => void onFile(event.target.files?.[0])}
@@ -1134,6 +1362,21 @@ export function ImportLorePanel() {
           </div>
         )}
 
+        {sliceEntries && sliceEntries.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-white/60">
+              {sliceCount} {sliceLabel} became {sliceEntries.length} dated
+              {sliceEntries.length === 1 ? ' story' : ' stories'} below with import:{sliceSource} provenance. {sliceDetail}
+              {' '}Parsed in your browser — the export never left it, and this importer is not yet tested
+              against a real export, so review carefully, then import; the review queue guards canon.
+            </p>
+            <ul className="max-h-40 space-y-1 overflow-auto text-xs text-white/50">
+              {sliceEntries.map((e) => (
+                <li key={`${e.occurredAt ?? 'undated'}-${e.text}`}>{e.occurredAt ?? 'undated'} — {e.text.split('\n')[0]}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {memEntries && memEntries.length > 0 && (
           <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
             <p className="text-xs text-white/60">
