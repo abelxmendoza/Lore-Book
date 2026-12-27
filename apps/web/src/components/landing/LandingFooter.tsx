@@ -44,7 +44,7 @@ export const LandingFooter = () => {
               A life memory system — conversation in, lasting lore out.
             </p>
             <p className="mt-3 flex items-center gap-2 text-xs text-white/45">
-              <Wisp labelled={false} className="h-8 w-8 shrink-0" />
+              <Wisp labelled={false} book={false} className="h-8 w-8 shrink-0" />
               Kept by Wisp, the Lorekeeper — your soul in the machine.
             </p>
             <a

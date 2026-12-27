@@ -12,112 +12,264 @@ import './Wisp.css';
  * represents the user's soul in the machine: the ghost of who they have been,
  * kept in their lore, so every AI they connect meets the same person.
  *
- * Canonical look (landing, app, and trailer all match): pearl-white ghost,
- * amber eyes, and a golden thread Wisp weaves through the record.
- * Use this component everywhere Wisp appears — do not redraw the ghost.
+ * Canonical look (the logo's ghost with Wisp's kind face): a pearl-white soul
+ * that burns purple at the crown and pours down into an open LoreBook, inside
+ * a purple aura with a white glow, carrying the golden thread he weaves
+ * through the record. Use this component everywhere Wisp appears — do not
+ * redraw the ghost.
  *
  * Moods map to real product states, never decoration alone:
  * - `idle`    — present and keeping watch (welcome, empty states)
- * - `weaving` — lore is being woven in (import / processing)
+ * - `weaving` — lore is being woven in (import / processing); digital rain
+ *               falls into the book and a page turns
  * - `ready`   — weaving finished, lore is ready for a connected AI
  * - `lost`    — something could not be found (404, missing lore)
+ *
+ * `face="logo"` gives him the logo's face: dark hollow eyes and an open mouth.
+ * `rain="in"` / `rain="out"` plays him sinking into, or rising out of, the
+ * book as digital rain (once, then he holds that state).
  */
 export type WispMood = 'idle' | 'weaving' | 'ready' | 'lost';
+export type WispFace = 'kind' | 'logo';
+export type WispRain = 'in' | 'out';
 
 export const WISP_TAGLINE = 'Your soul in the machine';
 export const WISP_ROLE = 'Wisp, the Lorekeeper';
 
 interface WispProps {
   mood?: WispMood;
+  /** kind: amber eyes and a smile (default). logo: the logo's hollow eyes and open mouth. */
+  face?: WispFace;
+  /** Play Wisp going into (`in`) or coming out of (`out`) the book as digital rain. */
+  rain?: WispRain;
+  /** The open LoreBook under him. Drop it for small marks (avatars, the footer). */
+  book?: boolean;
   className?: string;
   /** Set false when nearby text already names Wisp (avoids duplicate SR text). */
   labelled?: boolean;
 }
 
 const MOOD_LABEL: Record<WispMood, string> = {
-  idle: 'Wisp the Lorekeeper, a small pearl-white ghost holding a golden thread',
+  idle: 'Wisp the Lorekeeper, a glowing ghost rising from an open LoreBook',
   weaving: 'Wisp the Lorekeeper weaving your lore with a golden thread',
   ready: 'Wisp the Lorekeeper, your lore is woven and ready',
   lost: 'Wisp the Lorekeeper looking for a page that is not here',
 };
 
-export function Wisp({ mood = 'idle', className, labelled = true }: WispProps) {
-  const gradientId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+const BODY =
+  'M30 56C30 30 48 10 70 10S110 30 110 56V82C110 97 101 105 92 109C85 112 80 116 77 121C75 125 72 129 70 133C68 129 65 125 63 121C60 116 55 112 48 109C39 105 30 97 30 82Z';
+
+/** Columns of glyphs for the digital rain: x, delay (s), glyphs top to bottom. */
+const RAIN: [number, number, string][] = [
+  [26, 0.9, '10ᚱ1'],
+  [36, 0, 'ᚱ1ᛟ0'],
+  [46, 0.5, '0ᚠ1ᛉ'],
+  [56, 0.2, 'ᛗ10ᚾ'],
+  [64, 1.1, '01ᛁ0'],
+  [72, 0.8, '1ᛚ0ᛞ'],
+  [82, 0.35, 'ᛟ01ᚱ'],
+  [92, 0.65, '1ᚹ0ᛁ'],
+  [102, 0.1, 'ᚦ0ᛒ1'],
+  [112, 1.3, '0ᛉ10'],
+];
+
+function Face({ mood, face }: { mood: WispMood; face: WispFace }) {
+  const lost = mood === 'lost';
+  const ready = mood === 'ready';
+  const eyeY = mood === 'weaving' ? 58 : 56;
+
+  const brows = lost ? (
+    <path d="M47 47l9-4M93 47l-9-4" stroke="#7c6aa8" strokeWidth="2.4" strokeLinecap="round" />
+  ) : null;
+
+  if (face === 'logo') {
+    return (
+      <g data-wisp-face="logo">
+        {brows}
+        <ellipse cx="57" cy={eyeY + 1} rx="6.6" ry="9" fill="#140a24" transform={`rotate(${lost ? -10 : 6} 57 ${eyeY + 1})`} />
+        <ellipse cx="83" cy={eyeY + 1} rx="6.6" ry="9" fill="#140a24" transform={`rotate(${lost ? 10 : -6} 83 ${eyeY + 1})`} />
+        {ready && (
+          <>
+            <circle className="wisp-ember" cx="57" cy={eyeY + 2} r="2" fill="#f5c542" />
+            <circle className="wisp-ember" cx="83" cy={eyeY + 2} r="2" fill="#f5c542" />
+          </>
+        )}
+        <ellipse className="wisp-mouth" cx="70" cy="81" rx={lost ? 3 : 4.2} ry={lost ? 4 : 6.4} fill="#140a24" />
+      </g>
+    );
+  }
+
+  return (
+    <g data-wisp-face="kind">
+      {brows}
+      {ready ? (
+        <path d="M50 58q6-8 12 0M78 58q6-8 12 0" fill="none" stroke="#b45309" strokeWidth="3.6" strokeLinecap="round" />
+      ) : (
+        <g className="wisp-eyes">
+          <ellipse cx="56" cy={eyeY} rx="6.2" ry="7.4" fill="#b45309" />
+          <ellipse cx="84" cy={eyeY} rx="6.2" ry="7.4" fill="#b45309" />
+          <ellipse cx="56" cy={eyeY + 1.5} rx="3.6" ry="4.4" fill="#7c2d12" opacity="0.55" />
+          <ellipse cx="84" cy={eyeY + 1.5} rx="3.6" ry="4.4" fill="#7c2d12" opacity="0.55" />
+          <circle cx="53.8" cy={eyeY - 2.8} r="2.3" fill="#fff7ed" />
+          <circle cx="81.8" cy={eyeY - 2.8} r="2.3" fill="#fff7ed" />
+          <circle cx="58" cy={eyeY + 2.6} r="1" fill="#fff7ed" opacity="0.8" />
+          <circle cx="86" cy={eyeY + 2.6} r="1" fill="#fff7ed" opacity="0.8" />
+        </g>
+      )}
+      {lost ? (
+        <path d="M63 77q7-5 14 0" fill="none" stroke="#7c2d12" strokeWidth="3" strokeLinecap="round" />
+      ) : ready ? (
+        <>
+          <path d="M60 70q10 13 20 0Z" fill="#7c2d12" />
+          <path d="M64 74q6 4 12 0" fill="#f472b6" opacity="0.7" />
+        </>
+      ) : (
+        <path d="M61 71q9 9 18 0" fill="none" stroke="#7c2d12" strokeWidth="3.2" strokeLinecap="round" />
+      )}
+      <ellipse cx="45" cy="69" rx="6" ry="4.2" fill="#f0abfc" opacity="0.5" />
+      <ellipse cx="95" cy="69" rx="6" ry="4.2" fill="#f0abfc" opacity="0.5" />
+    </g>
+  );
+}
+
+export function Wisp({ mood = 'idle', face = 'kind', rain, book = true, className, labelled = true }: WispProps) {
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const url = (name: string) => `url(#${name}-${id})`;
+  const showRain = mood === 'weaving' || rain !== undefined;
+  const thread = book ? 'M70 128C84 120 96 130 110 120S126 104 134 108' : 'M70 118C84 112 98 124 112 114S124 102 130 104';
+  const threadEnd = book ? [134, 108] : [130, 104];
 
   return (
     <svg
-      viewBox="0 0 120 132"
+      viewBox={book ? '0 -22 140 184' : '20 -22 120 160'}
       role={labelled ? 'img' : undefined}
       aria-label={labelled ? MOOD_LABEL[mood] : undefined}
       aria-hidden={labelled ? undefined : true}
       data-wisp-mood={mood}
-      className={cn(
-        'wisp-mark drop-shadow-[0_0_24px_rgba(245,197,66,0.35)]',
-        mood === 'lost' && '-rotate-6',
-        className,
-      )}
+      data-wisp-rain={rain}
+      className={cn('wisp-mark', `wisp-${mood}`, rain && `wisp-rain-${rain}`, !book && 'wisp-no-book', className)}
     >
       <defs>
-        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#fffdf5" />
-          <stop offset="55%" stopColor="#f5f3ff" />
-          <stop offset="100%" stopColor="#ddd6fe" stopOpacity="0.65" />
+        <linearGradient id={`body-${id}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fffdf8" />
+          <stop offset=".45" stopColor="#efeaff" />
+          <stop offset=".72" stopColor="#c4b5fd" />
+          <stop offset=".9" stopColor="#8b5cf6" />
+          <stop offset="1" stopColor="#6d28d9" stopOpacity=".6" />
         </linearGradient>
+        <radialGradient id={`rim-${id}`} cx=".5" cy=".38" r=".62">
+          <stop offset=".62" stopColor="#fff" stopOpacity="0" />
+          <stop offset="1" stopColor="#a78bfa" stopOpacity=".5" />
+        </radialGradient>
+        <linearGradient id={`flame-${id}`} x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0" stopColor="#ddd6fe" />
+          <stop offset=".35" stopColor="#a78bfa" />
+          <stop offset=".75" stopColor="#7c3aed" />
+          <stop offset="1" stopColor="#5b21b6" stopOpacity=".2" />
+        </linearGradient>
+        <linearGradient id={`cover-${id}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#4c1d95" />
+          <stop offset="1" stopColor="#1e0b3a" />
+        </linearGradient>
+        <linearGradient id={`pageL-${id}`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#d9bd8b" />
+          <stop offset="1" stopColor="#f1e2c0" />
+        </linearGradient>
+        <linearGradient id={`pageR-${id}`} x1="1" y1="0" x2="0" y2="0">
+          <stop offset="0" stopColor="#d9bd8b" />
+          <stop offset="1" stopColor="#f1e2c0" />
+        </linearGradient>
+        <linearGradient id={`top-${id}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fbf1d9" />
+          <stop offset="1" stopColor="#e3cb9c" />
+        </linearGradient>
+        <radialGradient id={`light-${id}`} cx=".5" cy=".5" r=".5">
+          <stop offset="0" stopColor="#f5c542" stopOpacity=".75" />
+          <stop offset=".5" stopColor="#a78bfa" stopOpacity=".35" />
+          <stop offset="1" stopColor="#a78bfa" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`aura-${id}`} cx=".5" cy=".5" r=".5">
+          <stop offset="0" stopColor="#8b5cf6" stopOpacity=".5" />
+          <stop offset=".7" stopColor="#7c3aed" stopOpacity=".18" />
+          <stop offset="1" stopColor="#7c3aed" stopOpacity="0" />
+        </radialGradient>
       </defs>
+
+      {/* Purple aura behind the soul */}
+      <ellipse className="wisp-aura" cx="70" cy="62" rx="64" ry="66" fill={url('aura')} />
+
+      {book && (
+        <>
+          <ellipse className="wisp-booklight" cx="70" cy="128" rx="34" ry="10" fill={url('light')} />
+          <g className="wisp-book">
+            <path d="M4 136Q37 128 70 134Q103 128 136 136L134 148Q102 141 70 147Q38 141 6 148Z" fill={url('cover')} stroke="#f5c542" strokeWidth=".9" strokeOpacity=".7" />
+            <path d="M10 134Q38 124 70 131V143Q38 136 10 144Z" fill={url('pageL')} />
+            <path d="M130 134Q102 124 70 131V143Q102 136 130 144Z" fill={url('pageR')} />
+            <path d="M10 136Q38 127 70 133M10 139Q38 130 70 136M10 142Q38 133 70 139M130 136Q102 127 70 133M130 139Q102 130 70 136M130 142Q102 133 70 139" stroke="#a37f4c" strokeWidth=".6" fill="none" opacity=".7" />
+            <path d="M12 126C28 115 50 114 70 124C90 114 112 115 128 126L130 134Q102 124 70 131Q38 124 10 134Z" fill={url('top')} />
+            <path d="M20 125C32 119 46 118 60 123M22 128C34 122 46 121 60 126M80 123C94 118 108 119 120 125M80 126C94 121 106 122 118 128" stroke="#8a6a3c" strokeWidth=".8" fill="none" opacity=".45" strokeLinecap="round" />
+            <path d="M70 124V131" stroke="#6b4f2c" strokeWidth="1.4" opacity=".6" />
+            <path className="wisp-page-turn" d="M70 124C82 112 102 110 122 118C106 117 86 120 70 128Z" fill="#f6e8c8" opacity="0" />
+            <path d="M72 142L70 158L74 154L78 158L77 141Z" fill="#7c3aed" />
+          </g>
+        </>
+      )}
+
+      {/* The soul: purple flame crown and smoke curls, pearl body pouring into the book */}
+      <g className="wisp-soul">
+        <g className="wisp-float">
+          <g className="wisp-sway">
+            <path className="wisp-curl" d="M33 50C24 44 30 36 24 28C20 22 22 16 26 12C26 20 32 24 34 32C36 38 36 44 33 50Z" fill={url('flame')} opacity=".7" />
+            <path className="wisp-curl wisp-curl-2" d="M107 50C116 44 110 36 116 28C120 22 118 16 114 12C114 20 108 24 106 32C104 38 104 44 107 50Z" fill={url('flame')} opacity=".7" />
+            <path className="wisp-curl wisp-curl-3" d="M31 92C22 90 18 82 12 80C8 78 6 72 8 68C12 74 18 74 24 78C28 82 31 86 31 92Z" fill={url('flame')} opacity=".45" />
+            <path className="wisp-curl wisp-curl-4" d="M109 92C118 90 122 82 128 80C132 78 134 72 132 68C128 74 122 74 116 78C112 82 109 86 109 92Z" fill={url('flame')} opacity=".45" />
+            <path className="wisp-flame wisp-flame-2" d="M52 22C46 14 50 6 46 -2C54 2 58 10 58 18Z" fill={url('flame')} opacity=".9" />
+            <path className="wisp-flame wisp-flame-3" d="M88 22C94 14 90 6 94 -2C86 2 82 10 82 18Z" fill={url('flame')} opacity=".9" />
+            <path className="wisp-flame" d="M58 20C54 10 62 6 60 -4C58 -12 64 -18 66 -24C68 -16 74 -12 72 -4C71 2 76 2 78 -4C82 4 80 10 82 20Z" fill={url('flame')} />
+            <path className="wisp-body" d={BODY} fill={url('body')} />
+            <path d={BODY} fill={url('rim')} />
+            <ellipse cx="52" cy="26" rx="11" ry="5" fill="#fff" opacity=".85" transform="rotate(-24 52 26)" />
+            <Face mood={mood} face={face} />
+          </g>
+        </g>
+      </g>
+
+      {/* Digital rain: lore falling into the book while weaving, or Wisp himself going in or out */}
+      {showRain && (
+        <g className="wisp-rain" fill="#f3e8ff" fontFamily="ui-monospace, Menlo, monospace" fontSize="9" fontWeight="700" textAnchor="middle" aria-hidden="true">
+          {RAIN.map(([x, delay, glyphs]) => (
+            <text key={x} className="wisp-rain-col" x={x} y={book ? 20 : 10} style={{ animationDelay: `${-delay}s` }}>
+              {[...glyphs].map((glyph, index) => (
+                <tspan key={index} x={x} dy={index === 0 ? 0 : 11} opacity={1 - index * 0.2}>
+                  {glyph}
+                </tspan>
+              ))}
+            </text>
+          ))}
+        </g>
+      )}
 
       {/* Golden thread Wisp weaves through the record */}
       <path
-        d="M8 104c18-14 30 8 48-4s30-16 56-6"
+        d={thread}
         fill="none"
         stroke="#f5c542"
         strokeWidth="3"
         strokeLinecap="round"
         strokeDasharray={mood === 'weaving' ? '6 7' : undefined}
         className={mood === 'weaving' ? 'wisp-thread-weaving' : undefined}
-        opacity="0.9"
+        opacity="0.95"
       />
-      <circle cx="112" cy="94" r="3.5" fill="#f5c542" />
-
-      <path
-        d="M60 6c26 0 44 20 44 46v58l-13-10-11 12-10-11-10 11-10-11-11 12-13-10V52C16 26 34 6 60 6Z"
-        fill={`url(#${gradientId})`}
-      />
-
-      {/* Amber eyes — the trailer/landing canonical look */}
-      <circle cx="44" cy="54" r="5.5" fill="#b45309" />
-      <circle cx="76" cy="54" r="5.5" fill="#b45309" />
-      <circle cx="45.8" cy="52.2" r="1.8" fill="#fff7ed" />
-      <circle cx="77.8" cy="52.2" r="1.8" fill="#fff7ed" />
-
-      {mood === 'lost' ? (
-        <path
-          d="M50 74c3-2.5 6.5-3.5 10-3.5s7 1 10 3.5"
-          fill="none"
-          stroke="#92400e"
-          strokeWidth="3.5"
-          strokeLinecap="round"
-        />
-      ) : (
-        <path
-          d="M50 72c3 3.5 6.5 5 10 5s7-1.5 10-5"
-          fill="none"
-          stroke="#92400e"
-          strokeWidth="3.5"
-          strokeLinecap="round"
-        />
-      )}
-
-      <circle cx="34" cy="67" r="5" fill="#f0abfc" opacity="0.45" />
-      <circle cx="86" cy="67" r="5" fill="#f0abfc" opacity="0.45" />
+      <circle cx={threadEnd[0]} cy={threadEnd[1]} r="3.5" fill="#f5c542" />
 
       {mood === 'ready' && (
-        <g fill="#f5c542">
-          <path d="M22 30l1.8 4.6L28.5 36l-4.7 1.8L22 42.5l-1.8-4.7L15.5 36l4.7-1.4Z" />
-          <path d="M98 22l1.4 3.6 3.6 1.4-3.6 1.4L98 32l-1.4-3.6L93 27l3.6-1.4Z" />
+        <g className="wisp-sparks" fill="#f5c542">
+          <path d="M22 22l1.8 4.6L28.5 28l-4.7 1.8L22 34.5l-1.8-4.7L15.5 28l4.7-1.4Z" />
+          <path d="M118 22l1.8 4.6L124.5 28l-4.7 1.8L118 34.5l-1.8-4.7L111.5 28l4.7-1.4Z" />
         </g>
       )}
       {mood === 'lost' && (
-        <text x="94" y="34" fontSize="22" fontWeight="700" fill="#f5c542">
+        <text className="wisp-question" x="112" y="-2" fontSize="22" fontWeight="700" fill="#f5c542" fontFamily="Georgia, serif">
           ?
         </text>
       )}

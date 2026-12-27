@@ -28,4 +28,33 @@ describe('Wisp', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
     expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
+
+  it('can wear the logo face', () => {
+    const { container } = render(<Wisp face="logo" />);
+    expect(container.querySelector('[data-wisp-face="logo"]')).toBeInTheDocument();
+    expect(container.querySelector('[data-wisp-face="kind"]')).not.toBeInTheDocument();
+  });
+
+  it('rains into and out of the book', () => {
+    const { container, rerender } = render(<Wisp rain="in" />);
+    const svg = container.querySelector('svg');
+    expect(svg).toHaveAttribute('data-wisp-rain', 'in');
+    expect(svg).toHaveClass('wisp-rain-in');
+    expect(container.querySelector('.wisp-rain')).toBeInTheDocument();
+    rerender(<Wisp rain="out" />);
+    expect(container.querySelector('svg')).toHaveClass('wisp-rain-out');
+  });
+
+  it('only rains while weaving when no entrance is asked for', () => {
+    const { container, rerender } = render(<Wisp />);
+    expect(container.querySelector('.wisp-rain')).not.toBeInTheDocument();
+    rerender(<Wisp mood="weaving" />);
+    expect(container.querySelector('.wisp-rain')).toBeInTheDocument();
+  });
+
+  it('drops the book for small marks', () => {
+    const { container } = render(<Wisp book={false} />);
+    expect(container.querySelector('.wisp-book')).not.toBeInTheDocument();
+    expect(container.querySelector('svg')).toHaveClass('wisp-no-book');
+  });
 });

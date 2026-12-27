@@ -1,33 +1,117 @@
-/* Wisp the Lorekeeper — gentle float + weaving thread. Motion is decorative
-   only and fully disabled for reduced-motion users. */
-
-@keyframes wisp-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
-}
-
-@keyframes wisp-thread-dash {
-  to {
-    stroke-dashoffset: -26;
-  }
-}
+/* Wisp the Lorekeeper — float, flicker, weaving thread and digital rain.
+   Motion is decorative only and fully disabled for reduced-motion users. */
 
 .wisp-mark {
-  animation: wisp-float 4.5s ease-in-out infinite;
+  overflow: visible;
+  /* White glow close in, purple aura further out. */
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.55)) drop-shadow(0 0 18px rgba(139, 92, 246, 0.5));
 }
 
-.wisp-thread-weaving {
-  animation: wisp-thread-dash 1.2s linear infinite;
+.wisp-mark .wisp-float,
+.wisp-mark .wisp-sway,
+.wisp-mark .wisp-soul,
+.wisp-mark .wisp-flame,
+.wisp-mark .wisp-curl,
+.wisp-mark .wisp-eyes,
+.wisp-mark .wisp-aura,
+.wisp-mark .wisp-booklight,
+.wisp-mark .wisp-page-turn,
+.wisp-mark .wisp-sparks path,
+.wisp-mark .wisp-question,
+.wisp-mark .wisp-mouth,
+.wisp-mark .wisp-ember {
+  transform-box: fill-box;
+}
+
+.wisp-mark .wisp-float { animation: wisp-float 4.5s ease-in-out infinite; }
+.wisp-mark .wisp-sway { transform-origin: 50% 100%; }
+.wisp-mark .wisp-eyes { transform-origin: center; animation: wisp-blink 5s infinite; }
+.wisp-mark .wisp-flame { transform-origin: 50% 100%; animation: wisp-flicker 1.7s ease-in-out infinite; }
+.wisp-mark .wisp-flame-2 { animation-delay: -0.6s; }
+.wisp-mark .wisp-flame-3 { animation-delay: -1.1s; }
+.wisp-mark .wisp-curl { transform-origin: 50% 100%; animation: wisp-curl 2.2s ease-in-out infinite; }
+.wisp-mark .wisp-curl-2 { animation-delay: -0.7s; }
+.wisp-mark .wisp-curl-3 { animation-delay: -1.3s; }
+.wisp-mark .wisp-curl-4 { animation-delay: -0.3s; }
+.wisp-mark .wisp-aura,
+.wisp-mark .wisp-booklight { transform-origin: center; animation: wisp-breathe 4.5s ease-in-out infinite; }
+.wisp-mark .wisp-mouth { transform-origin: center; animation: wisp-moan 3.6s ease-in-out infinite; }
+.wisp-mark .wisp-ember { transform-origin: center; animation: wisp-ember 1.4s ease-in-out infinite; }
+
+.wisp-thread-weaving { animation: wisp-thread-dash 1.2s linear infinite; }
+
+.wisp-weaving .wisp-sway { animation: wisp-weave 1.6s ease-in-out infinite; }
+.wisp-weaving .wisp-flame { animation-duration: 0.9s; }
+.wisp-weaving .wisp-page-turn { transform-origin: 0 100%; animation: wisp-page 1.8s ease-in-out infinite; }
+
+.wisp-ready .wisp-float { animation: wisp-hop 1.2s ease-in-out infinite; }
+.wisp-ready .wisp-sparks path { transform-origin: center; animation: wisp-spark 1.4s ease-in-out infinite; }
+.wisp-ready .wisp-sparks path:nth-child(2) { animation-delay: -0.7s; }
+
+.wisp-lost .wisp-sway { animation: wisp-look 3.2s ease-in-out infinite; }
+.wisp-lost .wisp-flame,
+.wisp-lost .wisp-curl { animation-duration: 3.4s; opacity: 0.6; }
+.wisp-lost .wisp-question { transform-origin: center; animation: wisp-wonder 1.6s ease-in-out infinite; }
+
+/* Digital rain: glyph columns falling into the book. */
+.wisp-mark .wisp-rain-col { animation: wisp-rain-fall 1.6s linear infinite; }
+.wisp-mark .wisp-rain { filter: drop-shadow(0 0 2px #a78bfa) drop-shadow(0 0 5px #7c3aed); }
+
+/* rain="in": Wisp comes apart into rain and sinks into the book. */
+.wisp-rain-in .wisp-soul { transform-box: fill-box; transform-origin: 50% 100%; animation: wisp-sink 1.8s ease-in forwards; }
+.wisp-rain-in .wisp-rain { animation: wisp-rain-fade-in 1.8s ease-in forwards; }
+
+/* rain="out": rain streams up out of the book and becomes Wisp. */
+.wisp-rain-out .wisp-soul { transform-box: fill-box; transform-origin: 50% 100%; animation: wisp-rise 1.8s ease-out both; }
+.wisp-rain-out .wisp-rain-col { animation-name: wisp-rain-climb; }
+.wisp-rain-out .wisp-rain { animation: wisp-rain-fade-out 1.8s ease-out forwards; }
+
+@keyframes wisp-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes wisp-thread-dash { to { stroke-dashoffset: -26; } }
+@keyframes wisp-blink { 0%, 93%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes wisp-flicker {
+  0%, 100% { transform: scale(1, 1) skewX(0); }
+  35% { transform: scale(0.94, 1.08) skewX(-5deg); }
+  70% { transform: scale(1.04, 0.95) skewX(4deg); }
+}
+@keyframes wisp-curl { 0%, 100% { transform: rotate(0) scaleY(1); } 50% { transform: rotate(-5deg) scaleY(1.12); } }
+@keyframes wisp-breathe { 0%, 100% { opacity: 0.85; transform: scale(1); } 50% { opacity: 1; transform: scale(1.06); } }
+@keyframes wisp-moan { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.15); } }
+@keyframes wisp-ember { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes wisp-weave { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@keyframes wisp-hop { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(-10px); } 55% { transform: translateY(0); } }
+@keyframes wisp-spark { 0%, 100% { transform: scale(0.7) rotate(0); opacity: 0.6; } 50% { transform: scale(1.1) rotate(45deg); opacity: 1; } }
+@keyframes wisp-look { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-5deg); } 60% { transform: rotate(5deg); } }
+@keyframes wisp-wonder { 0%, 100% { transform: translateY(0) rotate(-8deg); } 50% { transform: translateY(-4px) rotate(8deg); } }
+@keyframes wisp-page {
+  0%, 15% { opacity: 0; transform: scaleX(1); }
+  25% { opacity: 1; }
+  75% { opacity: 1; transform: scaleX(-1); }
+  85%, 100% { opacity: 0; }
+}
+@keyframes wisp-rain-fall { 0% { transform: translateY(-20px); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(96px); opacity: 0; } }
+@keyframes wisp-rain-climb { 0% { transform: translateY(96px); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(-20px); opacity: 0; } }
+/* Two names on purpose: switching rain="in" to "out" must restart the fade, not keep the finished one. */
+@keyframes wisp-rain-fade-in { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes wisp-rain-fade-out { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes wisp-sink {
+  0% { transform: translateY(0) scale(1); opacity: 1; filter: none; }
+  60% { opacity: 0.6; }
+  100% { transform: translateY(40px) scale(0.35, 0.1); opacity: 0; }
+}
+@keyframes wisp-rise {
+  0% { transform: translateY(40px) scale(0.35, 0.1); opacity: 0; }
+  40% { opacity: 0.6; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .wisp-mark,
+  .wisp-mark *,
   .wisp-thread-weaving {
-    animation: none;
+    animation: none !important;
   }
+  /* Without motion, "in" simply shows the book and "out" shows Wisp. */
+  .wisp-rain-in .wisp-soul,
+  .wisp-mark .wisp-rain { opacity: 0; }
 }
