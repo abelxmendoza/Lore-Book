@@ -5,8 +5,11 @@ its Disk IO budget was depleting. That is a *rate* budget, not disk-full, and
 the fix is to do less database work per minute — not to buy a bigger compute
 add-on first. Separately, the legacy `lorebookDB` project's database password
 was committed in plaintext in `scripts/push-migrations.sh`; that script now
-takes `SUPABASE_DB_URL` from the environment, and the legacy password still
-must be rotated in the dashboard because git history retains the old value.
+takes `SUPABASE_DB_URL` from the environment, and **the legacy password
+rotation was completed on 2026-12-26** (dashboard reset by the owner), so
+the value retained in git history is no longer a live credential. Do not
+re-rotate it as a pending cleanup item; production `lorekeeper` was not
+touched.
 
 ## Projects (do not confuse them)
 
@@ -58,10 +61,12 @@ must be rotated in the dashboard because git history retains the old value.
    not an import spike — keeps depleting the budget. That is a paid change
    and needs explicit owner approval.
 
-## Rotate the legacy password (dashboard, owner/browser step)
+## Rotate the legacy password — DONE 2026-12-26 (kept for the record)
 
 Removing plaintext from `main` does not un-leak it: the old value remains in
-git history, so rotation is the actual fix.
+git history, so rotation was the actual fix. **Completed 2026-12-26** via
+the dashboard steps below; the old value is dead. Re-running these steps is
+only needed if a new legacy credential is ever exposed.
 
 1. Supabase Dashboard -> project `lorebookDB` (`mwtyckyguduigflpnqss`).
    If paused, restore/unpause only if needed to reach settings; do not

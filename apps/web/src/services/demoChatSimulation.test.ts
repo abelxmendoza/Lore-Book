@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   buildDemoChatResponse,
   createDemoSeedThreads,
+  extractSimulatedGuestLore,
   deriveDemoThreadMeta,
   isDemoChatMockup,
   seedDemoChatThreadsIfEmpty,
@@ -184,6 +185,27 @@ describe('demoChatSimulation', () => {
     expect(threads.every((t) => t.messages.length > 0)).toBe(true);
     expect(threads.some((t) => t.dominantEntities?.length)).toBe(true);
     expect(threads.some((t) => t.messages.some((m) => m.mentionedEntities?.length))).toBe(true);
+  });
+
+  it('guest extraction does not invent people from places or projects', () => {
+    const lore = extractSimulatedGuestLore(
+      'I moved to Portland. On Tuesday I started Project Aurora with Marcus.',
+    );
+    const names = lore.characters?.map((c) => c.name) ?? [];
+    expect(names.some((n) => /portland|aurora/i.test(n))).toBe(false);
+    expect(names).toContain('Marcus');
+  });
+
+  it('guest recall is honest when nothing is stored yet', () => {
+    const result = buildDemoChatResponse(
+      'What do you remember about me?',
+      undefined,
+      undefined,
+      'guest',
+      'guest-test-empty',
+    );
+    expect(result.content).toContain('simulated');
+    expect(result.content).toContain('nothing stored yet');
   });
 
   it('aligns demo response entities with compileChatLoreContext output', () => {

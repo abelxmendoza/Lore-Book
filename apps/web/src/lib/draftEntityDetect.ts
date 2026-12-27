@@ -113,7 +113,11 @@ export function detectDraftEntitiesInText(
   const drafts: CertifiedEntityMatch[] = [];
 
   const addDraft = (rawName: string, type: CertifiedEntityType) => {
-    const name = titleCaseName(rawName.trim().replace(/\s+/g, ' '));
+    // Never let a candidate span a sentence boundary ("Portland. On …"):
+    // the name token regex includes '.', so guard here for every type.
+    const boundaryProbe = rawName.trim().replace(/^(?:St|Mt|Ft)\.\s+/i, '');
+    if (/[.!?]\s+\S/.test(boundaryProbe) && !/^[A-ZÀ-Ý]\.\s/.test(boundaryProbe)) return;
+    const name = titleCaseName(rawName.trim().replace(/\s+/g, ' ').replace(/[.!?,;:]+$/, ''));
     if (name.length < 2) return;
     if (type === 'character' && !isIndividualPersonName(name)) return;
     const key = normalizeNameKey(name);
@@ -188,6 +192,8 @@ export function detectDraftEntitiesInText(
     /^[A-ZÀ-Ý][a-zà-ÿ'’.-]*$/.test(lastToken);
   if (
     !endsWithMultiWordName &&
+    // "…in Portland." — a place after a location preposition is not a person.
+    !/^(?:in|at|to|from|near|by)$/i.test(prevToken) &&
     lastToken.length >= 3 &&
     /^[A-Z][a-z'’.-]{2,}$/.test(lastToken) &&
     !isBlockedToken(lastToken)

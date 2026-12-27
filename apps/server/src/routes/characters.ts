@@ -16,7 +16,7 @@ import { findSimilarCharacter } from '../services/characterDeduplicationService'
 import { characterMergeService } from '../services/characterMergeService';
 import { characterRegistry } from '../services/characterRegistry';
 import { countCanonicalEventsForCharacters } from '../services/characters/canonicalCharacterEventCount';
-import { mergeSocialMedia } from '../services/characters/socialAccounts';
+import { mergeSocialMedia, stampSocialMediaProvenance } from '../services/characters/socialAccounts';
 import { queryCharactersForUser } from '../services/characters/characterBookQueryService';
 import {
   deriveRosterCharacterEvidence,
@@ -757,7 +757,18 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
       const inferredImportance = inferInitialImportance(characterData, inferredCategories.confirmed);
       const metadata: Record<string, unknown> = {
         ...(characterData.metadata || {}),
-        ...(characterData.social_media ? { social_media: characterData.social_media } : {}),
+        ...(characterData.social_media
+          ? {
+              social_media: characterData.social_media,
+              social_media_provenance: stampSocialMediaProvenance(
+                (characterData.metadata as Record<string, unknown> | undefined)
+                  ?.social_media_provenance as Record<string, unknown> | undefined,
+                null,
+                characterData.social_media,
+                { via: 'api:character_create', source: 'recorded_at_create' },
+              ),
+            }
+          : {}),
         ...(characterData.omegaEntityId ? { omega_entity_id: characterData.omegaEntityId } : {}),
         ...(characterData.questionId ? { entity_question_id: characterData.questionId } : {}),
         ...(characterData.suggestionId ? { suggestion_id: characterData.suggestionId } : {}),
@@ -1884,7 +1895,12 @@ router.patch('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
     // patch change, empty string clears, values canonicalize to handles.
     const existingMetadata = (existing.metadata || {}) as Record<string, unknown>;
     let mergedSocialMedia: Record<string, string> | undefined;
+    let socialMediaProvenance: Record<string, unknown> | undefined;
     if (updateData.social_media) {
+      const beforeSocialMedia = mergeSocialMedia(
+        existingMetadata.social_media as Record<string, unknown> | undefined,
+        null,
+      ).value;
       const merged = mergeSocialMedia(
         existingMetadata.social_media as Record<string, unknown> | undefined,
         updateData.social_media,
@@ -1895,12 +1911,22 @@ router.patch('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
         });
       }
       mergedSocialMedia = merged.value;
+      // Provenance for every handle: stamp platforms that actually changed
+      // (attach, replace, detach); unchanged handles keep their origin.
+      socialMediaProvenance = stampSocialMediaProvenance(
+        existingMetadata.social_media_provenance as Record<string, unknown> | undefined,
+        beforeSocialMedia,
+        merged.value,
+        { via: 'web:character_social_tab' },
+      );
     }
     const metadataPatch = (updateData.metadata || {}) as Record<string, unknown>;
     const updatedMetadata: Record<string, unknown> = {
       ...existingMetadata,
       ...metadataPatch,
-      ...(mergedSocialMedia ? { social_media: mergedSocialMedia } : {}),
+      ...(mergedSocialMedia
+        ? { social_media: mergedSocialMedia, social_media_provenance: socialMediaProvenance }
+        : {}),
       ...(updateData.middleName !== undefined
         ? {
             middle_name: updateData.middleName.trim() || null,
@@ -3542,6 +3568,24 @@ router.get('/:id/media', requireAuth, async (req: AuthenticatedRequest, res) => 
   const characterId = String(req.params.id);
   const kind = req.query.kind ? String(req.query.kind) : undefined;
   const photoRole = req.query.photoRole ? String(req.query.photoRole) : undefined;
+  if (String(req.query.count ?? '') === '1') {
+    // Profile overview counts without shipping every media row.
+    const { data: kindRows, error: countError } = await supabaseAdmin
+      .from('character_media')
+      .select('kind')
+      .eq('user_id', userId)
+      .eq('character_id', characterId);
+    if (countError) {
+      logger.error({ error: countError, characterId }, 'count character media failed');
+      return res.status(500).json({ error: 'Failed to load media' });
+    }
+    const counts = { photo: 0, message: 0 };
+    for (const row of kindRows ?? []) {
+      if (row.kind === 'photo') counts.photo += 1;
+      else if (row.kind === 'message') counts.message += 1;
+    }
+    return res.json({ counts });
+  }
   let q = supabaseAdmin
     .from('character_media')
     .select('id, character_id, kind, url, text, caption, source, metadata, created_at')

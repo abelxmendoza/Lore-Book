@@ -212,3 +212,43 @@ export function socialAccountLabel(platform: SocialPlatform, value: string): str
   if (platform === 'spotify' && value.includes('/')) return 'Spotify artist';
   return `@${value.replace(/^@/, '')}`;
 }
+
+export type SocialMediaProvenanceEntry = {
+  source: string;
+  via: string;
+  attached_at: string;
+  detached: boolean;
+};
+
+/**
+ * Stamp provenance for platforms whose attached account actually changed
+ * between `before` and `after`. Unchanged platforms keep their existing
+ * stamp, so re-saving a profile never rewrites who attached a handle or
+ * when. Used by every attach path (web Social tab, character create,
+ * MCP attach_social_account) so a handle's origin is always recorded.
+ */
+export function stampSocialMediaProvenance(
+  existingProvenance: Record<string, unknown> | null | undefined,
+  before: SocialMediaRecord | null | undefined,
+  after: SocialMediaRecord,
+  opts: { via: string; source?: string; now?: Date },
+): Record<string, SocialMediaProvenanceEntry> {
+  const out: Record<string, SocialMediaProvenanceEntry> = {};
+  for (const platform of SOCIAL_PLATFORMS) {
+    const prior = existingProvenance?.[platform];
+    if (prior && typeof prior === 'object') {
+      out[platform] = prior as SocialMediaProvenanceEntry;
+    }
+  }
+  const attachedAt = (opts.now ?? new Date()).toISOString();
+  for (const platform of SOCIAL_PLATFORMS) {
+    if ((before?.[platform] ?? null) === (after[platform] ?? null)) continue;
+    out[platform] = {
+      source: opts.source ?? 'user_confirmed',
+      via: opts.via,
+      attached_at: attachedAt,
+      detached: !(platform in after),
+    };
+  }
+  return out;
+}
