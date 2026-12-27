@@ -4,7 +4,7 @@
     "title": "v1 · Muse · Original Wisp trailer",
     "date": "2026-12-26",
     "length": "0:36",
-    "status": "live on landing page (until PR #700 merges)",
+    "status": "retired from landing (replaced by v5 on 2026-12-26)",
     "summary": "All-cinematic AI footage of Wisp waking, gathering cards into an arc, a person on a phone, and a LoreBook end card.",
     "keep": [
       "Gorgeous Wisp footage",
@@ -182,7 +182,7 @@
     "title": "v4 · Fused Muse + Codex story cut",
     "date": "2026-12-26",
     "length": "0:36",
-    "status": "candidate in PR #700 (landing swap)",
+    "status": "candidate (PR #700, held: conflicts with v5)",
     "summary": "1080p fused cut: Codex's v4 story film (Jordan question, Wisp wakes, The Studio Year, chapters, cited answer, control) with Muse v1's card sweep into the arc. Same music as v1.",
     "keep": [
       "Same-question bookend: forgets, then remembers",
@@ -214,6 +214,77 @@
         "0:33",
         "End",
         "LoreBook logo card"
+      ]
+    ]
+  },
+  {
+    "id": "v5-landing-80s",
+    "model": "Abel (PR #702)",
+    "title": "v5 · 80s app-usage film",
+    "date": "2026-12-26",
+    "length": "1:20",
+    "status": "live on landing page (PR #702)",
+    "summary": "80-second film led by real app surfaces: Import, Timeline swimlanes, Characters, Connect AIs with audit log, Biography, Export & Privacy, then Jordan bookend and future-vision replica beats. Original score.",
+    "keep": [
+      "App-usage scenes show what LoreBook actually does",
+      "Connect AIs + audit log + revoke",
+      "Export & Privacy: lore is never hostage",
+      "Same-question bookend with citations"
+    ],
+    "drop": [
+      "80s is long for a landing page",
+      "Replica/robot future-vision beats may distract"
+    ],
+    "scenes": [
+      [
+        "0:00",
+        "Hook",
+        "Every AI starts blank"
+      ],
+      [
+        "0:07",
+        "Import",
+        "Bring the trail your life already left"
+      ],
+      [
+        "0:13",
+        "Timeline",
+        "Wisp weaves it into chapters"
+      ],
+      [
+        "0:20",
+        "Characters",
+        "People, not just posts"
+      ],
+      [
+        "0:27",
+        "Connect AIs",
+        "Put your soul into every AI you choose"
+      ],
+      [
+        "0:40",
+        "Biography",
+        "Write it. Print it. Publish your autobiography."
+      ],
+      [
+        "0:47",
+        "Privacy",
+        "Your lore is never hostage"
+      ],
+      [
+        "0:53",
+        "Remembers",
+        "Same question, cited answer"
+      ],
+      [
+        "1:00",
+        "Future",
+        "Digital replica, robot, only with consent"
+      ],
+      [
+        "1:13",
+        "End",
+        "LoreBook logo"
       ]
     ]
   }

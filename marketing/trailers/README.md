@@ -10,11 +10,12 @@ Each iteration is made with a different AI model, so versions are named `vN-<mod
 
 | Version | Made with | Status | What it is |
 | --- | --- | --- | --- |
-| [v1-muse](v1-muse/) | Muse | live on landing page | Cinematic Wisp footage only |
+| [v1-muse](v1-muse/) | Muse | retired | Cinematic Wisp footage only |
 | [v2-claude](v2-claude/) | Claude | candidate | Problem → Wisp → product → payoff story cut |
 | [v2b-claude-social15](v2b-claude-social15/) | Claude | candidate (social) | 16-second cut of v2 for X / YouTube |
 | [v3-antigravity](v3-antigravity/) | Antigravity | candidate | Music-synced hybrid cinema + interactive LoreBook UI + procedural SFX |
 | [v4-fused-muse-codex](v4-fused-muse-codex/) | Codex + Muse | candidate in PR #700 | Codex v4 story film fused with Muse v1 card sweep, 1080p |
+| [v5-landing-80s](v5-landing-80s/) | Abel (PR #702) | live on landing page | 80s app-usage film, original score |
 
 ## Rebuild a generated version
 
