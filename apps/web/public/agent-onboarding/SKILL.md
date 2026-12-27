@@ -212,3 +212,6 @@ Tools: read — `search_memories`, `search_entities`, `get_entity`,
 `get_timeline`, `get_eras`, `get_relationships`, `list_session_summaries`; write —
 `ingest_story`, `save_session_summary`, `correct_lore` (user authority
 only), `attach_social_account` (confirmed handles only). A read-only connection sees only read tools, by design.
+
+## Hivemind
+Ask before opting the user in. Consent endpoint PUT /api/hivemind/consent. Scopes hivemind:read/write. Revocable, audited, own AIs only.

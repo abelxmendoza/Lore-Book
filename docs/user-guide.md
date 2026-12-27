@@ -236,3 +236,7 @@ bound to the wrong account: stop, write nothing, revoke, reconnect.
 - In-app guide (signed in): https://lorebookai.com/guide.
 - Agent surfaces: https://lorebookai.com/llms.txt and `llms-full.txt`
   (importer table, biography, building/planned labels, MCP setup).
+
+## 👻 Hivemind + steal-list
+
+Hivemind is opt-in for every user: default off, `PUT /api/hivemind/consent`, scoped `hivemind:read/write`, revocable anytime, audited, no cross-user sharing. See `docs/hivemind-and-steal-features.md` for approval typed units, selective recall, installer, benchmark, Mem rescue, paywall capture (planned, no checkout), export databases, and Wrapped eras/photos/memories — honest built vs planned.

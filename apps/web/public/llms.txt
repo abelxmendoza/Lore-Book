@@ -242,3 +242,5 @@ user.
   tools, or other people's conversations.
 - If the lore you read back is not the user's, the connection is bound to
   the wrong account: stop, write nothing, and reconnect.
+
+Hivemind: opt-in for all users, default off, scoped hivemind:read/write, revocable, audited, no cross-user leakage. Consent: PUT /api/hivemind/consent.
