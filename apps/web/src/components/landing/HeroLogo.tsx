@@ -1,5 +1,5 @@
 import { BookMarked } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { type PointerEvent, useCallback, useRef, useState } from 'react';
 
 import './HeroLogo.css';
 
@@ -63,12 +63,16 @@ const TOP_FLAMES = [1, 2, 3] as const;
 const LEFT_FLAMES = [1, 2] as const;
 const RIGHT_FLAMES = [1, 2] as const;
 
+/** Preserves all original ghost smoke, soul motes, spectral veil, aura rim & flames,
+ *  augmented with a 3D orbital spectral halo ring. */
 function HeroLogoEffects() {
   return (
     <div className="hero-logo-fx" aria-hidden>
       <div className="hero-logo-spectral">
         <div className="hero-logo-veil" />
         <div className="hero-logo-aura-rim" />
+        <div className="hero-logo-orbit hero-logo-orbit--outer" />
+        <div className="hero-logo-orbit hero-logo-orbit--inner" />
         <div className="hero-logo-smoke">
           {SMOKE_WISPS.map((n) => (
             <span key={n} className={`hero-logo-smoke-wisp hero-logo-smoke-wisp--${n}`} />
@@ -100,14 +104,47 @@ function HeroLogoEffects() {
 
 export function HeroLogo({ variant = 'hero' }: HeroLogoProps) {
   const { src, loadState, handleLoad, handleError } = useHeroLogoImage();
+  const stageRef = useRef<HTMLDivElement>(null);
+
+  const handlePointerMove = useCallback((event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'touch') return;
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const el = stageRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const px = (event.clientX - rect.left) / rect.width;
+    const py = (event.clientY - rect.top) / rect.height;
+    el.style.setProperty('--logo-rx', `${((0.5 - py) * 14).toFixed(2)}deg`);
+    el.style.setProperty('--logo-ry', `${((px - 0.5) * 14).toFixed(2)}deg`);
+    el.style.setProperty('--logo-glare-x', `${(px * 100).toFixed(1)}%`);
+    el.style.setProperty('--logo-glare-y', `${(py * 100).toFixed(1)}%`);
+    el.style.setProperty('--logo-glare-op', '1');
+  }, []);
+
+  const handlePointerLeave = useCallback(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    el.style.setProperty('--logo-rx', '0deg');
+    el.style.setProperty('--logo-ry', '0deg');
+    el.style.setProperty('--logo-glare-op', '0');
+  }, []);
 
   return (
     <div
       className={`hero-logo-frame ${variant === 'compact' ? 'hero-logo-frame--compact' : 'hero-logo-frame--hero'}`}
       data-testid="hero-logo"
       data-logo-state={loadState}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
     >
-      <div className="hero-logo-stage">
+      <div ref={stageRef} className="hero-logo-stage hero-logo-stage--3d">
         <HeroLogoEffects />
 
         {loadState === 'fallback' || !src ? (
@@ -118,6 +155,7 @@ export function HeroLogo({ variant = 'hero' }: HeroLogoProps) {
           >
             <div className="hero-logo-halo" aria-hidden />
             <div className="hero-logo-ring" aria-hidden />
+            <div className="hero-logo-glare" aria-hidden />
             <img
               key={src}
               src={src}

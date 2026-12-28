@@ -47,7 +47,7 @@ export function TrailerSection() {
           </p>
         </div>
 
-        <div className="relative overflow-hidden rounded-3xl border border-purple-400/20 bg-black/60 shadow-[0_0_60px_rgba(168,85,247,0.25)]">
+        <div className="group relative overflow-hidden rounded-3xl border border-purple-400/35 bg-[#090512]/90 shadow-[0_28px_90px_rgba(0,0,0,0.75),0_0_80px_rgba(154,77,255,0.28)] transition-all duration-300 hover:border-purple-300/55 hover:shadow-[0_32px_100px_rgba(0,0,0,0.8),0_0_95px_rgba(154,77,255,0.38)]">
           <video
             ref={videoRef}
             className="block aspect-video w-full"

@@ -2,6 +2,7 @@
 
 import { LandingHeader } from '../components/landing/LandingHeader';
 import { LandingFooter } from '../components/landing/LandingFooter';
+import { LandingAtmosphere3D } from '../components/landing/LandingAtmosphere3D';
 import { HeroSection } from '../components/landing/HeroSection';
 import { WispSection } from '../components/landing/WispSection';
 import { TrailerSection } from '../components/landing/TrailerSection';
@@ -11,10 +12,11 @@ import { FounderContact } from '../components/landing/FounderContact';
 
 export default function Landing() {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-black via-purple-950 to-black overflow-x-clip">
+    <div className="relative min-h-screen bg-[#07040d] bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(120,45,235,0.22),transparent_65%),radial-gradient(ellipse_60%_45%_at_85%_60%,rgba(34,211,238,0.08),transparent_60%)] overflow-x-clip">
+      <LandingAtmosphere3D />
       <LandingHeader />
 
-      <main>
+      <main className="relative z-10">
         <HeroSection />
 
         <TrailerSection />
