@@ -21,6 +21,10 @@ import { embeddingService } from '../embeddingService';
 import { supabaseAdmin } from '../supabaseClient';
 import { truthStateFromConsolidation } from '../provenance';
 import { provenanceEdgeService } from '../provenance/provenanceEdgeService';
+import {
+  importedMessageOccurrence,
+  type ImportedMessageOccurrence,
+} from '../temporal/importedMessageOccurrence';
 
 import type { EntryIR, KnowledgeType } from './types';
 
@@ -184,17 +188,51 @@ class MemoryConsolidationService {
 
   // ─── Private ───────────────────────────────────────────────────────────────
 
+  /**
+   * Imported messages state their date once, but each entry_ir holds a single
+   * sentence stamped with import time. Read the date from the source message.
+   * A failed lookup throws so the entry stays PENDING for the nightly sweep
+   * instead of being saved on the wrong day.
+   */
+  private async loadStatedOccurrence(
+    userId: string,
+    utteranceId: string | null | undefined
+  ): Promise<ImportedMessageOccurrence | null> {
+    if (!utteranceId) return null;
+
+    const { data: utterance, error: utteranceError } = await supabaseAdmin
+      .from('utterances')
+      .select('message_id')
+      .eq('id', utteranceId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (utteranceError) throw new Error(`source utterance lookup failed: ${utteranceError.message}`);
+    if (!utterance?.message_id) return null;
+
+    const { data: message, error: messageError } = await supabaseAdmin
+      .from('conversation_messages')
+      .select('content')
+      .eq('id', utterance.message_id)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (messageError) throw new Error(`source message lookup failed: ${messageError.message}`);
+
+    return importedMessageOccurrence(message?.content);
+  }
+
   private async writeJournalEntry(userId: string, ir: EntryIR & Record<string, unknown>): Promise<string> {
     const tags = Array.isArray(ir.themes)
       ? (ir.themes as Array<{ theme: string }>).map(t => t.theme).filter(Boolean)
       : [];
+    const stated = await this.loadStatedOccurrence(userId, ir.source_utterance_id);
 
     const { data, error } = await supabaseAdmin
       .from('journal_entries')
       .insert({
         user_id:          userId,
         content:          ir.content,
-        date:             ir.timestamp,
+        date:             stated?.occurredAt ?? ir.timestamp,
+        ...(stated ? { time_precision: stated.precision, time_confidence: 0.9 } : {}),
         tags,
         source:           'chat',
         embedding_model:  config.embeddingModel,
@@ -216,6 +254,13 @@ class MemoryConsolidationService {
                                    ? (ir.entities as Array<{ entity_id: string }>).map(e => e.entity_id)
                                    : [],
           emotions:              ir.emotions ?? [],
+          ...(stated
+            ? {
+                temporal_source: 'user_stated',
+                occurredAt:      stated.occurredAt,
+                time_precision:  stated.precision,
+              }
+            : {}),
         },
       })
       .select('id')

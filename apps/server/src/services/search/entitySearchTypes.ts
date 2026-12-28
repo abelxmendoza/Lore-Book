@@ -34,6 +34,8 @@ export type EntitySearchInput = {
   limit?: number;
   /** Boost results compatible with this preview/lexical type */
   preferredPreviewType?: string;
+  /** Leave out cards the user archived. The web app shows them so they can be restored. */
+  excludeArchived?: boolean;
 };
 
 export type EntitySearchResponse = {

@@ -16,6 +16,7 @@ type IndexedEntity = EntitySearchResult & {
   normalizedAliases: string[];
   certifiedType: string;
   recencyMs: number;
+  archived?: boolean;
 };
 
 const PREVIEW_TYPE_TO_SEARCH: Record<string, EntitySearchType[]> = {
@@ -180,6 +181,7 @@ async function loadIndexedEntities(userId: string): Promise<IndexedEntity[]> {
       normalizedName: normalizeNameKey(entity.name),
       normalizedAliases: entity.aliases.map((a) => normalizeNameKey(a)).filter(Boolean),
       certifiedType: entity.type,
+      archived: entity.lifecycleStatus === 'archived',
       recencyMs: recencyBySlot.get(slot) ?? 0,
     });
   }
@@ -236,6 +238,7 @@ export async function searchEntities(input: EntitySearchInput): Promise<EntitySe
   const ranked: Array<EntitySearchResult & { _score: number }> = [];
 
   for (const entity of index) {
+    if (input.excludeArchived && entity.archived) continue;
     const scored = scoreEntity(query, entity, filterTypes, input.preferredPreviewType);
     if (!scored) continue;
     ranked.push({

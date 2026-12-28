@@ -55,6 +55,12 @@ vi.mock('../supabaseClient', () => ({
           update: vi.fn(() => ({ eq: vi.fn().mockResolvedValue({ error: null }) })),
         };
       }
+      if (table === 'utterances') {
+        const chain: Record<string, unknown> = {};
+        chain.eq = vi.fn(() => chain);
+        chain.maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+        return { select: vi.fn(() => chain) };
+      }
       // journal_entries
       return {
         insert: vi.fn(() => ({
