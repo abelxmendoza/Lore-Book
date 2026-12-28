@@ -41,8 +41,17 @@ describe('OnboardingWizard golden path', () => {
     const user = userEvent.setup();
     Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
     render(<OnboardingWizard />);
-    expect(screen.getByText(/golden path: start your export first/i)).toBeTruthy();
+    expect(screen.getByText(/60 seconds to magic first/i)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /^next$/i }));
+    // 60s magic: first journal -> instant eras/chapters/biography, saved on Next
+    expect(screen.getByText(/60 seconds to magic/i)).toBeTruthy();
+    await user.type(screen.getByPlaceholderText(/in 2019/i), 'In 2019 I graduated in Portland.\nIn 2024 I moved to Austin.');
+    await user.click(screen.getByRole('button', { name: /weave my first chapter/i }));
+    expect(screen.getByText(/biography preview/i)).toBeTruthy();
+    expect(screen.getByText(/2019 era/i)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /^next$/i }));
+    expect(createEntryMock).toHaveBeenCalledWith(expect.stringContaining('2019'), { tags: ['magic-minute', 'first-journal'] });
+    createEntryMock.mockClear();
     // export first, with direct request links, unchosen -> skippable
     expect(screen.getByText(/1\. start your export first/i)).toBeTruthy();
     expect(screen.getByRole('link', { name: /request chatgpt export/i })).toBeTruthy();

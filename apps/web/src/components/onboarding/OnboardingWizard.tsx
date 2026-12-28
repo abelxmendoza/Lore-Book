@@ -11,6 +11,7 @@ import { Button } from '../ui/button';
 import { Wisp, WispEmoji } from '../Wisp';
 import { Textarea } from '../ui/textarea';
 import { FirstMemoryStep } from './FirstMemoryStep';
+import { MagicMinuteStep } from './MagicMinuteStep';
 import './OnboardingWizard.css';
 
 type Step = {
@@ -35,6 +36,8 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
   const [detectedPersonas, setDetectedPersonas] = useState<PersonaType[]>([]);
   const [detectingPersonas, setDetectingPersonas] = useState(false);
   const [firstMemory, setFirstMemory] = useState('');
+  const [magicText, setMagicText] = useState('');
+  const savedMagicRef = useRef<string | null>(null);
   const [firstMemoryTags, setFirstMemoryTags] = useState<string[]>([]);
   const [firstMemoryLocation, setFirstMemoryLocation] = useState<string>('');
   const [firstMemoryPeople, setFirstMemoryPeople] = useState<string[]>([]);
@@ -112,8 +115,9 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
               AI you connect can actually know.
             </p>
             <p className="text-sm text-primary/80 max-w-xl mx-auto mt-2">
-              Golden path: start your export first, connect an AI while it
-              brews, then drop the file in. Every step is skippable, and
+              60 seconds to magic first: paste anything or write your first
+              journal entry and see your eras, chapters, and biography. Then
+              start your export, connect an AI while it brews, and drop the file in. Every step is skippable, and
               nothing is imported without your preview and approval.
             </p>
           </div>
@@ -451,6 +455,14 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
     }
   };
 
+  const magicStep: Step = {
+      id: 'magic-minute',
+      title: '60 seconds to magic',
+      description: 'First journal entry / story → instant eras, chapters, biography',
+      icon: Sparkles,
+      content: <MagicMinuteStep value={magicText} setValue={setMagicText} />,
+  };
+
   const goldenSteps: Step[] = [
     {
       id: 'connect-while-waiting',
@@ -535,6 +547,7 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
   // welcome, why-here, chatgpt-export, features, first-memory, personas, complete.
   const steps: Step[] = [
     baseSteps[0],
+    magicStep,
     baseSteps[2],
     ...goldenSteps,
     baseSteps[1],
@@ -585,6 +598,14 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
       } finally {
         setSaving(false);
       }
+    }
+
+    if (activeStepId === 'magic-minute' && magicText.trim() && savedMagicRef.current !== magicText.trim()) {
+      try { setSaving(true); setError(null);
+        await createEntry(magicText.trim(), { tags: ['magic-minute', 'first-journal'] });
+        savedMagicRef.current = magicText.trim();
+      } catch { setError('Failed to save your first journal entry. You can continue anyway.'); }
+      finally { setSaving(false); }
     }
 
     // Handle first memory step - create entry
@@ -816,7 +837,8 @@ export const OnboardingWizard = ({ onComplete }: OnboardingWizardProps) => {
                     ? 'Get Started'
                     : (steps[currentStep]?.id === 'why-here' && !userDescription.trim()) ||
                         (steps[currentStep]?.id === 'chatgpt-export' && !chatGPTExportChoice) ||
-                        (steps[currentStep]?.id === 'first-memory' && !firstMemory.trim())
+                        (steps[currentStep]?.id === 'first-memory' && !firstMemory.trim()) ||
+                        (steps[currentStep]?.id === 'magic-minute' && !magicText.trim())
                       ? 'Skip this step'
                       : 'Next'}
                   <ChevronRight className="h-4 w-4" />
