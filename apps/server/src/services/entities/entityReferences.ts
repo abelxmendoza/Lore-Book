@@ -1,0 +1,282 @@
+/**
+ * Entity References — every story/memory that mentions or is attached to an
+ * entity (person, place, organization, event, …), in chronology order.
+ *
+ * Pure aggregation: callers load rows, this module shapes them. Rules that
+ * must never regress:
+ *  - Occurred date wins; import/recording day is never presented as when
+ *    something happened. Undated references sort last and say so.
+ *  - Provenance is preserved verbatim (import:chatgpt, import:email,
+ *    journal, document_upload, agent ingest, …) with a citation id back to
+ *    the original entry where one exists.
+ *  - Related entities carry a relationship label only when one is recorded;
+ *    co-mention alone is labeled "co-mentioned", never an invented relation.
+ *  - Archived entities are hidden from connected-AI (MCP) references; the
+ *    owner still sees them in-app so the card can be restored.
+ */
+
+export type ReferenceEntity = {
+  id: string;
+  name: string;
+  type: string;
+  aliases?: string[];
+  handles?: Record<string, string>;
+  archived?: boolean;
+  identityWarnings?: string[];
+};
+
+export type ReferenceJournalRow = {
+  id: string;
+  content?: string | null;
+  summary?: string | null;
+  /** journal_entries.date — the occurred date for imported/dated lore. */
+  date?: string | null;
+  source?: string | null;
+  metadata?: Record<string, unknown> | null;
+  created_at?: string | null;
+  tags?: string[] | null;
+};
+
+export type ReferenceSharedRef = {
+  entry_id: string;
+  date?: string;
+  summary?: string;
+  occurredAt?: string | null;
+  occurrenceStatus?: 'confirmed' | 'range' | 'unresolved';
+};
+
+export type EntityReference = {
+  /** Citation id back to the original entry (journal entry id when known). */
+  citationId: string;
+  title: string;
+  excerpt: string;
+  /** Occurred date (ISO/date string) or null when honestly undated. */
+  occurredAt: string | null;
+  dateLabel: string;
+  /** Verbatim provenance, e.g. import:chatgpt. Never rewritten. */
+  provenance: string;
+  provenanceLabel: string;
+};
+
+export type RelatedEntity = {
+  id: string;
+  name: string;
+  type?: string;
+  /** Recorded relationship label, or 'co-mentioned' — never guessed. */
+  relation: string;
+  sharedReferenceCount: number;
+};
+
+export type EntityReferencesResult = {
+  entity: ReferenceEntity;
+  references: EntityReference[];
+  mentionCount: number;
+  firstMentionedAt: string | null;
+  lastMentionedAt: string | null;
+  dateRangeLabel: string;
+  relatedEntities: RelatedEntity[];
+  emptyState: string | null;
+};
+
+const PROVENANCE_LABELS: Record<string, string> = {
+  journal: 'Journal entry',
+  document_upload: 'Uploaded document',
+  'import:chatgpt': 'ChatGPT import',
+  'import:claude': 'Claude import',
+  'import:email': 'Email import',
+  'import:linkedin': 'LinkedIn import',
+  'import:spotify': 'Spotify import',
+  'import:social:instagram': 'Instagram import',
+  'import:social:facebook': 'Facebook import',
+  'import:mem': 'Mem import',
+  agent: 'Filed by a connected AI',
+  mcp: 'Filed by a connected AI',
+};
+
+export function provenanceLabel(provenance: string): string {
+  if (PROVENANCE_LABELS[provenance]) return PROVENANCE_LABELS[provenance];
+  if (provenance.startsWith('import:')) {
+    const rest = provenance.slice('import:'.length).replace(/[:_-]+/g, ' ').trim();
+    return rest ? `${rest[0].toUpperCase()}${rest.slice(1)} import` : 'Import';
+  }
+  return provenance || 'Source not recorded';
+}
+
+/** Provenance from a journal row: metadata first, then source column. */
+export function rowProvenance(row: ReferenceJournalRow): string {
+  const meta = row.metadata ?? {};
+  for (const key of ['provenance', 'source', 'import_source', 'origin']) {
+    const value = meta[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  if (typeof row.source === 'string' && row.source.trim()) return row.source.trim();
+  return 'journal';
+}
+
+function validDate(value: string | null | undefined): string | null {
+  if (!value || typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const time = Date.parse(trimmed);
+  if (Number.isNaN(time)) return null;
+  // Reject impossible/future occurred dates rather than presenting them.
+  if (time > Date.now() + 24 * 60 * 60 * 1000) return null;
+  return trimmed;
+}
+
+/**
+ * Occurred date for a row. journal_entries.date carries the occurred date
+ * for dated lore; metadata.occurredAt wins when present. created_at is the
+ * recording/import day and is deliberately NOT used here.
+ */
+export function rowOccurredAt(row: ReferenceJournalRow): string | null {
+  const meta = row.metadata ?? {};
+  for (const key of ['occurredAt', 'occurred_at', 'event_date', 'eventDate']) {
+    const value = meta[key];
+    if (typeof value === 'string') {
+      const parsed = validDate(value);
+      if (parsed) return parsed;
+    }
+  }
+  return validDate(row.date);
+}
+
+function excerptOf(row: ReferenceJournalRow): string {
+  const text = (row.summary?.trim() || row.content?.trim() || '').replace(/\s+/g, ' ');
+  return text.length > 280 ? `${text.slice(0, 277)}…` : text;
+}
+
+function titleOf(row: ReferenceJournalRow, fallback: string): string {
+  const summary = row.summary?.trim();
+  if (summary) return summary.length > 120 ? `${summary.slice(0, 117)}…` : summary;
+  const firstLine = row.content?.trim().split('\n')[0]?.trim();
+  if (firstLine) return firstLine.length > 120 ? `${firstLine.slice(0, 117)}…` : firstLine;
+  return fallback;
+}
+
+export function buildEntityReferences(input: {
+  entity: ReferenceEntity;
+  journalRows?: ReferenceJournalRow[];
+  sharedRefs?: ReferenceSharedRef[];
+  /** Recorded relationships only: label comes from the record, not a guess. */
+  relationships?: Array<{ id: string; name: string; type?: string; relation: string }>;
+  /** Roster for co-mention detection: exact name/alias matches only. */
+  roster?: Array<{ id: string; name: string; aliases?: string[]; type?: string }>;
+  limit?: number;
+}): EntityReferencesResult {
+  const byCitation = new Map<string, EntityReference>();
+
+  for (const row of input.journalRows ?? []) {
+    if (!row.id || byCitation.has(row.id)) continue;
+    const occurredAt = rowOccurredAt(row);
+    const provenance = rowProvenance(row);
+    byCitation.set(row.id, {
+      citationId: row.id,
+      title: titleOf(row, `Reference to ${input.entity.name}`),
+      excerpt: excerptOf(row),
+      occurredAt,
+      dateLabel: occurredAt ? occurredAt.slice(0, 10) : 'Undated',
+      provenance,
+      provenanceLabel: provenanceLabel(provenance),
+    });
+  }
+
+  // Identity-derived shared memories that have no journal row hydrated
+  // (event moments etc.) still count as references, with their occurred
+  // date only — unresolved occurrence stays undated, never import day.
+  for (const ref of input.sharedRefs ?? []) {
+    const key = ref.entry_id;
+    if (!key || byCitation.has(key)) continue;
+    const occurredAt =
+      ref.occurrenceStatus === 'unresolved'
+        ? null
+        : validDate(ref.occurredAt) ?? validDate(ref.date);
+    byCitation.set(key, {
+      citationId: key,
+      title: ref.summary?.trim() || `Reference to ${input.entity.name}`,
+      excerpt: ref.summary?.trim() || '',
+      occurredAt,
+      dateLabel: occurredAt ? occurredAt.slice(0, 10) : 'Undated',
+      provenance: 'journal',
+      provenanceLabel: provenanceLabel('journal'),
+    });
+  }
+
+  const references = [...byCitation.values()].sort((a, b) => {
+    if (a.occurredAt && b.occurredAt) return a.occurredAt.localeCompare(b.occurredAt);
+    if (a.occurredAt) return -1;
+    if (b.occurredAt) return 1;
+    return a.title.localeCompare(b.title);
+  });
+
+  const dated = references.filter((r) => r.occurredAt);
+  const firstMentionedAt = dated[0]?.occurredAt ?? null;
+  const lastMentionedAt = dated[dated.length - 1]?.occurredAt ?? null;
+  const dateRangeLabel =
+    firstMentionedAt && lastMentionedAt
+      ? firstMentionedAt.slice(0, 10) === lastMentionedAt.slice(0, 10)
+        ? firstMentionedAt.slice(0, 10)
+        : `${firstMentionedAt.slice(0, 10)} → ${lastMentionedAt.slice(0, 10)}`
+      : 'No dated references yet';
+
+  // Related: recorded relationships first (label from the record), then
+  // exact-name co-mentions in reference text labeled 'co-mentioned'.
+  const related = new Map<string, RelatedEntity>();
+  for (const rel of input.relationships ?? []) {
+    if (!rel.id || rel.id === input.entity.id || !rel.relation?.trim()) continue;
+    related.set(rel.id, {
+      id: rel.id,
+      name: rel.name,
+      type: rel.type,
+      relation: rel.relation.trim(),
+      sharedReferenceCount: 0,
+    });
+  }
+  const haystacks = references.map((r) => `${r.title} ${r.excerpt}`.toLowerCase());
+  for (const person of input.roster ?? []) {
+    if (!person.id || person.id === input.entity.id) continue;
+    const names = [person.name, ...(person.aliases ?? [])]
+      .map((n) => n?.trim().toLowerCase())
+      .filter((n): n is string => Boolean(n) && n.length >= 3);
+    if (names.length === 0) continue;
+    const shared = haystacks.filter((h) => names.some((n) => h.includes(n))).length;
+    if (shared === 0) continue;
+    const existing = related.get(person.id);
+    if (existing) {
+      existing.sharedReferenceCount = shared;
+    } else {
+      related.set(person.id, {
+        id: person.id,
+        name: person.name,
+        type: person.type,
+        relation: 'co-mentioned',
+        sharedReferenceCount: shared,
+      });
+    }
+  }
+
+  const limit = input.limit && input.limit > 0 ? input.limit : references.length;
+  return {
+    entity: input.entity,
+    references: references.slice(0, limit),
+    mentionCount: references.length,
+    firstMentionedAt,
+    lastMentionedAt,
+    dateRangeLabel,
+    relatedEntities: [...related.values()].sort(
+      (a, b) => b.sharedReferenceCount - a.sharedReferenceCount || a.name.localeCompare(b.name),
+    ),
+    emptyState:
+      references.length === 0
+        ? `No references yet. References appear when ${input.entity.name} is mentioned in a journal entry, a story, or an import (ChatGPT, email, social, events…) — Wisp 👻 files them here with their date and source.`
+        : null,
+  };
+}
+
+/**
+ * Connected-AI gate: archived entities' references are hidden from MCP,
+ * mirroring search_entities excludeArchived. Owner in-app view unaffected.
+ */
+export function referencesVisibleToConnectedAi(entity: ReferenceEntity): boolean {
+  return entity.archived !== true;
+}

@@ -36,7 +36,7 @@ ask the user for a password or a raw token.
   dynamic client registration).
 - In the app: Account -> Integrations -> Connect an AI shows the same
   address with per-AI steps and a copyable setup prompt.
-- Tools: read — `search_memories`, `search_entities`, `get_entity`,
+- Tools: read — `search_memories`, `search_entities`, `get_entity`, `get_entity_references`,
   `get_timeline`, `get_eras`, `get_relationships`, `list_session_summaries`; write —
   `ingest_story`, `save_session_summary`, `correct_lore` (the user's
   permanent authority; agents do not call it on the user's behalf), and

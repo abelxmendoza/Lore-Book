@@ -554,3 +554,49 @@ export async function mcpGetEras(
     };
   });
 }
+
+/**
+ * Entity References for connected AIs: linked stories in chronology order
+ * with occurred dates + provenance citations. Archived entities are hidden
+ * here (mirrors search_entities excludeArchived); the owner still sees and
+ * can restore them in-app. Cite citationId + provenance in answers.
+ */
+export async function mcpGetEntityReferences(
+  ctx: McpAuthContext,
+  input: { id: string; limit?: number; _version?: string }
+): Promise<McpToolResult<{ references: Record<string, unknown> | null }>> {
+  return withAudit(ctx, 'get_entity_references', input, async () => {
+    const rawId = input.id.replace(/^(char_|omega_)/, '');
+    if (!UUID_RE.test(rawId)) {
+      return { result: wrapResult(ctx, { references: null }, emptyProvenance()) };
+    }
+    const { loadEntityReferences } = await import(
+      '../services/entities/entityReferencesService'
+    );
+    const { referencesVisibleToConnectedAi } = await import(
+      '../services/entities/entityReferences'
+    );
+    const limit = Math.min(Math.max(input.limit ?? 50, 1), 100);
+    const loaded = await loadEntityReferences(ctx.user.id, rawId, { limit });
+    if (!loaded || !referencesVisibleToConnectedAi(loaded.entity)) {
+      return { result: wrapResult(ctx, { references: null }, emptyProvenance()) };
+    }
+    const provenance = bundleFromSources(
+      loaded.references.map((ref) => ({
+        artifact_type: 'journal_entry',
+        artifact_id: ref.citationId,
+        relation: 'entity_reference',
+        excerpt: ref.excerpt || ref.title,
+        occurred_at: ref.occurredAt ?? undefined,
+      }))
+    );
+    return {
+      result: wrapResult(
+        ctx,
+        { references: loaded as unknown as Record<string, unknown> },
+        provenance
+      ),
+      artifactIds: loaded.references.map((ref) => ref.citationId),
+    };
+  });
+}

@@ -60,6 +60,7 @@ Read (`memory:read`):
 - `search_memories` — search the user's recorded lore by meaning.
 - `search_entities` — find people, places, and projects already in the graph.
 - `get_entity` — everything known about one person, place, or project.
+- `get_entity_references` — every story/memory mentioning an entity, chronology order, occurred dates (never import day), provenance citations; archived entities hidden. Cite citationId + provenance.
 - `get_timeline` — the user's lore in time order.
 - `get_eras` — the user's canonical life eras/chapters in chronological order. Call this first for "what chapters of my life do you know?"; do not stitch eras from search results.
 - `get_relationships` — how entities connect to each other.
