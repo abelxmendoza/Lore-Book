@@ -11,8 +11,8 @@ describe('TrailerSection', () => {
     const video = container.querySelector('video');
     expect(video).not.toBeNull();
     expect(video?.getAttribute('src')).toBe(TRAILER_SRC);
-    expect(TRAILER_SRC).toBe('/trailer/lorebook-trailer-v4.mp4');
-    expect(screen.getByText(/Play trailer · 1:20/i)).toBeInTheDocument();
+    expect(TRAILER_SRC).toBe('/trailer/lorebook-trailer-v6.mp4');
+    expect(screen.getByText(/Play trailer · 1:09/i)).toBeInTheDocument();
     expect(video?.getAttribute('poster')).toBe(TRAILER_POSTER);
     expect(video?.getAttribute('preload')).toBe('none');
     expect(screen.getByText(/What chapters of my life do you know/i)).toBeInTheDocument();
