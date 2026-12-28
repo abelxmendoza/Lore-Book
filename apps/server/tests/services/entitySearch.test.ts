@@ -102,6 +102,30 @@ describe('entitySearchService', () => {
     expect(results.every((r) => r.entityType === 'organization' || r.entityType === 'group')).toBe(true);
   });
 
+  it('hides archived cards only when asked, so the web app can still restore them', async () => {
+    vi.mocked(listMentionableEntities).mockResolvedValue([
+      {
+        id: 'trip-id',
+        name: 'Lake Trip',
+        type: 'character',
+        aliases: [],
+        mentionKeys: ['lake trip'],
+        status: 'confirmed',
+        lifecycleStatus: 'archived',
+      },
+    ] as never);
+
+    const web = await searchEntities({ userId: 'user-1', query: 'Lake Trip' });
+    const connected = await searchEntities({
+      userId: 'user-1',
+      query: 'Lake Trip',
+      excludeArchived: true,
+    });
+
+    expect(web.results).toHaveLength(1);
+    expect(connected.results).toHaveLength(0);
+  });
+
   it('validateEntityOwnership returns true for owned character', async () => {
     vi.mocked(supabaseAdmin.from).mockReturnValue({
       select: vi.fn().mockReturnThis(),

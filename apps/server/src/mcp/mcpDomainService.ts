@@ -153,6 +153,7 @@ export async function mcpSearchEntities(
       query: input.query,
       types,
       limit,
+      excludeArchived: true,
     });
     const provenance = bundleFromSources(response.results.map(sourceFromEntity));
     const result = wrapResult(
