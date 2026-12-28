@@ -4,8 +4,9 @@ import { useRef, useState } from 'react';
 import { Play } from 'lucide-react';
 
 /**
- * Product trailer v4 — a fictional life collected into swimlane eras,
- * woven into an autobiography, and carried into every connected AI.
+ * Product trailer v6 — a journal entry about a hard day. Wisp remembers a
+ * night like it, gives advice, and the day joins the life story that every
+ * connected AI can read. All people and events in it are fictional.
  * The digital-replica and robot beats are framed in the film as future
  * vision, not current capability.
  *
@@ -14,8 +15,8 @@ import { Play } from 'lucide-react';
  * plus a poster frame). If the asset is ever missing, the section removes
  * itself instead of showing a broken player.
  */
-export const TRAILER_SRC = '/trailer/lorebook-trailer-v4.mp4';
-export const TRAILER_POSTER = '/trailer/lorebook-trailer-v4-poster.jpg';
+export const TRAILER_SRC = '/trailer/lorebook-trailer-v6.mp4';
+export const TRAILER_POSTER = '/trailer/lorebook-trailer-v6-poster.jpg';
 
 export function TrailerSection() {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -40,9 +41,9 @@ export function TrailerSection() {
             Put your soul into the <span className="text-primary">AI</span>
           </h2>
           <p className="text-base sm:text-lg text-white/70 max-w-2xl mx-auto leading-relaxed">
-            Collect your lore, weave the chapters, write and publish your
-            autobiography — then carry yourself into every AI you connect, so
-            you never start over.
+            Write down your day. Wisp remembers the rest of your life, tells
+            you what helped last time, and comes with you into every AI you
+            connect.
           </p>
         </div>
 
@@ -56,7 +57,7 @@ export function TrailerSection() {
             playsInline
             controls={playing}
             onError={() => setUnavailable(true)}
-            aria-label="LoreBook trailer: collect your lore, publish your autobiography, carry yourself into every AI"
+            aria-label="LoreBook trailer: someone writes about a hard day, and Wisp remembers what helped last time"
           />
           {!playing && (
             <button
@@ -69,7 +70,7 @@ export function TrailerSection() {
                 <Play className="h-9 w-9 fill-white text-white" aria-hidden="true" />
               </span>
               <span className="text-sm font-mono uppercase tracking-widest text-white/85">
-                Play trailer · 1:20
+                Play trailer · 1:09
               </span>
             </button>
           )}
