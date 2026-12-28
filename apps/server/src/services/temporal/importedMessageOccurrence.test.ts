@@ -9,6 +9,7 @@ describe('importedMessageOccurrence', () => {
     ['We hiked. It rained. (This happened on 2024-05-17.)', '2024-05-17', 'day'],
     ['Job at Acme, 2017-03 to 2017-05. (This happened on 2017-03-01.)', '2017-03-01', 'month'],
     ['Signed the lease on March 1, 2017. (This happened on 2017-03-01.)', '2017-03-01', 'day'],
+    ['Signed the lease on 1 March 2017. (This happened on 2017-03-01.)', '2017-03-01', 'day'],
     ['Tracks added 2021-07-01. (This happened on 2021-07-01.)', '2021-07-01', 'day'],
     ['In 2023, my email history shows travel. (This happened on 2023-01-01.)', '2023-01-01', 'year'],
     ['Installer at Acme, 2022-01 to 2022-05. (This happened on 2022-01-01.)', '2022-01-01', 'month'],

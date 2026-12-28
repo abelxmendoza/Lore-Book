@@ -31,7 +31,8 @@ function statedPrecision(iso: string, body: string): ImportedMessageOccurrence['
 
   const name = MONTHS[Number(month) - 1];
   const monthPattern = `\\b(?:${name}|${name.slice(0, 3)})\\.?`;
-  if (new RegExp(`${monthPattern} (?:1|1st|first)\\b`, 'i').test(body)) return 'day';
+  const firstOfMonth = `${monthPattern} (?:1|1st|first)\\b|\\b(?:1|1st|first)(?: of)? ${monthPattern}(?!\\w)`;
+  if (new RegExp(firstOfMonth, 'i').test(body)) return 'day';
   if (month !== '01') return 'month';
 
   const namesJanuary =
