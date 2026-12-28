@@ -10,7 +10,7 @@
 }
 
 .hero-chat-enter {
-  animation: hero-chat-enter 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+  animation: hero-chat-enter 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.1s backwards;
 }
 
 /* Mobile DOM order: headline → logo → chat */

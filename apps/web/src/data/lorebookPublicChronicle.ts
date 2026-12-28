@@ -26,14 +26,14 @@ export const LOREBOOK_VISIONS: PublicVision[] = [
   {
     version: 1,
     label: 'Version 1 Vision',
-    vision: 'Personal AI memory — a chatbot that remembers what you tell it.',
-    dateLabel: 'Jan 2025',
+    vision: 'Soulcast AI explored how chat, journaling, and reflection could turn lived experiences into memories you could revisit.',
+    dateLabel: 'Apr 2025',
   },
   {
     version: 2,
     label: 'Version 2 Vision',
-    vision: 'Personal cognition system — continuity, entities, and provenance as the product core.',
-    dateLabel: 'Aug 2025',
+    vision: 'Lorekeeper began as an AI journaling platform and started organizing entries into chapters, people, and places.',
+    dateLabel: 'Nov 2025',
   },
   {
     version: 3,
@@ -48,7 +48,7 @@ export const LOREBOOK_CHAPTERS: PublicChapter[] = [
     id: 'idea',
     title: 'The Idea Era',
     eraLabel: 'Chapter 1',
-    summary: 'The founding vision — memory as product, not feature.',
+    summary: 'Before LoreBook, Soulcast AI explored memory and reflection through plain-English conversations with ChatGPT. The idea of keeping and revisiting what you shared carried into Lorekeeper.',
   },
   {
     id: 'memory',
@@ -78,32 +78,39 @@ export const LOREBOOK_CHAPTERS: PublicChapter[] = [
 
 export const LOREBOOK_TIMELINE: PublicMilestone[] = [
   {
+    id: 'soulcast-ai',
+    title: 'Soulcast AI',
+    summary: 'An early ChatGPT experiment in journaling, storytelling, and reflection. The April blueprint imagined a searchable record of meaningful moments, with space for private reflection.',
+    monthLabel: 'April 2025',
+    significance: 5,
+  },
+  {
+    id: 'autobiography-draft',
+    title: 'The First Autobiography Draft',
+    summary: 'The autobiography draft that helped inspire Lorekeeper was created on May 6, 2025.',
+    monthLabel: 'May 2025',
+    significance: 4,
+  },
+  {
     id: 'created',
-    title: 'LoreBook Created',
-    summary: 'Development begins — an AI built to understand lives, stories, memories, and meaning.',
-    monthLabel: 'January 2025',
+    title: 'Lorekeeper Takes Shape',
+    summary: 'The first recorded commit establishes an AI-powered journaling platform. The project eventually becomes LoreBook.',
+    monthLabel: 'November 2025',
     significance: 5,
   },
   {
     id: 'memory',
-    title: 'Memory Foundations Pipeline',
-    summary: 'Ingestion pipeline and semantic retrieval establish the continuity loop.',
-    monthLabel: 'March 2025',
+    title: 'Chapters and Semantic Search',
+    summary: 'Early commits add a chapter timeline, semantic search, and reflection.',
+    monthLabel: 'November 2025',
     significance: 4,
   },
   {
     id: 'entities',
-    title: 'Entity Linking Released',
-    summary: 'People, places, and projects resolve across conversations.',
-    monthLabel: 'June 2025',
+    title: 'People and Places Tracking',
+    summary: 'The journal starts tracking recurring people and places.',
+    monthLabel: 'November 2025',
     significance: 3,
-  },
-  {
-    id: 'identity',
-    title: 'Identity Integrity System',
-    summary: 'Collision detection and truth states prevent silent identity merges.',
-    monthLabel: 'October 2025',
-    significance: 5,
   },
   {
     id: 'provenance',

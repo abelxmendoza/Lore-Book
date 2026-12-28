@@ -3,6 +3,8 @@
 import { useNavigate } from 'react-router-dom';
 import { LandingHeader } from '../components/landing/LandingHeader';
 import { LandingFooter } from '../components/landing/LandingFooter';
+import { LandingAtmosphere3D } from '../components/landing/LandingAtmosphere3D';
+import { TiltCard3D } from '../components/landing/TiltCard3D';
 import { CTASection } from '../components/landing/CTASection';
 import {
   Brain,
@@ -73,14 +75,14 @@ const FeatureRow = ({
 
     {/* Visual side */}
     <div className="flex-1 w-full">
-      <div className={`rounded-2xl border border-border/60 bg-gradient-to-br ${accentColor} bg-black/40 backdrop-blur-sm p-6 sm:p-8`}>
+      <TiltCard3D maxTilt={3.5} className={`rounded-2xl border border-purple-400/25 bg-gradient-to-br ${accentColor} bg-[#0d0619]/90 backdrop-blur-md p-6 sm:p-8 shadow-[0_24px_60px_rgba(0,0,0,0.5)]`}>
         {example && (
           <>
             <p className="text-xs font-semibold uppercase tracking-widest text-white/30 mb-4">What it looks like</p>
             <p className="text-white/80 text-sm leading-relaxed italic">"{example}"</p>
           </>
         )}
-      </div>
+      </TiltCard3D>
     </div>
   </div>
 );
@@ -91,10 +93,11 @@ export default function Features() {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-black via-purple-950 to-black">
+    <div className="relative min-h-screen bg-[#07040d] bg-[radial-gradient(ellipse_75%_40%_at_50%_0%,rgba(120,45,235,0.22),transparent_65%),radial-gradient(ellipse_60%_45%_at_85%_60%,rgba(34,211,238,0.08),transparent_60%)] overflow-x-clip">
+      <LandingAtmosphere3D />
       <LandingHeader />
 
-      <main className="pt-20">
+      <main className="relative z-10 pt-20">
 
         {/* ── HERO ── */}
         <section className="py-20 sm:py-28 px-4 sm:px-6 lg:px-8">
@@ -157,8 +160,8 @@ export default function Features() {
                   body: 'Every future conversation is informed by everything that came before. The AI already knows your history.',
                 },
               ].map(item => (
-                <div key={item.n} className="rounded-xl border border-border/60 bg-black/40 p-6">
-                  <div className="text-3xl font-bold text-primary mb-3">{item.n}</div>
+                <div key={item.n} className="rounded-2xl border border-purple-400/20 bg-gradient-to-b from-[#140a26]/85 to-[#090512]/90 backdrop-blur-md transition-all duration-300 hover:border-purple-400/45 p-6 motion-safe:hover:-translate-y-1">
+                  <div className="text-3xl font-bold bg-gradient-to-r from-purple-300 to-cyan-300 bg-clip-text text-transparent mb-3">{item.n}</div>
                   <h3 className="text-white font-semibold text-lg mb-2">{item.title}</h3>
                   <p className="text-white/60 text-sm leading-relaxed">{item.body}</p>
                 </div>

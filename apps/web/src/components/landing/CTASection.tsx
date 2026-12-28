@@ -30,7 +30,7 @@ export const CTASection = ({
   return (
     <section className="relative py-12 sm:py-16 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto text-center">
-        <div className="rounded-xl sm:rounded-2xl border border-border/60 bg-gradient-to-br from-purple-950/50 to-black/60 backdrop-blur-sm p-6 sm:p-8 md:p-12 shadow-neon">
+        <div className="relative overflow-hidden rounded-3xl border border-purple-400/30 bg-gradient-to-br from-[#1b0c36]/90 via-[#10071f]/92 to-[#07040d]/95 backdrop-blur-md p-8 sm:p-10 md:p-14 shadow-[0_28px_90px_rgba(0,0,0,0.65),0_0_70px_rgba(154,77,255,0.22)]">
           <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white mb-3 sm:mb-4 px-2 sm:px-0">{title}</h2>
           <p className="text-base sm:text-lg text-white/70 mb-6 sm:mb-8 max-w-2xl mx-auto px-2 sm:px-0">{description}</p>
           
