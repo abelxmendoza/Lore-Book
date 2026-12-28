@@ -3,6 +3,7 @@
  * product updates. Reappears whenever a newer product update ships.
  */
 import { useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Sparkles, X } from 'lucide-react';
 
 import { config } from '../config/env';
@@ -26,11 +27,28 @@ type NoticeState = {
   unseenIds: Set<string>;
 };
 
+/**
+ * Public pages a first-time visitor lands on. The welcome window must never
+ * cover these: the landing design is the first impression, and release notes
+ * mean nothing before someone has an account. The notice is not marked seen
+ * here, so it still greets the visitor once they enter the app.
+ */
+export const NOTICE_FREE_PUBLIC_PATHS = new Set([
+  '/',
+  '/features',
+  '/lore',
+  '/about',
+  '/investors',
+  '/pricing',
+  '/login',
+  '/auth/callback',
+  '/terms',
+  '/privacy',
+  '/privacy-policy',
+]);
+
 function readNoticeState(): NoticeState {
-  // Keep the update window from covering an AI's approval screen, and out of
-  // the public demo: visitors came to look around, not to read release notes.
-  const approving = typeof window !== 'undefined' && window.location.pathname === CONNECT_PATH;
-  if (!config.dev.showDevNotice || approving || isDemoRuntimeActive() || typeof localStorage === 'undefined') {
+  if (!config.dev.showDevNotice || typeof localStorage === 'undefined') {
     return { open: false, returning: false, unseenIds: new Set() };
   }
   return {
@@ -41,6 +59,7 @@ function readNoticeState(): NoticeState {
 }
 
 export function DevelopmentNotice() {
+  const { pathname } = useLocation();
   const [{ open, returning, unseenIds }, setState] = useState(readNoticeState);
 
   const handleDismiss = () => {
@@ -48,7 +67,20 @@ export function DevelopmentNotice() {
     setState((current) => ({ ...current, open: false }));
   };
 
-  if (!config.dev.showDevNotice || !open) return null;
+  // Route gate, evaluated on every navigation: keep the window off public
+  // landing pages, an AI's approval screen, and the public demo. Visitors
+  // came to look around, not to read release notes. Because `open` is not
+  // consumed here, entering the app still shows the welcome once.
+  const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  if (
+    !config.dev.showDevNotice ||
+    !open ||
+    NOTICE_FREE_PUBLIC_PATHS.has(normalizedPath) ||
+    normalizedPath === CONNECT_PATH ||
+    isDemoRuntimeActive()
+  ) {
+    return null;
+  }
 
   const title = returning ? "What's new in LoreBook" : 'Welcome to LoreBook';
   const lede =
