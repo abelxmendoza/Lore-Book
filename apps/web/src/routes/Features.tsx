@@ -6,6 +6,7 @@ import { LandingFooter } from '../components/landing/LandingFooter';
 import { LandingAtmosphere3D } from '../components/landing/LandingAtmosphere3D';
 import { TiltCard3D } from '../components/landing/TiltCard3D';
 import { CTASection } from '../components/landing/CTASection';
+import { IntegrationsSection } from '../components/landing/IntegrationsSection';
 import {
   Brain,
   BookOpen,
@@ -497,6 +498,9 @@ export default function Features() {
             </div>
           </div>
         </section>
+
+        {/* ── ALL CONNECTIONS & INTEGRATIONS ── */}
+        <IntegrationsSection variant="full" />
 
         {/* ── EVENT INTEGRATIONS: BUILT VS BUILDING ── */}
         <section className="py-16 px-4 sm:px-6 lg:px-8">

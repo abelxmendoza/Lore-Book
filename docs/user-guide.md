@@ -79,15 +79,14 @@ been run against a real export from that service, so preview carefully.
 | Event platforms (Ticketmaster/Live Nation, Eventbrite, Meetup, DICE, Partiful, Posh, Plots, Luma) | Confirmation email, ICS feed, paste/drop your event list (.csv/.json/.txt), or a guided read of your own signed-in account (credentials never asked, typed, stored, or filed) | Past events become attended dated stories, upcoming tickets/RSVPs become plans; order numbers, barcodes, seats, prices, payment details, and guest lists never become lore. No platform offers a fan my-tickets API except Luma/Partiful calendar feeds — Ticketmaster Discovery is enrichment only, Eventbrite/Meetup APIs are organizer/Pro — so this is honest fallback, never fake native sync. Detail: [guides/event-integrations.md](guides/event-integrations.md) | Built (#692); daily Luma iCal + Partiful ICS snapshot sync still building |
 | Any connected AI chat | Nothing to export | Notable life events you share are filed as story text the same session | Built |
 
-### Building (branch/PR, not on `main` yet — do not expect these in the app today)
+### Also built, new — untested against real exports (preview carefully)
+
+Calendar (.ics/Takeout, attendees/links/passcodes dropped), Photos metadata (metadata only, no face recognition, coordinates dropped), Notes/Docs (Markdown/text export), GitHub (export/pasted list, never a token), and Movie tickets (Fandango first, then AMC/Regal/Cinemark/Atom — confirmation-email/paste, attended only when confirmed, no consumer my-tickets API claimed) are built on `main` (#694, #699). The landing page and /features show the full grouped catalog with why/how/status per integration.
+
+### Building (not available today)
 
 | Source | What it will do | Status |
 | --- | --- | --- |
-| Movie tickets (Fandango, AMC Theatres, Regal, Cinemark, Atom Tickets) | Built: confirmation-email/paste import in Import Lore (Fandango first); no consumer my-tickets API claimed, native sync not built | Past screenings become attended dated stories only when confirmed (film + theatre + date), upcoming tickets become plans; order/confirmation codes, barcodes/QR, seat/row, prices, and payment details never become lore; credentials are never asked, typed, stored, or filed — no consumer my-tickets API is claimed for any of these sellers | Built (paste/email); native sync building |
-| Calendar (Google / Apple) | `.ics` / Takeout export clustered by month into dated stories; attendee emails, meeting links, and passcodes never become lore | Building — integrations slice A branch, pending merge |
-| Photos metadata (Apple / Google) | Metadata only from Takeout/privacy exports: image/video files never read or uploaded, no face recognition, precise coordinates dropped; photos cluster by month | Building — integrations slice A branch, pending merge |
-| Notes / Docs (Apple Notes / Notion / Obsidian / Google Docs) | Export .zip of Markdown/text/HTML notes; each note a dated story, attachments/config skipped unread | Building — integrations slice A branch, pending merge |
-| GitHub | Account data export or pasted repo/commit list — never a token (LoreBook never asks for, accepts, or stores GitHub tokens); repos/commits/PRs cluster by repo and month, code never imported | Building — integrations slice A branch, pending merge |
 
 ### Planned (roadmap only)
 

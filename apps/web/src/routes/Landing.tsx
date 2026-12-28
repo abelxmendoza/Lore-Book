@@ -7,6 +7,7 @@ import { HeroSection } from '../components/landing/HeroSection';
 import { WispSection } from '../components/landing/WispSection';
 import { TrailerSection } from '../components/landing/TrailerSection';
 import { LandingTabsSection } from '../components/landing/LandingTabsSection';
+import { IntegrationsSection } from '../components/landing/IntegrationsSection';
 import { CTASection } from '../components/landing/CTASection';
 import { FounderContact } from '../components/landing/FounderContact';
 
@@ -22,6 +23,8 @@ export default function Landing() {
         <TrailerSection />
 
         <WispSection />
+
+        <IntegrationsSection />
 
         <LandingTabsSection />
 
