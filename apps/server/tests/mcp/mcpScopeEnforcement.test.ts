@@ -73,7 +73,7 @@ async function listToolNames(ctx: McpAuthContext): Promise<string[]> {
 
 // Read tools: search/fetch are read-only aliases (ChatGPT deep research),
 // get_eras is the canonical life-chapters read. All need memory:read only.
-const READ_TOOLS = ['fetch', 'get_entity', 'get_eras', 'get_relationships', 'get_timeline', 'list_session_summaries', 'search', 'search_entities', 'search_memories'];
+const READ_TOOLS = ['fetch', 'get_entity', 'get_entity_references', 'get_eras', 'get_relationships', 'get_timeline', 'list_session_summaries', 'search', 'search_entities', 'search_memories'];
 
 describe('MCP scope enforcement — tool registration', () => {
   beforeEach(() => {
