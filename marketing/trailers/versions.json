@@ -223,7 +223,7 @@
     "title": "v5 · 80s app-usage film",
     "date": "2026-12-26",
     "length": "1:20",
-    "status": "live on landing page (PR #702)",
+    "status": "retired from landing (replaced by v6 on 2026-12-27)",
     "summary": "80-second film led by real app surfaces: Import, Timeline swimlanes, Characters, Connect AIs with audit log, Biography, Export & Privacy, then Jordan bookend and future-vision replica beats. Original score.",
     "keep": [
       "App-usage scenes show what LoreBook actually does",
@@ -293,7 +293,7 @@
     "title": "v6 · Claude · A day with Wisp",
     "date": "2026-12-27",
     "length": "1:09",
-    "status": "candidate, waiting for Abel's review",
+    "status": "live on landing page (PR #712)",
     "summary": "A tired evening journal entry typed to LoreBook. Wisp remembers a night like it from April, gives advice, and drafts a text to a friend. Ends on the timeline, a morning run, and the replica and robot as a labelled future vision. New film shots, two voices, new score.",
     "keep": [
       "Opens on a journal entry, not a question about a stranger",
