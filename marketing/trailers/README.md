@@ -16,6 +16,7 @@ Each iteration is made with a different AI model, so versions are named `vN-<mod
 | [v3-antigravity](v3-antigravity/) | Antigravity | candidate | Music-synced hybrid cinema + interactive LoreBook UI + procedural SFX |
 | [v4-fused-muse-codex](v4-fused-muse-codex/) | Codex + Muse | candidate in PR #700 | Codex v4 story film fused with Muse v1 card sweep, 1080p |
 | [v5-landing-80s](v5-landing-80s/) | Abel (PR #702) | live on landing page | 80s app-usage film, original score |
+| [v6-claude](v6-claude/) | Claude, film and sound from Suno | candidate | A journal entry about a hard day, and Wisp answers |
 
 ## Rebuild a generated version
 
@@ -24,6 +25,8 @@ bash marketing/trailers/v2-claude/source/build.sh <workDir> marketing/trailers/v
 ```
 
 Needs Node with Playwright (Chromium) and ffmpeg. Scenes are HTML/CSS in `source/trailer.html`; edit text or timing there.
+
+For v6: `bash marketing/trailers/v6-claude/source/build.sh <workDir> <out.mp4>` (also needs Python with numpy and scipy). All timing is in `source/timeline.js`.
 
 ## Adding a new iteration
 

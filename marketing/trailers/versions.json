@@ -287,5 +287,70 @@
         "LoreBook logo"
       ]
     ]
+  },
+  {
+    "id": "v6-claude",
+    "title": "v6 · Claude · A day with Wisp",
+    "date": "2026-12-27",
+    "length": "1:09",
+    "status": "candidate, waiting for Abel's review",
+    "summary": "A tired evening journal entry typed to LoreBook. Wisp remembers a night like it from April, gives advice, and drafts a text to a friend. Ends on the timeline, a morning run, and the replica and robot as a labelled future vision. New film shots, two voices, new score.",
+    "keep": [
+      "Opens on a journal entry, not a question about a stranger",
+      "One conversation that shows Wisp remembering",
+      "The replica and robot ending, now with the same lead",
+      "Works with the sound off"
+    ],
+    "drop": [
+      "Wisp looks slightly different in the closing v1 shot"
+    ],
+    "scenes": [
+      [
+        "0:00",
+        "Bedroom",
+        "10:47 pm, face lit by a phone"
+      ],
+      [
+        "0:03",
+        "Entry",
+        "The day, typed and spoken"
+      ],
+      [
+        "0:17",
+        "Wisp rises",
+        "First reply"
+      ],
+      [
+        "0:24",
+        "Remembers",
+        "Two April entries, advice, a draft to Marcus"
+      ],
+      [
+        "0:46",
+        "Timeline",
+        "Every day you write joins the story"
+      ],
+      [
+        "0:50",
+        "Morning",
+        "One life story. Every AI."
+      ],
+      [
+        "0:54",
+        "Replica",
+        "Someday, a self that remembers what you lived"
+      ],
+      [
+        "0:58",
+        "Robot",
+        "Someday, a body to carry it"
+      ],
+      [
+        "1:02",
+        "End",
+        "Wisp smiles, then the LoreBook logo"
+      ]
+    ],
+    "model": "Claude"
   }
 ]

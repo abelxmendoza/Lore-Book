@@ -1,0 +1,95 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>LoreBook trailer v6</title>
+<link rel="stylesheet" href="fonts.css"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#07040d}
+body{font-family:'Space Grotesk',sans-serif;color:#f6f3ff}
+.sc{position:absolute;inset:0;overflow:hidden;visibility:hidden}
+.film{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.shade{position:absolute;inset:0}
+.back{position:absolute;inset:-60px;background:url(stills/bed-back.jpg) center/cover;filter:blur(34px) brightness(.8) saturate(1.1)}
+.veil{position:absolute;inset:0;background:radial-gradient(ellipse 70% 60% at 50% 45%,rgba(20,10,38,.35),rgba(7,4,13,.86))}
+.clock{position:absolute;right:130px;top:120px;font-size:44px;font-weight:500;color:rgba(246,243,255,.86);text-align:right;text-shadow:0 2px 24px #000}
+.page{position:absolute;left:300px;top:150px;width:1320px}
+.page .day{font-size:34px;font-weight:500;color:#c9a7ff;margin-bottom:38px}
+.page p{font-size:70px;line-height:1.32;font-weight:500;letter-spacing:-.012em;margin-bottom:22px}
+.w{opacity:0}.ch{visibility:hidden}
+.caret{position:absolute;width:5px;height:70px;border-radius:3px;background:#b98cff;box-shadow:0 0 18px #9a4dff}
+.b{font-size:50px;line-height:1.34;padding:34px 42px;border-radius:30px;position:relative;width:fit-content}
+.user{margin-left:auto;background:linear-gradient(135deg,rgba(154,77,255,.42),rgba(255,255,255,.09) 75%);border:1.5px solid rgba(154,77,255,.42);box-shadow:0 14px 38px -18px rgba(154,77,255,.6)}
+.ai{border:2px solid transparent;background:linear-gradient(155deg,#1d1430,#140d22) padding-box,conic-gradient(from var(--n,0deg),#2e1065,#581c87 14%,#9a4dff 40%,#a855f7 48%,#3b0764 72%,#2e1065 86%,#7e22ce) border-box;box-shadow:0 0 14px rgba(154,77,255,.3),0 18px 44px -20px #000}
+.col{position:absolute;top:0;width:1180px}
+.row{display:flex;gap:26px;align-items:flex-start;margin-bottom:34px}
+.av{width:84px;height:84px;border-radius:50%;flex:none;border:2px solid rgba(154,77,255,.6);box-shadow:0 0 22px rgba(94,234,212,.35)}
+.draft{margin-top:0}.draft small{display:block;font-size:30px;color:#c9a7ff;margin-bottom:12px;font-weight:500}
+.send{display:inline-block;margin-top:22px;font-size:32px;font-weight:600;padding:12px 30px;border-radius:999px;background:#9a4dff;color:#fff}
+.old{position:absolute;left:1330px;width:500px;padding:32px 36px;border-radius:26px;background:linear-gradient(160deg,#241a14,#17101c);border:1.5px solid rgba(245,197,66,.45);box-shadow:0 0 34px rgba(245,197,66,.14)}
+.old small{display:block;font-size:30px;font-weight:600;color:#f5c542;margin-bottom:10px}.old p{font-size:38px;line-height:1.32}
+.cap{position:absolute;left:0;right:0;text-align:center;font-weight:600;letter-spacing:-.015em}
+.card{position:absolute;width:400px;height:350px;border-radius:26px;padding:30px 32px;background:linear-gradient(160deg,#1d1430,#120b1e);border:1.5px solid rgba(185,140,255,.3)}
+.card small{display:block;font-size:28px;font-weight:600;color:#c9a7ff;margin-bottom:12px}.card p{font-size:34px;line-height:1.3}
+.chip{position:absolute;left:32px;bottom:28px;font-size:26px;font-weight:600;padding:8px 18px;border-radius:999px;background:rgba(94,234,212,.14);color:#8ff0e0}
+.pan{position:absolute;right:120px;width:760px;padding:30px 36px;border-radius:26px;background:rgba(18,11,30,.86);border:1.5px solid rgba(255,255,255,.18);box-shadow:0 24px 60px -20px #000}
+.pan small{display:block;font-size:30px;font-weight:600;color:#ffd48a;margin-bottom:8px}.pan p{font-size:42px;line-height:1.3}
+.poem{position:absolute;left:0;right:0;bottom:150px;text-align:center;font-size:66px;font-weight:600;letter-spacing:-.015em;text-shadow:0 3px 34px #000,0 0 8px rgba(0,0,0,.6)}
+.fine{position:absolute;left:0;right:0;bottom:84px;text-align:center;font-size:36px;font-weight:500;color:rgba(246,243,255,.86);text-shadow:0 2px 16px #000}
+.low{background:linear-gradient(transparent 52%,rgba(7,4,13,.86))}
+</style></head><body>
+<div class="sc" id="bed"><img class="film"><div class="clock">10:47 pm</div></div>
+<div class="sc" id="entry"><div class="back"></div><div class="veil"></div><div class="page"><div class="day">Thursday, 10:47 pm</div></div><div class="caret"></div></div>
+<div class="sc" id="wisp"><img class="film"><div class="b ai" id="r1" style="position:absolute;left:1000px;top:300px;width:800px;font-size:54px"></div></div>
+<div class="sc" id="chat"><div class="back"></div><div class="veil"></div><div class="col"></div>
+ <div class="old" id="o1" style="top:270px"><small>April 14</small><p>Launch day. It went great. So why do I feel empty?</p></div>
+ <div class="old" id="o2" style="top:560px"><small>April 16</small><p>Ran by the river, then talked to Marcus for an hour. Lighter.</p></div></div>
+<div class="sc" id="days"><div class="back" style="filter:blur(40px) brightness(.3)"></div><div class="veil"></div><svg id="thread" width="1920" height="1080" style="position:absolute;inset:0"><path id="line" fill="none" stroke="rgba(185,140,255,.35)" stroke-width="3"/><path id="gold" fill="none" stroke="#f5c542" stroke-width="5" stroke-linecap="round" style="filter:drop-shadow(0 0 10px #f5c542)"/></svg><div id="cards"></div><div class="cap" id="dcap" style="top:860px;font-size:72px">Every day you write joins the story.</div></div>
+<div class="sc" id="morning"><img class="film"><div class="shade" style="background:linear-gradient(90deg,transparent 40%,rgba(7,4,13,.5))"></div>
+ <div class="pan" id="p1" style="top:250px"><small>Claude</small><p>Coffee with Marcus is on Saturday.</p></div><div class="pan" id="p2" style="top:500px"><small>ChatGPT</small><p>That demo took you three months.</p></div>
+ <div class="cap" id="mcap" style="left:auto;right:120px;width:760px;top:760px;font-size:62px;text-align:left;text-shadow:0 3px 30px #000">One life story. Every AI.</div></div>
+<div class="sc" id="replica"><img class="film"><div class="shade low"></div><div class="poem">Someday, a self that remembers what you lived.</div><div class="fine">A future vision. Only ever with your consent.</div></div>
+<div class="sc" id="robot"><img class="film"><div class="shade low"></div><div class="poem">Someday, a body to carry it.</div><div class="fine">A future vision. Only ever with your consent.</div></div>
+<div class="sc" id="wink"><img class="film"></div>
+<div class="sc" id="end"><div class="shade" style="background:radial-gradient(ellipse 55% 60% at 50% 40%,#2a1150,#07040d 75%)"></div><img src="lorebook-icon-512.png" id="logo" style="position:absolute;left:800px;top:130px;width:320px;border-radius:44px;box-shadow:0 0 120px rgba(154,77,255,.55)"><div class="cap" id="e1" style="top:492px;font-size:112px;font-weight:700">LoreBook</div><div class="cap" id="e2" style="top:660px;font-size:62px;font-weight:500">Write your day. Wisp remembers your life.</div><div class="cap" id="e3" style="top:780px;font-size:50px;color:#c9a7ff">lorebookai.com</div><div class="cap" id="e4" style="top:985px;font-size:28px;font-weight:500;color:rgba(246,243,255,.55)">All people and events are fictional</div></div>
+<script src="timeline.js"></script><script>
+const $=s=>document.querySelector(s),cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),ez=x=>1-Math.pow(1-cl(x),3),io=x=>{x=cl(x);return x*x*(3-2*x)};
+const up=(e,t,at,d=.55,y=30)=>{const k=ez((t-at)/d);e.style.opacity=k;e.style.transform=`translateY(${(1-k)*y}px)`};
+// journal entry, typed in time with the voice
+const E=[[4.0,4.75,'Long day.'],[5.95,7.1,'The big demo went well.'],[7.9,10.15,'Everyone clapped, and I drove home feeling flat.'],[11.5,12.35,'Skipped my run again.'],[13.3,14.75,'Marcus called, and I let it ring.'],[15.55,16.75,'Not sure why I keep doing that.']];
+const chars=[];for(const[a,b,s]of E){const p=document.createElement('p');s.split(' ').forEach((w,wi,ws)=>{const n=document.createElement('span');n.style.whiteSpace='nowrap';for(const c of w){const q=document.createElement('span');q.className='ch';q.textContent=c;n.append(q);chars.push({q})}p.append(n);if(wi<ws.length-1)p.append(' ')});const m=chars.filter(c=>c.at==null);m.forEach((c,i)=>c.at=a+(b-a)*i/m.length);$('.page').append(p)}
+window.KEYS=chars.filter((c,i)=>i%2==0).map(c=>c.at);
+// words that appear as Wisp says them
+function words(el,parts){const out=[];for(const[a,b,s]of parts){const ws=s.split(' ');ws.forEach((w,i)=>{const n=document.createElement('span');n.className='w';n.textContent=w+' ';el.append(n);out.push({n,at:a+(b-a)*i/ws.length})})}return t=>out.forEach(o=>o.n.style.opacity=ez((t-o.at)/.22))}
+const upd=[];upd.push(words($('#r1'),[[19.25,20.85,'You worked three months for that demo.'],[21.8,22.3,'Let it count,'],[22.9,24.2,'even if tonight feels flat.']]));
+const items=[];function row(at,kind,build){const r=document.createElement('div');r.className='row';if(kind=='ai'){const i=new Image;i.src='stills/wisp-avatar.png';i.className='av';r.append(i)}const b=document.createElement('div');b.className='b '+kind;build(b);r.append(b);$('.col').append(r);items.push({r,at})}
+row(0,'user',b=>{b.style.maxWidth='980px';b.textContent='Long day. The big demo went well. Everyone clapped, and I drove home feeling flat…'});
+row(0,'ai',b=>upd.push(words(b,[[19.25,20.85,'You worked three months for that demo.'],[21.8,22.3,'Let it count,'],[22.9,24.2,'even if tonight feels flat.']])));
+row(24.45,'ai',b=>upd.push(words(b,[[24.55,26.4,'You felt this way after the spring launch, too.'],[27.3,28.5,'What helped then was a run,'],[29.3,30.3,'and talking to Marcus.']])));
+row(31.2,'ai',b=>upd.push(words(b,[[31.6,32.4,'Text him tonight.'],[33.4,34.1,'Keep it light.'],[34.7,36.0,'Then run before work tomorrow.'],[36.75,37.8,'Want me to draft the text?']])));
+row(38.5,'user',b=>upd.push(words(b,[[38.7,39.6,'Yeah. Keep it short.']])));
+row(40.0,'ai',b=>{b.classList.add('draft');b.innerHTML='<small>Draft to Marcus</small>';const p=document.createElement('p');b.append(p);upd.push(words(p,[[40.2,41.2,'Sorry I missed you. Good day, weird mood. Coffee Saturday?']]));const s=document.createElement('div');s.className='send';s.textContent='Send';b.append(s);upd.push(t=>{s.style.transform=`scale(${1-.08*Math.exp(-Math.pow((t-42.75)/.09,2))})`;if(t>42.85){s.textContent='Sent';s.style.background='rgba(94,234,212,.18)';s.style.color='#8ff0e0'}else{s.textContent='Send';s.style.background='#9a4dff';s.style.color='#fff'}})});
+row(43.15,'user',b=>b.textContent='Sent.');row(44.3,'ai',b=>b.textContent='Noted.');
+// timeline
+const D=[['April 14','Launch day. Why do I feel empty?'],['April 16','A run, then an hour with Marcus.','Marcus'],['August 2','Said yes to the big demo.'],['Tonight','The demo went well. I felt flat. Then I texted him.','Marcus']];
+const cards=D.map(([d,p,c],i)=>{const e=document.createElement('div');e.className='card';e.innerHTML=`<small>${d}</small><p>${p}</p>${c?`<span class="chip">${c}</span>`:''}`;e.style.left=(80+i*453)+'px';e.style.top='360px';$('#cards').append(e);return e});
+cards[3].style.borderColor='rgba(245,197,66,.8)';cards[3].style.boxShadow='0 0 60px rgba(245,197,66,.28)';
+$('#line').setAttribute('d','M0 760H1920');$('#gold').setAttribute('d','M733 356C860 190 1420 190 1640 356');
+const L=$('#gold').getTotalLength();$('#gold').style.strokeDasharray=L;
+const films={bed:['bedroom',1],wisp:['wisp',1],morning:['morning',1],replica:['replica',1],robot:['robot',1],wink:['wink',1]},cache={};
+async function film(id,t){const im=$('#'+id+' img.film'),[n]=films[id],c=window.CLIPS[n];const f=c?Math.min(c-1,Math.max(0,Math.floor(t*30))):0;const src=c?`${window.FRAMES}/${n}/${String(f+1).padStart(4,'0')}.jpg`:`stills/still-${n}.jpg`;if(im.dataset.s!==src){im.dataset.s=src;im.src=src;await im.decode()}if(!c)im.style.transform=`scale(${1.03+t*.012})`}
+window.CLIPS={};
+window.seek=async t=>{for(const[id,[a,b]]of Object.entries(T.scenes)){const e=$('#'+id),on=t>=a&&t<b;e.style.visibility=on?'visible':'hidden';if(!on)continue;e.style.opacity=a?io((t-a)/.38):io(t/.7);if(films[id])await film(id,t-a)}
+ up($('.clock'),t,1.1);
+ let last=null;for(const c of chars){const v=t>=c.at;c.q.style.visibility=v?'visible':'hidden';if(v)last=c}
+ const car=$('.caret'),r=(last||chars[0]).q.getBoundingClientRect();car.style.left=(last?r.right+5:r.left)+'px';car.style.top=(r.top+12)+'px';const idle=!last||t-last.at>.25;car.style.opacity=idle&&(t%1.0)>.55?0:1;
+ const lift=io((t-16.95)/.4);$('.page').style.transform=`translateY(${-lift*70}px)`;$('.page').style.opacity=1-lift;if(lift)car.style.opacity=0;
+ up($('#r1'),t,18.95);$('#r1').style.setProperty('--n',t*90+'deg');upd.forEach(f=>f(t));
+ // conversation scroll
+ const btm=i=>items[i].r.offsetTop+items[i].r.offsetHeight;let y=btm(1);items.forEach((it,i)=>{if(it.at){y+=(btm(i)-btm(i-1))*io((t-it.at+.1)/.6);up(it.r,t,it.at)}});
+ const col=$('.col'),sh=io((t-24.9)/.7)*(1-io((t-31.35)/.7));col.style.left=(370-sh*290)+'px';col.style.opacity=io((t-24.4)/.3);col.style.transform=`translateY(${900-Math.max(y,0)}px)`;document.querySelectorAll('.ai').forEach(e=>e.style.setProperty('--n',t*90+'deg'));
+ [['#o1',25.6],['#o2',28.0]].forEach(([s,a])=>{const k=ez((t-a)/.7),o=1-io((t-31.0)/.45),e=$(s);e.style.opacity=k*o;e.style.transform=`translateX(${(1-k)*90}px)`});
+ // timeline
+ const z=t-T.scenes.days[0];cards.forEach((e,i)=>{if(i<3){up(e,z,.15+i*.12);return}const k=io((z-.55)/.95);e.style.opacity=cl(k*4);e.style.transform=`translate(${(1-k)*-680}px,${(1-k)*-40-Math.sin(k*Math.PI)*70}px) scale(${1+(1-k)*1.1})`;e.style.zIndex=5});
+ $('#gold').style.strokeDashoffset=L*(1-io((z-1.55)/.9));$('#line').style.opacity=ez(z/.6);up($('#dcap'),z,1.7);
+ up($('#p1'),t,50.8);up($('#p2'),t,51.4);up($('#mcap'),t,52.1);
+ for(const s of['replica','robot']){const a=T.scenes[s][0];up($('#'+s+' .poem'),t,a+.6,.8);const f=$('#'+s+' .fine');f.style.opacity=ez((t-a-1.1)/.6)}
+ const n=t-T.scenes.end[0];up($('#logo'),n,.1,.8);up($('#e1'),n,.35);up($('#e2'),n,.75);up($('#e3'),n,1.15);up($('#e4'),n,1.4);
+};
+</script></body></html>
