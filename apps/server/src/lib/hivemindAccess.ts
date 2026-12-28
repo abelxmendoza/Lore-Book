@@ -49,10 +49,13 @@ export function canUseHivemind(params: {
   const level = params.level ?? config.hivemindAccess ?? 'all';
   const consent = hivemindConsent(params.appMetadata);
   if (consent === 'opted_out') return false; // revocation beats every grant
+  // A server-set grant (beta/paid) is explicit enablement for that single
+  // account: it bypasses the role-eligibility level (a standard account
+  // granted at founder level is admitted) until revoked above.
+  if (hasHivemindGrant(params.appMetadata)) return true;
   const allowed = ROLES_BY_LEVEL[level] ?? ROLES_BY_LEVEL.founder;
   const eligible = allowed === 'all' ? true : allowed.has(params.role);
   if (!eligible) return false;
-  // Opt-in for all users: eligibility alone is not consent. A server-set
-  // grant (beta/paid) counts as prior explicit enablement until revoked.
-  return consent === 'opted_in' || hasHivemindGrant(params.appMetadata);
+  // Opt-in for all users: eligibility alone is not consent.
+  return consent === 'opted_in';
 }

@@ -92,7 +92,13 @@ async function main() {
 
   const url = resolveHealthUrl(base);
   const origin = args.origin || process.env.HEALTH_ORIGIN;
-  const attempts = args.attempts || Number(process.env.HEALTH_ATTEMPTS) || 20;
+  // Floor the retry budget: a Railway restart/deploy blip can eat ~1 minute
+  // of probes (Health Monitor 2026-12-28 failed 3 attempts in 76s while the
+  // backend recovered on its own). Fewer than 6 attempts pages on transients
+  // instead of outages; a real outage still fails, just ~2 minutes later.
+  const MIN_ATTEMPTS = 6;
+  const requestedAttempts = args.attempts || Number(process.env.HEALTH_ATTEMPTS) || 20;
+  const attempts = Math.max(requestedAttempts, MIN_ATTEMPTS);
   const intervalMs = args.intervalMs || Number(process.env.HEALTH_INTERVAL_MS) || 10_000;
   const timeoutMs = args.timeoutMs || Number(process.env.HEALTH_TIMEOUT_MS) || 10_000;
 
