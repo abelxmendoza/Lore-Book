@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { readAgentSessionSummaries } from '../services/agentSessionSummaryReader';
 import { supabaseAdmin } from '../services/supabaseClient';
 
 import { auditMcpToolCall, hashMcpInput } from './mcpAuditService';
@@ -43,11 +44,5 @@ export async function mcpListSessionSummaries(ctx: McpAuthContext, limit: number
   if (!hasToolScopes(ctx, 'list_session_summaries')) {
     return { ok: false, reason: 'insufficient_scope' };
   }
-  const { data, error } = await supabaseAdmin.from('agent_session_summaries')
-    .select('idempotency_key,agent,source_ref,summary,created_at')
-    .eq('user_id', ctx.user.id)
-    .order('created_at', { ascending: false })
-    .order('idempotency_key')
-    .limit(limit);
-  return error ? { ok: false, reason: 'storage_failed' } : { ok: true, summaries: data };
+  return readAgentSessionSummaries(ctx.user.id, limit);
 }

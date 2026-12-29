@@ -16,6 +16,7 @@ const ChatDiagnostics = lazy(() => import('../routes/ChatDiagnostics'));
 // Lazy load user routes
 const Onboarding = lazy(() => import('../routes/Onboarding'));
 const AccountCenter = lazy(() => import('../routes/AccountCenter'));
+const MemorySource = lazy(() => import('../routes/MemorySource'));
 /* IntegrationSettingsPage preserved in tree; route redirects to Account Center. */
 const UpgradePage = lazy(() => import('./upgrade'));
 
@@ -246,6 +247,14 @@ export const Router = () => {
         element={
           <LazyRoute>
             <ProtectedRoute access="authenticated"><App defaultSurface="events" /></ProtectedRoute>
+          </LazyRoute>
+        }
+      />
+      <Route
+        path="/memories/:id"
+        element={
+          <LazyRoute>
+            <ProtectedRoute access="authenticated"><MemorySource /></ProtectedRoute>
           </LazyRoute>
         }
       />

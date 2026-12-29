@@ -7,6 +7,7 @@ import { Router } from 'express';
 
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { rateLimitMiddleware } from '../middleware/rateLimit';
+import { readAgentSessionSummaries } from '../services/agentSessionSummaryReader';
 import {
   AccountDataError,
   accountExportToCsv,
@@ -19,6 +20,19 @@ import { logSecurityEvent } from '../services/securityLog';
 import { supabaseAdmin } from '../services/supabaseClient';
 
 export const accountRouter = Router();
+
+// Explicitly requested in Settings → Integrations. Never accept a user ID
+// from the request, and prevent browser/proxy caching of private handoffs.
+accountRouter.get('/agent-handoffs', requireAuth, async (req: AuthenticatedRequest, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const result = await readAgentSessionSummaries(req.user!.id, 20);
+    if (!result.ok) return res.status(500).json({ error: 'Could not load agent handoffs.' });
+    return res.json({ summaries: result.summaries });
+  } catch {
+    return res.status(500).json({ error: 'Could not load agent handoffs.' });
+  }
+});
 
 const timelineRoot = path.resolve(process.cwd(), 'lorekeeper', 'timeline');
 const client = () => supabaseAdmin as unknown as AccountDataClient;

@@ -8,7 +8,10 @@ vi.mock('../../src/mcp/mcpAuditService', () => ({
 }));
 
 vi.mock('../../src/mcp/mcpDomainService', () => ({
-  mcpSearchMemories: vi.fn(async () => ({ ok: true, data: [] })),
+  mcpSearchMemories: vi.fn(async () => ({
+    ok: true,
+    data: { memories: [{ id: '123e4567-e89b-42d3-a456-426614174000', summary: 'Park with Alice' }] },
+  })),
   mcpSearchEntities: vi.fn(async () => ({ ok: true, data: [] })),
   mcpGetEntity: vi.fn(async () => ({ ok: true, data: { entity: null } })),
   mcpGetMemory: vi.fn(async () => ({
@@ -195,6 +198,25 @@ describe('MCP scope enforcement — session-token auth path', () => {
 });
 
 describe('MCP search/fetch aliases', () => {
+  it('returns the same private source URL for search and fetch', async () => {
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const server = createMcpServerForUser(ctxWithScopes(['memory:read']));
+    const client = new Client({ name: 'citation-test-client', version: '1.0.0' });
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    try {
+      const id = '123e4567-e89b-42d3-a456-426614174000';
+      const url = `https://lorebookai.com/memories/${id}`;
+      const search = await client.callTool({ name: 'search', arguments: { query: 'Alice' } });
+      const fetch = await client.callTool({ name: 'fetch', arguments: { id } });
+      expect(search.structuredContent).toEqual({ results: [{ id, title: 'Park with Alice', url }] });
+      expect(fetch.structuredContent).toMatchObject({ id, url, metadata: { kind: 'memory' } });
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it('fetch resolves a memory id returned by search', async () => {
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const server = createMcpServerForUser(ctxWithScopes(['memory:read']));

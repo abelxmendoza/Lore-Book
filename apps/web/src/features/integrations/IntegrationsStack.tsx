@@ -1,3 +1,4 @@
+import { AgentHandoffsPanel } from './AgentHandoffsPanel';
 import { ConnectAiGuide } from './ConnectAiGuide';
 import { ConnectedAppsPanel } from './ConnectedAppsPanel';
 import { GithubPanel } from './GithubPanel';
@@ -20,6 +21,7 @@ export function IntegrationsStack() {
   return (
     <div className="space-y-4">
       <ConnectedAppsPanel />
+      <AgentHandoffsPanel />
       <PrivacySimplePanel />
       <ConnectAiGuide />
       <XConnectionPanel />
