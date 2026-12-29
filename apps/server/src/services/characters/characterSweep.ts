@@ -382,7 +382,6 @@ function subtitleProposal(entity: SweepEntity): SweepProposal | null {
   } else if (subtitle && isSelfCard(entity) && SENSITIVE_SELF_SUBTITLE.test(subtitle)) {
     reason =
       'Your own card leads with sensitive, stale framing. That stays in your references — the headline should be neutral.';
-    confidence = 'review';
   }
   if (!reason) return null;
 
