@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildEntityReferences,
+  matchesNameBoundary,
   provenanceLabel,
   referencesVisibleToConnectedAi,
 } from './entityReferences';
@@ -93,6 +94,80 @@ describe('buildEntityReferences', () => {
     expect(result.emptyState).toContain('No references yet');
     expect(result.emptyState).toContain('journal entry');
     expect(result.dateRangeLabel).toBe('No dated references yet');
+  });
+
+  it('resolved occurrence clock wins: unresolved import row stays undated, canonical date beats journal date', () => {
+    const result = buildEntityReferences({
+      entity,
+      journalRows: [
+        {
+          id: 'imp',
+          content: 'Jamie mentioned in chat',
+          date: '2026-12-27',
+          source: 'import:chatgpt',
+          created_at: '2026-12-27T00:00:00Z',
+          resolvedOccurredAt: null,
+          occurrenceStatus: 'unresolved',
+        },
+        {
+          id: 'canon',
+          content: 'Jamie at the show',
+          date: '2026-12-27',
+          source: 'import:chatgpt',
+          resolvedOccurredAt: '2019-05-04',
+          occurrenceStatus: 'confirmed',
+        },
+      ],
+      sharedRefs: [
+        { entry_id: 'canon', summary: 'Jamie at the show', occurredAt: '2019-05-04', occurrenceStatus: 'confirmed' },
+      ],
+    });
+    expect(result.references[0].citationId).toBe('canon');
+    expect(result.references[0].occurredAt).toBe('2019-05-04');
+    expect(result.references[1].citationId).toBe('imp');
+    expect(result.references[1].occurredAt).toBeNull();
+    expect(result.references[1].dateLabel).toBe('Undated');
+    expect(result.lastMentionedAt).toBe('2019-05-04');
+  });
+
+  it('shared ref unresolved clock clears a recording-day journal date', () => {
+    const result = buildEntityReferences({
+      entity,
+      journalRows: [{ id: 's1', content: 'Jamie', date: '2026-12-27', source: 'chat' }],
+      sharedRefs: [{ entry_id: 's1', summary: 'Jamie', occurrenceStatus: 'unresolved' }],
+    });
+    expect(result.references[0].occurredAt).toBeNull();
+    expect(result.dateRangeLabel).toBe('No dated references yet');
+  });
+
+  it('boundary matching: Ann does not match Joanne or Annabelle', () => {
+    expect(matchesNameBoundary('Joanne and Annabelle went', 'Ann')).toBe(false);
+    expect(matchesNameBoundary('Ann, Joanne and Annabelle went', 'Ann')).toBe(true);
+    expect(matchesNameBoundary("Ann's book", 'Ann')).toBe(true);
+    const result = buildEntityReferences({
+      entity: { id: 'ann', name: 'Ann', type: 'person' },
+      journalRows: [{ id: 'r1', content: 'Ann met Joanne and Annabelle', date: '2023-01-01' }],
+      roster: [
+        { id: 'joanne', name: 'Joanne' },
+        { id: 'annabelle', name: 'Annabelle' },
+        { id: 'anna', name: 'Anna' },
+      ],
+    });
+    expect(result.relatedEntities.map((r) => r.id).sort()).toEqual(['annabelle', 'joanne']);
+  });
+
+  it('full counts and date range before response limit (>100 references)', () => {
+    const journalRows = Array.from({ length: 150 }, (_, i) => ({
+      id: `row-${i}`,
+      content: `Jamie story ${i}`,
+      date: `${2000 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}-15`,
+    }));
+    const result = buildEntityReferences({ entity, journalRows, limit: 10 });
+    expect(result.references).toHaveLength(10);
+    expect(result.mentionCount).toBe(150);
+    expect(result.firstMentionedAt).toBe('2000-01-15');
+    expect(result.lastMentionedAt).toBe('2012-06-15');
+    expect(result.dateRangeLabel).toBe('2000-01-15 → 2012-06-15');
   });
 
   it('archived entities are hidden from connected AIs, visible to owner', () => {

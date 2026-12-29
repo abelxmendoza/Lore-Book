@@ -35,6 +35,14 @@ export type ReferenceJournalRow = {
   metadata?: Record<string, unknown> | null;
   created_at?: string | null;
   tags?: string[] | null;
+  /**
+   * Resolved occurrence clock (resolveJournalEntryClocks). When present it
+   * wins over `date`: for chat/import rows `date` is recording time, and an
+   * unresolved occurrence must stay undated — never the import day.
+   * `undefined` means no resolver ran for this row.
+   */
+  resolvedOccurredAt?: string | null;
+  occurrenceStatus?: 'confirmed' | 'range' | 'unresolved';
 };
 
 export type ReferenceSharedRef = {
@@ -130,6 +138,11 @@ function validDate(value: string | null | undefined): string | null {
  * recording/import day and is deliberately NOT used here.
  */
 export function rowOccurredAt(row: ReferenceJournalRow): string | null {
+  // Resolved temporal clock wins: unresolved stays undated even when
+  // journal_entries.date holds the recording/import day, and a canonical
+  // occurrence date beats the raw journal date.
+  if (row.occurrenceStatus === 'unresolved') return null;
+  if (row.resolvedOccurredAt !== undefined) return validDate(row.resolvedOccurredAt);
   const meta = row.metadata ?? {};
   for (const key of ['occurredAt', 'occurred_at', 'event_date', 'eventDate']) {
     const value = meta[key];
@@ -139,6 +152,19 @@ export function rowOccurredAt(row: ReferenceJournalRow): string | null {
     }
   }
   return validDate(row.date);
+}
+
+/**
+ * Boundary-aware name match: "Ann" matches "Ann," / "Ann's" but never
+ * "Joanne" or "Annabelle". Substring matching attaches unrelated stories
+ * to an entity, so reference selection and co-mention detection both use
+ * this instead of includes/ilike alone.
+ */
+export function matchesNameBoundary(text: string, name: string): boolean {
+  const trimmed = name.trim();
+  if (!text || !trimmed) return false;
+  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu').test(text);
 }
 
 function excerptOf(row: ReferenceJournalRow): string {
@@ -186,7 +212,24 @@ export function buildEntityReferences(input: {
   // date only — unresolved occurrence stays undated, never import day.
   for (const ref of input.sharedRefs ?? []) {
     const key = ref.entry_id;
-    if (!key || byCitation.has(key)) continue;
+    if (!key) continue;
+    const existing = byCitation.get(key);
+    if (existing) {
+      // Preserve the identity loader's resolved occurrence clock: an
+      // unresolved shared ref clears a recording-day journal date, and a
+      // canonical occurredAt replaces it.
+      if (ref.occurrenceStatus === 'unresolved') {
+        existing.occurredAt = null;
+        existing.dateLabel = 'Undated';
+      } else {
+        const resolved = validDate(ref.occurredAt);
+        if (resolved) {
+          existing.occurredAt = resolved;
+          existing.dateLabel = resolved.slice(0, 10);
+        }
+      }
+      continue;
+    }
     const occurredAt =
       ref.occurrenceStatus === 'unresolved'
         ? null
@@ -232,14 +275,16 @@ export function buildEntityReferences(input: {
       sharedReferenceCount: 0,
     });
   }
-  const haystacks = references.map((r) => `${r.title} ${r.excerpt}`.toLowerCase());
+  const haystacks = references.map((r) => `${r.title} ${r.excerpt}`);
   for (const person of input.roster ?? []) {
     if (!person.id || person.id === input.entity.id) continue;
     const names = [person.name, ...(person.aliases ?? [])]
-      .map((n) => n?.trim().toLowerCase())
+      .map((n) => n?.trim())
       .filter((n): n is string => Boolean(n) && n.length >= 3);
     if (names.length === 0) continue;
-    const shared = haystacks.filter((h) => names.some((n) => h.includes(n))).length;
+    const shared = haystacks.filter((h) =>
+      names.some((n) => matchesNameBoundary(h, n)),
+    ).length;
     if (shared === 0) continue;
     const existing = related.get(person.id);
     if (existing) {

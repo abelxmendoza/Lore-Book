@@ -114,10 +114,20 @@ export type CharacterIdentity = {
 export async function loadCharacterIdentity(
   userId: string,
   characterId: string,
-  options: { refreshBlurb?: boolean; recomputeIdentityStrength?: boolean } = {},
+  options: {
+    refreshBlurb?: boolean;
+    recomputeIdentityStrength?: boolean;
+    /**
+     * Genuinely read-only: no primary-name/self-identity repairs, no alias
+     * persistence, no epithet generation, no blurb/strength writes. Required
+     * for read-scoped surfaces (e.g. MCP get_entity_references).
+     */
+    readOnly?: boolean;
+  } = {},
 ): Promise<CharacterIdentity | null> {
-  const refreshBlurb = options.refreshBlurb !== false;
-  const recomputeIdentityStrength = options.recomputeIdentityStrength !== false;
+  const readOnly = options.readOnly === true;
+  const refreshBlurb = !readOnly && options.refreshBlurb !== false;
+  const recomputeIdentityStrength = !readOnly && options.recomputeIdentityStrength !== false;
 
   const { data: character, error } = await supabaseAdmin
     .from('characters')
@@ -132,7 +142,9 @@ export async function loadCharacterIdentity(
   const { repairEpithetPrimaryNameIfNeeded, repairSelfIdentityPresentationIfNeeded } = await import(
     './epithetPrimaryNameRepair'
   );
-  const epithetRepair = await repairEpithetPrimaryNameIfNeeded(userId, character.id, {
+  const epithetRepair = readOnly
+    ? { repaired: false }
+    : await repairEpithetPrimaryNameIfNeeded(userId, character.id, {
     name: character.name,
     alias: character.alias,
     metadata: character.metadata as Record<string, unknown> | null,
@@ -153,7 +165,7 @@ export async function loadCharacterIdentity(
   const isSelfEarly = Boolean(
     earlyMeta.is_self || earlyMeta.is_user || /^me$/i.test(character.name),
   );
-  if (isSelfEarly) {
+  if (isSelfEarly && !readOnly) {
     const selfCleanup = await repairSelfIdentityPresentationIfNeeded(userId, character.id, {
       name: character.name,
       alias: character.alias,
@@ -173,7 +185,7 @@ export async function loadCharacterIdentity(
   // Suggest a story epithet when none exists yet (async — next open shows it).
   // Skip the protagonist: that card is identity, not a fantasy epithet.
   const { resolveStoredEpithet } = await import('../../utils/personNameEpithet');
-  if (!isSelfEarly && !resolveStoredEpithet(character.metadata as Record<string, unknown>)) {
+  if (!readOnly && !isSelfEarly && !resolveStoredEpithet(character.metadata as Record<string, unknown>)) {
     void import('./epithetGenerationService')
       .then(({ maybeGenerateCharacterEpithet }) =>
         maybeGenerateCharacterEpithet(userId, characterId),
@@ -193,7 +205,7 @@ export async function loadCharacterIdentity(
   const sanitizedAliases = filterValidAliases(character.name, character.alias ?? [], {
     otherCanonicalNames,
   });
-  if (JSON.stringify(sanitizedAliases) !== JSON.stringify(character.alias ?? [])) {
+  if (!readOnly && JSON.stringify(sanitizedAliases) !== JSON.stringify(character.alias ?? [])) {
     await supabaseAdmin
       .from('characters')
       .update({
@@ -371,6 +383,7 @@ export async function loadCharacterIdentity(
 
   let primary_organization: CharacterIdentity['primary_organization'] = null;
   try {
+    if (readOnly) throw new Error('read-only loader skips primary organization attach');
     const { organizationService } = await import('../organizationService');
     const preferred =
       (typeof metadata.primary_organization_id === 'string' && metadata.primary_organization_id) ||

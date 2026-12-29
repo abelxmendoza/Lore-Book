@@ -11,6 +11,7 @@ import { logger } from '../../logger';
 import { supabaseAdmin } from '../supabaseClient';
 import {
   buildEntityReferences,
+  matchesNameBoundary,
   type EntityReferencesResult,
   type ReferenceEntity,
   type ReferenceJournalRow,
@@ -149,6 +150,9 @@ export async function loadEntityReferences(
     const identity = await loadCharacterIdentity(userId, entityId, {
       refreshBlurb: false,
       recomputeIdentityStrength: false,
+      // References is a read path (REST + read-scoped MCP): the loader must
+      // not rename/repair/generate/persist anything on the way through.
+      readOnly: true,
     });
     if (identity) {
       sharedRefs = identity.shared_memories ?? [];
@@ -163,12 +167,14 @@ export async function loadEntityReferences(
       const entryIds = sharedRefs
         .map((ref) => ref.entry_id)
         .filter((id) => /^[0-9a-f-]{36}$/i.test(id));
-      if (entryIds.length > 0) {
+      // Hydrate every linked entry (chunked .in), never a truncated slice:
+      // counts/date ranges are computed over the complete set.
+      for (let i = 0; i < entryIds.length; i += 200) {
         const { data } = await supabaseAdmin
           .from('journal_entries')
           .select(JOURNAL_REFERENCE_COLS)
           .eq('user_id', userId)
-          .in('id', entryIds.slice(0, 200));
+          .in('id', entryIds.slice(i, i + 200));
         for (const row of (data ?? []) as ReferenceJournalRow[]) {
           journalRows.set(row.id, row);
         }
@@ -178,35 +184,118 @@ export async function loadEntityReferences(
     logger.warn({ err, entityId }, 'entity references identity load failed');
   }
 
+  // Linked character memories, paginated in full (the identity loader caps
+  // shared_memories at 50; reference totals must not inherit that cap).
+  // Read-only selects only.
+  try {
+    const linkedMemories: Array<{
+      id: string;
+      journal_entry_id: string;
+      created_at?: string | null;
+      summary?: string | null;
+    }> = [];
+    const PAGE = 1000;
+    for (let offset = 0; ; offset += PAGE) {
+      const { data, error } = await supabaseAdmin
+        .from('character_memories')
+        .select('id, journal_entry_id, created_at, summary')
+        .eq('character_id', entityId)
+        .order('created_at', { ascending: true })
+        .range(offset, offset + PAGE - 1);
+      if (error) throw error;
+      linkedMemories.push(...((data ?? []) as typeof linkedMemories));
+      if (!data || data.length < PAGE) break;
+    }
+    if (linkedMemories.length > 0) {
+      const { mapCharacterMemoriesToTemporalRefs } = await import(
+        '../temporal/journalMemoryTemporalLoader'
+      );
+      const temporalRefs = await mapCharacterMemoriesToTemporalRefs(userId, linkedMemories);
+      const known = new Set(sharedRefs.map((ref) => ref.entry_id));
+      for (const ref of temporalRefs) {
+        if (!known.has(ref.entry_id)) sharedRefs.push(ref);
+      }
+      const entryIds = temporalRefs
+        .map((ref) => ref.entry_id)
+        .filter((id) => /^[0-9a-f-]{36}$/i.test(id) && !journalRows.has(id));
+      for (let i = 0; i < entryIds.length; i += 200) {
+        const { data } = await supabaseAdmin
+          .from('journal_entries')
+          .select(JOURNAL_REFERENCE_COLS)
+          .eq('user_id', userId)
+          .in('id', entryIds.slice(i, i + 200));
+        for (const row of (data ?? []) as ReferenceJournalRow[]) {
+          journalRows.set(row.id, row);
+        }
+      }
+    }
+  } catch (err) {
+    logger.warn({ err, entityId }, 'entity references linked memories load failed');
+  }
+
   // Exact name/alias mentions in journal stories (all entity types).
   const mentionNames = [entity.name, ...(entity.aliases ?? [])]
     .map((n) => n?.trim())
     .filter((n): n is string => Boolean(n) && n.length >= 3)
     .slice(0, 6);
   for (const name of mentionNames) {
-    const { data, error } = await supabaseAdmin
-      .from('journal_entries')
-      .select(JOURNAL_REFERENCE_COLS)
-      .eq('user_id', userId)
-      .ilike('content', `%${name.replace(/[%_]/g, '')}%`)
-      .order('date', { ascending: true })
-      .limit(100);
-    if (error) {
-      logger.warn({ error, entityId }, 'entity references mention query failed');
-      continue;
-    }
-    for (const row of (data ?? []) as ReferenceJournalRow[]) {
-      if (!journalRows.has(row.id)) journalRows.set(row.id, row);
+    // Paginate the complete match set — totals/date ranges must reflect
+    // every reference, with the response limit applied only afterwards in
+    // buildEntityReferences. ilike is a prefilter; the boundary check is
+    // authoritative ("Ann" must not attach "Joanne"/"Annabelle" stories).
+    const PAGE = 1000;
+    for (let offset = 0; ; offset += PAGE) {
+      const { data, error } = await supabaseAdmin
+        .from('journal_entries')
+        .select(JOURNAL_REFERENCE_COLS)
+        .eq('user_id', userId)
+        .ilike('content', `%${name.replace(/[%_]/g, '')}%`)
+        .order('date', { ascending: true })
+        .range(offset, offset + PAGE - 1);
+      if (error) {
+        logger.warn({ error, entityId }, 'entity references mention query failed');
+        break;
+      }
+      for (const row of (data ?? []) as ReferenceJournalRow[]) {
+        if (journalRows.has(row.id)) continue;
+        const text = `${row.content ?? ''} ${row.summary ?? ''}`;
+        if (mentionNames.some((n) => matchesNameBoundary(text, n))) {
+          journalRows.set(row.id, row);
+        }
+      }
+      if (!data || data.length < PAGE) break;
     }
   }
 
+  // Resolved occurrence clocks for every hydrated row: occurred date wins,
+  // unresolved chat/import rows stay undated instead of showing import day.
+  try {
+    const { resolveJournalEntryClocks } = await import(
+      '../temporal/journalMemoryTemporalLoader'
+    );
+    const clocks = await resolveJournalEntryClocks(userId, [...journalRows.keys()]);
+    for (const [id, clock] of clocks) {
+      const row = journalRows.get(id);
+      if (!row) continue;
+      row.resolvedOccurredAt = clock.occurredAt;
+      row.occurrenceStatus = clock.occurrenceStatus;
+    }
+  } catch (err) {
+    logger.warn({ err, entityId }, 'entity references temporal resolve failed');
+  }
+
   // Roster for co-mention detection (exact names only, no guessed relations).
-  const { data: rosterRows } = await supabaseAdmin
-    .from('characters')
-    .select('id, name, alias')
-    .eq('user_id', userId)
-    .limit(500);
-  const roster = (rosterRows ?? []).map((row) => ({
+  const rosterRows: Array<{ id: string; name: string; alias: unknown }> = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data } = await supabaseAdmin
+      .from('characters')
+      .select('id, name, alias')
+      .eq('user_id', userId)
+      .range(offset, offset + 999);
+    rosterRows.push(...((data ?? []) as typeof rosterRows));
+    if (!data || data.length < 1000) break;
+  }
+  const roster = rosterRows.map((row) => ({
     id: row.id as string,
     name: row.name as string,
     aliases: Array.isArray(row.alias) ? (row.alias as string[]) : [],
