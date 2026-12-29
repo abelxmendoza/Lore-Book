@@ -25,7 +25,7 @@ describe('junk-entity guard — phrase fragments go to confirm queue', () => {
   });
 
   it('does not flag real people, including month names and noun surnames', () => {
-    for (const name of ['Luis Canul', 'Omid Amini', 'May', 'June Carter', 'Grace Hopper', 'AnySignal']) {
+    for (const name of ['Luis Canul', 'Omid Amini', 'May', 'June Carter', 'Grace Hopper', 'AnySignal', 'The Smith Family', 'The Goon Squad']) {
       expect(isJunkEntityName(name), name).toBe(false);
     }
   });

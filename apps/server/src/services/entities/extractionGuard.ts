@@ -50,6 +50,8 @@ const FRAGMENT_WORD = new Set([
   'with', 'my', 'our', 'his', 'their',
   // Month names are deliberately absent: May/June/August are people too.
   // "In December" is caught by the sentence-fragment pattern below.
+  // "The …" is deliberately not a fragment: The Smith Family / The
+  // Goon Squad are real group names the classifier types as such.
 ]);
 
 /** Job functions / departments — a name made only of these is a title span. */
@@ -136,7 +138,7 @@ export function junkEntityVerdict(name: string): JunkVerdict {
       reason: `"${trimmed}" is a pronoun/self-reference, not a separate person, place, or organization.`,
     };
   }
-  if (FRAGMENT_WORD.has(lower) || /^(In|On|At|The)\s+[A-Z]/.test(trimmed)) {
+  if (FRAGMENT_WORD.has(lower) || /^(In|On|At)\s+[A-Z]/.test(trimmed)) {
     return {
       isJunk: true,
       signal: 'junk:sentence_fragment',
