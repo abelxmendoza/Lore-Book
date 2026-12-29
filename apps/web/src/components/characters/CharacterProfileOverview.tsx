@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CalendarRange, Camera, Link2, MessageSquare, Users } from 'lucide-react';
 
 import { fetchJson } from '../../lib/api';
+import { EntityReferencesPanel } from './EntityReferencesPanel';
 import { isDemoRuntimeActive } from '../../lib/demoRuntime';
 import {
   buildCharacterProfileOverview,
@@ -272,6 +273,7 @@ export function CharacterProfileOverview({ character, onOpenTab }: Props) {
           </div>
           <Provenance>Media counts come from this card's photo/message gallery</Provenance>
         </Section>
+        <EntityReferencesPanel entityId={character.id} />
       </div>
     </div>
   );

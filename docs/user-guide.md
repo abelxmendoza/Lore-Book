@@ -106,6 +106,22 @@ reorder them — your version outranks the import. Contradictions between
 sources are preserved on both sides and flagged for the Memory Review
 Queue; review is fast and optional, and nothing is auto-overwritten.
 
+## References 👻
+
+Every entity card — person, place, organization, event — has a **References**
+panel: every story and memory that mentions or is attached to it, oldest
+first, with the date it happened (never the day you imported it) and where
+it came from (`import:chatgpt`, `import:email`, journal, uploaded document…)
+plus a citation id back to the original entry. You also see the mention
+count, first/last mention, related entities (relationship labels only when
+recorded — co-mention is labeled co-mentioned, never guessed), aliases and
+handles, and identity warnings that only ever ask you to confirm; nothing
+auto-merges. No mentions yet? The panel says "No references yet" and how
+references get created. Archived cards keep their references visible to you
+in-app so you can restore them, but connected AIs never see archived
+references. Connected AIs can call `get_entity_references` (read-only,
+audited) and must cite the citation id + provenance.
+
 ## Biography outputs
 
 From any compiled lorebook in your library (**Biography versions** on a

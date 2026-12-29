@@ -33,6 +33,7 @@ export const MCP_TOOL_REQUIRED_SCOPES: Record<string, readonly string[]> = {
   fetch: [MCP_SCOPE_READ],
   search_entities: [MCP_SCOPE_READ],
   get_entity: [MCP_SCOPE_READ],
+  get_entity_references: [MCP_SCOPE_READ],
   get_timeline: [MCP_SCOPE_READ],
   get_eras: [MCP_SCOPE_READ],
   get_relationships: [MCP_SCOPE_READ],

@@ -57,6 +57,7 @@ export function EntitySearchResultCard({
             {known ? 'Known' : 'Suggestion'}
           </span>
           <p className="text-[9px] text-white/35 mt-1">{matchLabel(result.matchKind)}</p>
+          <p className="text-[9px] text-white/35 mt-0.5">👻 References on profile</p>
         </div>
       </div>
     </button>

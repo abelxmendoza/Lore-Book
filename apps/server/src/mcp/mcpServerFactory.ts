@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import {
   mcpGetEntity,
+  mcpGetEntityReferences,
   mcpGetMemory,
   mcpGetEras,
   mcpGetRelationships,
@@ -175,6 +176,22 @@ export function createMcpServerForUser(
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async (args) => jsonText(await mcpGetEntity(ctx, args))
+  );
+
+  server.registerTool(
+    'get_entity_references',
+    {
+      title: 'Get entity references',
+      description:
+        'Every story/memory mentioning or attached to an entity, in chronology order with occurred dates (never import day) and provenance citations (import:chatgpt, import:email, journal, document_upload…). Includes mention count, first/last mention, related entities with recorded labels only, aliases/handles. Archived entities are hidden. Cite citationId + provenance in answers.',
+      inputSchema: {
+        id: z.string().min(1),
+        limit: z.number().int().min(1).max(100).optional(),
+        _version: z.string().optional(),
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    },
+    async (args) => jsonText(await mcpGetEntityReferences(ctx, args))
   );
 
   server.registerTool(

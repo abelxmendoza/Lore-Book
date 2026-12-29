@@ -433,4 +433,32 @@ async function ensureLocationExists(userId: string, name: string, context: strin
   }
 }
 
+/**
+ * GET /api/entities/:id/references
+ * References panel data: linked stories/memories in chronology order with
+ * occurred dates + provenance citations, mention count/range, related
+ * entities (recorded labels only), aliases/handles, identity warnings.
+ * Owner view includes archived entities so they can be restored in-app;
+ * connected AIs get the archived-hidden MCP surface instead.
+ */
+router.get(
+  '/:id/references',
+  requireAuth,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const entityId = String(req.params.id);
+    const limitRaw = parseInt(String(req.query.limit ?? '100'), 10);
+    const limit = Number.isFinite(limitRaw)
+      ? Math.min(Math.max(limitRaw, 1), 200)
+      : 100;
+    const { loadEntityReferences } = await import(
+      '../services/entities/entityReferencesService'
+    );
+    const result = await loadEntityReferences(req.user!.id, entityId, { limit });
+    if (!result) {
+      return res.status(404).json({ error: 'Entity not found' });
+    }
+    res.json({ success: true, ...result });
+  }),
+);
+
 export default router;
