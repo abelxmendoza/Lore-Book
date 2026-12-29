@@ -22,7 +22,7 @@ describe('normalize + hash', () => {
     expect(normalizeJournalContent('  Started a NEW job — at AnySignal!! ')).toBe(
       'started a new job at anysignal',
     );
-    expect(normalizeJournalContent('Tío Juan visited')).toBe('tio juan visited');
+    expect(normalizeJournalContent('Renée visited')).toBe('renee visited');
     expect(journalContentHash(FACT)).toBe(
       journalContentHash(FACT.toUpperCase().replace(/\./g, '...')),
     );
