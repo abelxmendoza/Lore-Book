@@ -10,6 +10,15 @@ export interface ExtractedEntity {
   memoryId: string;
   timestamp: string;
   userId?: string;
+  /**
+   * Extraction-guard disposition. 'confirm_queue' = phrase fragment
+   * ("Assembly Integration", "Me"): type is 'unknown', never 'person',
+   * and downstream must route it to the owner confirm queue instead
+   * of minting a card. Absent = 'accept'.
+   */
+  disposition?: 'accept' | 'confirm_queue';
+  /** Guard signal/reason when disposition is 'confirm_queue'. */
+  guardReason?: string;
 }
 
 export interface ResolvedEntity {

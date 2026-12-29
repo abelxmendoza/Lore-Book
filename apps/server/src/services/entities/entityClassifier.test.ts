@@ -33,3 +33,30 @@ describe('classifyEntity — employment organizations', () => {
     expect(classifyEntity('Rivian', 'I have a phone interview for Rivian tomorrow').type).toBe('ORGANIZATION');
   });
 });
+
+describe('classifyEntity — extraction guard (org typing + junk fragments)', () => {
+  it('types an employer as ORGANIZATION, never PERSON, on company context', () => {
+    for (const context of [
+      'I started a new job at AnySignal in November',
+      'I joined AnySignal in November',
+      'My employer is AnySignal',
+      'She suggested a studio near Torrance, close to AnySignal',
+    ]) {
+      expect(classifyEntity('AnySignal', context).type, context).not.toBe('PERSON');
+    }
+    expect(classifyEntity('AnySignal', 'I joined AnySignal in November').type).toBe('ORGANIZATION');
+    expect(classifyEntity('Darkstar Robotics', 'building Darkstar Robotics').type).toBe('ORGANIZATION');
+  });
+
+  it('does not mistype a brand-like employer as a place on locative context', () => {
+    expect(
+      classifyEntity('AnySignal', 'a studio near Torrance, close to AnySignal').type,
+    ).not.toBe('LOCATION');
+  });
+
+  it('keeps phrase fragments UNKNOWN so they reach the confirm queue, not people', () => {
+    for (const name of ['Assembly Integration', 'Technician Ego', 'Longest Distance', 'Me']) {
+      expect(classifyEntity(name, `${name} came up at work`).type, name).toBe('UNKNOWN');
+    }
+  });
+});
