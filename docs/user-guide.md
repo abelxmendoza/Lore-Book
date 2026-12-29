@@ -122,6 +122,17 @@ in-app so you can restore them, but connected AIs never see archived
 references. Connected AIs can call `get_entity_references` (read-only,
 audited) and must cite the citation id + provenance.
 
+## Character confirm queue 👻
+
+Wisp sweeps your character graph and proposes fixes as tap/swipe cards:
+an employer typed as a person, the same name duplicated as place +
+organization, junk entities extraction invented, relationship signals
+(blocked / one-night / ended — known lore that stays in your record but
+out of people-who-matter), and placeholder subtitles rewritten from
+references. Every card shows why, with evidence. Approve, reject, or edit
+— nothing changes until you tap, every decision is recorded, and undo
+restores the card exactly as it was. Archiving is never deleting.
+
 ## Biography outputs
 
 From any compiled lorebook in your library (**Biography versions** on a
