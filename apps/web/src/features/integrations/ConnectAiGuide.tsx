@@ -166,7 +166,8 @@ export function ConnectAiGuide() {
         <div className="min-w-0 flex-1">
           <h3 className="text-base font-semibold text-white">Connect an AI to your lore</h3>
           <p className="mt-1.5 text-sm leading-relaxed text-white/55">
-            Copy this address into any AI that supports MCP connectors, then approve the sign-in.
+            Connect the AI you use most. One connection is enough to search and use your
+            life memory. You can add other assistants whenever you want.
           </p>
 
           <div className="mt-3 flex items-center gap-2 rounded-lg border border-white/10 bg-black/30 px-3 py-2">
@@ -226,6 +227,19 @@ export function ConnectAiGuide() {
             <p className="mt-3 text-xs text-white/45">
               Once connected, the AI shows up under Connected AI apps on this page.
             </p>
+            <div className="mt-3 rounded-lg border border-white/10 bg-black/20 px-3 py-2.5">
+              <p className="text-sm font-medium text-white/75">Try your first recall</p>
+              <div className="mt-2 flex items-start gap-2">
+                <p className="min-w-0 flex-1 text-xs leading-relaxed text-white/65">
+                  Find a recent story in my LoreBook life history. Show its date and source,
+                  and tell me what is uncertain. Do not change my lore.
+                </p>
+                <CopyButton
+                  value="Find a recent story in my LoreBook life history. Show its date and source, and tell me what is uncertain. Do not change my lore."
+                  label="Copy life recall prompt"
+                />
+              </div>
+            </div>
           </div>
 
           <div className="mt-4 rounded-lg border border-white/10 bg-black/20 px-3 py-2.5">

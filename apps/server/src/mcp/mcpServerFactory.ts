@@ -91,7 +91,7 @@ export function createMcpServerForUser(
     'search',
     {
       title: 'Search lore',
-      description: 'Search the user\'s LoreBook memories. Returns result ids, titles, and URLs for fetch.',
+      description: 'Search the signed-in user\'s LoreBook life history for stories and events. Returns ids, titles, and private source URLs for fetch. Use when the user asks about their recorded life history.',
       inputSchema: { query: z.string().min(1) },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
@@ -142,7 +142,8 @@ export function createMcpServerForUser(
         id,
         title: String(entity?.name ?? 'LoreBook entry'),
         text: entity ? JSON.stringify(entity, null, 2) : 'No entry found for that id.',
-        url: `https://lorebookai.com/memories/${id}`,
+        // Entity IDs do not have a journal source page.
+        url: '',
         metadata: { source: 'lorebook', kind: entity ? 'entity' : 'not_found' },
       });
     }
