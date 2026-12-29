@@ -19,6 +19,8 @@ import { logger } from '../../logger';
 import { supabaseAdmin } from '../supabaseClient';
 import {
   buildSweepProposals,
+  summarizeSweepProposals,
+  type SweepSummary,
   MAX_SUBTITLE_LENGTH,
   RELATIONSHIP_SIGNALS,
   type RelationshipSignal,
@@ -390,6 +392,7 @@ interface RowSnapshot {
 
 interface DecisionRecord {
   decision: SweepDecision;
+  batch_id?: string;
   decided_at: string;
   kind: string;
   entity_id: string;
@@ -505,31 +508,21 @@ function validateEditedValue(
  * regenerated from current data and matched by id; unknown or already-
  * decided ids mutate nothing.
  */
-export async function decideSweepProposal(
+async function applySweepDecision(
   userId: string,
-  proposalId: string,
+  rows: SweepRow[],
+  proposal: SweepProposal,
   decision: SweepDecision,
   editedValue?: string,
+  batchId?: string,
 ): Promise<SweepDecisionResult> {
-  const rows = await loadRowsWithEvidence(userId);
+  const proposalId = proposal.id;
   const byId = new Map(rows.map((row) => [row.id, row]));
-
-  if (decidedProposalIds(rows).has(proposalId)) {
-    return { proposalId, decision, applied: false, reason: 'already_decided' };
-  }
-  const proposal = buildSweepProposals(rows.map((row) => row.entity)).find(
-    (candidate) => candidate.id === proposalId,
-  );
-  if (!proposal) {
-    return { proposalId, decision, applied: false, reason: 'not_found' };
-  }
   const primary = byId.get(proposal.entityId);
   if (!primary) {
     return { proposalId, decision, applied: false, reason: 'not_found' };
   }
-
   const edited = validateEditedValue(proposal, decision, editedValue);
-
   const keeper =
     proposal.action.type === 'merge_duplicate'
       ? byId.get(proposal.action.keepEntityId)
@@ -537,9 +530,9 @@ export async function decideSweepProposal(
   if (proposal.action.type === 'merge_duplicate' && !keeper) {
     return { proposalId, decision, applied: false, reason: 'not_found' };
   }
-
   const record: DecisionRecord = {
     decision,
+    ...(batchId ? { batch_id: batchId } : {}),
     decided_at: new Date().toISOString(),
     kind: proposal.kind,
     entity_id: proposal.entityId,
@@ -549,19 +542,15 @@ export async function decideSweepProposal(
       ...(keeper ? { keeper: snapshotRow(keeper) } : {}),
     },
   };
-
   if (decision === 'reject') {
-    // Record only — no other field changes.
-    await updateRow(userId, primary, {
-      metadata: withDecision(primary.metadata, proposalId, record),
-    });
+    const metadata = withDecision(primary.metadata, proposalId, record);
+    await updateRow(userId, primary, { metadata });
+    primary.metadata = metadata;
     return { proposalId, decision, applied: true, proposal };
   }
-
   const action = proposal.action;
   let metadata = { ...primary.metadata };
   const patch: Parameters<typeof updateRow>[2] = { metadata };
-
   switch (action.type) {
     case 'retype':
       metadata = { ...metadata, entity_type: action.toType };
@@ -596,44 +585,98 @@ export async function decideSweepProposal(
     }
     case 'subtitle': {
       const subtitle = edited ?? action.subtitle;
-      metadata = {
-        ...metadata,
-        character_blurb: subtitle,
-        witty_tagline: subtitle,
-      };
+      metadata = { ...metadata, character_blurb: subtitle, witty_tagline: subtitle };
       break;
     }
   }
-
-  // Primary row first, decision record included in the same update: if
-  // the keeper alias transfer below fails, the snapshot needed to undo
-  // is already stored.
   patch.metadata = withDecision(metadata, proposalId, record);
   await updateRow(userId, primary, patch);
-
+  // Keep in-memory row current so a batch snapshot taken later in the
+  // same run includes this mutation (audit/undo correctness).
+  primary.metadata = patch.metadata;
+  if ('status' in patch) primary.status = patch.status ?? null;
+  if ('relationshipDepth' in patch) {
+    primary.relationshipDepth = patch.relationshipDepth ?? null;
+  }
   if (action.type === 'merge_duplicate' && keeper && action.transferAliases.length) {
     if (keeper.table === 'characters') {
       const merged = [...(keeper.alias ?? [])];
       for (const alias of action.transferAliases) {
-        if (!merged.some((a) => a.toLowerCase() === alias.toLowerCase())) {
-          merged.push(alias);
-        }
+        if (!merged.some((a) => a.toLowerCase() === alias.toLowerCase())) merged.push(alias);
       }
       await updateRow(userId, keeper, { alias: merged, metadata: keeper.metadata });
+      keeper.alias = merged;
     } else {
       const merged = asStringArray(keeper.metadata.aliases);
       for (const alias of action.transferAliases) {
-        if (!merged.some((a) => a.toLowerCase() === alias.toLowerCase())) {
-          merged.push(alias);
-        }
+        if (!merged.some((a) => a.toLowerCase() === alias.toLowerCase())) merged.push(alias);
       }
-      await updateRow(userId, keeper, {
-        metadata: { ...keeper.metadata, aliases: merged },
-      });
+      const keeperMetadata = { ...keeper.metadata, aliases: merged };
+      await updateRow(userId, keeper, { metadata: keeperMetadata });
+      keeper.metadata = keeperMetadata;
     }
   }
-
   return { proposalId, decision, applied: true, proposal };
+}
+
+export async function decideSweepProposal(
+  userId: string,
+  proposalId: string,
+  decision: SweepDecision,
+  editedValue?: string,
+): Promise<SweepDecisionResult> {
+  const rows = await loadRowsWithEvidence(userId);
+  if (decidedProposalIds(rows).has(proposalId)) {
+    return { proposalId, decision, applied: false, reason: 'already_decided' };
+  }
+  const proposal = buildSweepProposals(rows.map((row) => row.entity)).find(
+    (candidate) => candidate.id === proposalId,
+  );
+  if (!proposal) return { proposalId, decision, applied: false, reason: 'not_found' };
+  return applySweepDecision(userId, rows, proposal, decision, editedValue);
+}
+
+export interface SweepBatchResult {
+  batchId: string;
+  applied: string[];
+  skipped: Array<{ proposalId: string; reason: string }>;
+  /** What remains for manual review after the batch. */
+  remaining: SweepSummary;
+}
+
+/**
+ * One-tap bulk approve of STRUCTURAL fixes only. Proposals are
+ * regenerated server-side; only confidence:'high' (mechanical type /
+ * duplicate / fragment-syntax fixes) are applied. Relationship,
+ * importance, subtitle, and employer-evidence proposals are truth
+ * judgments — they always stay for the owner's manual confirm, grouped
+ * with evidence. Client sends no ids or payloads to trust.
+ */
+export async function decideSweepBatchObvious(
+  userId: string,
+): Promise<SweepBatchResult> {
+  const rows = await loadRowsWithEvidence(userId);
+  const decided = decidedProposalIds(rows);
+  const proposals = buildSweepProposals(rows.map((row) => row.entity)).filter(
+    (proposal) => !decided.has(proposal.id),
+  );
+  const batchId = `sweep-batch:${new Date().toISOString()}`;
+  const applied: string[] = [];
+  const skipped: SweepBatchResult['skipped'] = [];
+  for (const proposal of proposals.filter((p) => p.confidence === 'high')) {
+    try {
+      const result = await applySweepDecision(userId, rows, proposal, 'approve', undefined, batchId);
+      if (result.applied) applied.push(proposal.id);
+      else skipped.push({ proposalId: proposal.id, reason: result.reason ?? 'not_applied' });
+    } catch (err) {
+      logger.warn({ err, userId, proposalId: proposal.id }, 'character sweep batch item failed');
+      skipped.push({ proposalId: proposal.id, reason: 'error' });
+    }
+  }
+  const remaining = summarizeSweepProposals(
+    proposals.filter((p) => !applied.includes(p.id)),
+  );
+  return { batchId, applied, skipped, remaining };
 }
 
 // ---------------------------------------------------------------------------
@@ -734,4 +777,38 @@ export async function undoSweepDecision(
   }
 
   return { proposalId, undone: true };
+}
+
+export interface SweepBatchUndoResult {
+  batchId: string;
+  undone: string[];
+  failed: string[];
+}
+
+/** Undo every decision recorded under a batch id, newest first. */
+export async function undoSweepBatch(
+  userId: string,
+  batchId: string,
+): Promise<SweepBatchUndoResult> {
+  const rows = await loadSweepRows(userId);
+  const entries: Array<{ proposalId: string; decidedAt: string }> = [];
+  for (const row of rows) {
+    const decisions = row.metadata.sweep_decisions;
+    if (!decisions || typeof decisions !== 'object' || Array.isArray(decisions)) continue;
+    for (const [proposalId, raw] of Object.entries(decisions)) {
+      const record = raw as DecisionRecord;
+      if (record?.batch_id === batchId) {
+        entries.push({ proposalId, decidedAt: record.decided_at ?? '' });
+      }
+    }
+  }
+  entries.sort((a, b) => b.decidedAt.localeCompare(a.decidedAt));
+  const undone: string[] = [];
+  const failed: string[] = [];
+  for (const entry of entries) {
+    const result = await undoSweepDecision(userId, entry.proposalId);
+    if (result.undone) undone.push(entry.proposalId);
+    else failed.push(entry.proposalId);
+  }
+  return { batchId, undone, failed };
 }

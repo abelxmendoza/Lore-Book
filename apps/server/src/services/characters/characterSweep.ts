@@ -76,10 +76,19 @@ export type SweepAction =
   | { type: 'relationship_signal'; signal: RelationshipSignal }
   | { type: 'subtitle'; subtitle: string; previousSubtitle: string | null };
 
+export type SweepConfidence = 'high' | 'review';
+
 export interface SweepProposal {
   /** Deterministic: `sweep:<kind>:<entityId>:<target>`. */
   id: string;
   kind: SweepProposalKind;
+  /**
+   * 'high' = obvious fix, eligible for one-tap bulk approve.
+   * 'review' = ambiguous, stays a manual card. Assigned by the builder
+   * from the trigger evidence, never by the client.
+   */
+  confidence: SweepConfidence;
+  confidenceReason: string;
   entityId: string;
   entityName: string;
   /** Wisp 👻, plain language, one question the owner can answer in a tap. */
@@ -177,22 +186,25 @@ const FRIEND_FROM = /['’]s [Ff]riend from\b/;
 const POSSESSIVE = /^.+['’]s\s+\S/;
 const ALIAS_ONLY_JUNK = /^(in|on|the|at|and|of|a|an|to|from)$/i;
 
-function junkReason(entity: SweepEntity): string | null {
+function junkReason(
+  entity: SweepEntity,
+): { reason: string; confidence: SweepConfidence } | null {
   const name = entity.name.trim();
   if (!name || !/[a-z]/i.test(name)) {
-    return 'This card has no real name — it looks like an extraction fragment.';
+    return { reason: 'This card has no real name — it looks like an extraction fragment.', confidence: 'high' };
   }
   if (ALIAS_ONLY_JUNK.test(name)) {
-    return `"${name}" is a fragment word, not a person, place, or organization.`;
+    return { reason: `"${name}" is a fragment word, not a person, place, or organization.`, confidence: 'high' };
   }
   if (FRAGMENT_START.test(name)) {
-    return `"${name}" reads like the start of a sentence, not a name — likely an extraction fragment.`;
+    return { reason: `"${name}" reads like the start of a sentence, not a name — likely an extraction fragment.`, confidence: 'high' };
   }
   if (FRIEND_FROM.test(name)) {
-    return `"${name}" describes someone through somebody else instead of naming them.`;
+    return { reason: `"${name}" describes someone through somebody else instead of naming them.`, confidence: 'review' };
   }
   if (POSSESSIVE.test(name) && (entity.type === 'place' || entity.type === 'organization')) {
-    return `"${name}" is a possessive description, not a ${entity.type === 'place' ? 'place' : 'organization'} of its own.`;
+    // Possessive places can be real ("Mom's House") — manual review.
+    return { reason: `"${name}" is a possessive description, not a ${entity.type === 'place' ? 'place' : 'organization'} of its own.`, confidence: 'review' };
   }
   return null;
 }
@@ -360,6 +372,7 @@ function subtitleProposal(entity: SweepEntity): SweepProposal | null {
   const subtitle = entity.subtitle?.trim() ?? '';
   const mentions = entity.mentionCount ?? 0;
   let reason: string | null = null;
+  const confidence: SweepConfidence = 'review';
 
   if (subtitle && PLACEHOLDER_SUBTITLE.test(subtitle)) {
     reason =
@@ -369,6 +382,7 @@ function subtitleProposal(entity: SweepEntity): SweepProposal | null {
   } else if (subtitle && isSelfCard(entity) && SENSITIVE_SELF_SUBTITLE.test(subtitle)) {
     reason =
       'Your own card leads with sensitive, stale framing. That stays in your references — the headline should be neutral.';
+    confidence = 'review';
   }
   if (!reason) return null;
 
@@ -376,6 +390,9 @@ function subtitleProposal(entity: SweepEntity): SweepProposal | null {
   return {
     id: proposalId('subtitle', entity.id, 'subtitle'),
     kind: 'subtitle',
+    confidence,
+    confidenceReason:
+      'Subtitle wording is a truth/taste judgment — only you confirm it.',
     entityId: entity.id,
     entityName: entity.name,
     question: `👻 Give ${entity.name} this subtitle instead? You can edit it first.`,
@@ -450,6 +467,8 @@ function duplicateProposals(
       proposals.push({
         id: proposalId('merge_duplicate', duplicate.id, keeper.id),
         kind: 'merge_duplicate',
+        confidence: 'high',
+        confidenceReason: 'Mechanical: same normalized name filed under two types.',
         entityId: duplicate.id,
         entityName: duplicate.name,
         question: `👻 ${duplicate.name} exists twice — as a ${duplicate.type} and as an ${keeper.type === 'organization' ? 'organization' : keeper.type}. Keep the ${keeper.type} card and archive the ${duplicate.type} one?`,
@@ -502,10 +521,15 @@ export function buildSweepProposals(entities: SweepEntity[]): SweepProposal[] {
       proposals.push({
         id: proposalId('archive_junk', entity.id, 'archive'),
         kind: 'archive_junk',
+        confidence: junk.confidence,
+        confidenceReason:
+          junk.confidence === 'high'
+            ? 'Mechanical: fragment syntax, not a real name.'
+            : 'This could be a real person/place — your call.',
         entityId: entity.id,
         entityName: entity.name,
         question: `👻 Archive "${entity.name}"? It stays in your lore, just out of search and people lists.`,
-        reason: junk,
+        reason: junk.reason,
         action: { type: 'archive_junk', archiveEntityId: entity.id },
       });
       continue;
@@ -518,6 +542,10 @@ export function buildSweepProposals(entities: SweepEntity[]): SweepProposal[] {
         proposals.push({
           id: proposalId('retype', entity.id, 'organization'),
           kind: 'retype',
+          confidence: suffix ? 'high' : 'review',
+          confidenceReason: suffix
+            ? 'Mechanical: organization suffix on a person card.'
+            : 'Employer evidence is a truth judgment — only you confirm it.',
           entityId: entity.id,
           entityName: entity.name,
           question: `👻 ${entity.name} is filed as a person, but it looks like an organization. Retype it?`,
@@ -539,6 +567,9 @@ export function buildSweepProposals(entities: SweepEntity[]): SweepProposal[] {
         proposals.push({
           id: proposalId('relationship_signal', entity.id, signal),
           kind: 'relationship_signal',
+          confidence: 'review',
+          confidenceReason:
+            'Relationship/importance is your truth to confirm, never auto-applied.',
           entityId: entity.id,
           entityName: entity.name,
           question: question(entity.name),
@@ -564,4 +595,49 @@ export function buildSweepProposals(entities: SweepEntity[]): SweepProposal[] {
       a.entityName.localeCompare(b.entityName) ||
       a.id.localeCompare(b.id),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Bulk grouping
+// ---------------------------------------------------------------------------
+
+export interface SweepGroupSummary {
+  kind: SweepProposalKind;
+  total: number;
+  obvious: number;
+  review: number;
+}
+
+export interface SweepSummary {
+  total: number;
+  obvious: number;
+  review: number;
+  groups: SweepGroupSummary[];
+}
+
+/** Group proposals by kind + confidence for the bulk-approve summary. */
+export function summarizeSweepProposals(proposals: SweepProposal[]): SweepSummary {
+  const byKind = new Map<SweepProposalKind, SweepGroupSummary>();
+  let obvious = 0;
+  for (const proposal of proposals) {
+    const group =
+      byKind.get(proposal.kind) ??
+      { kind: proposal.kind, total: 0, obvious: 0, review: 0 };
+    group.total += 1;
+    if (proposal.confidence === 'high') {
+      group.obvious += 1;
+      obvious += 1;
+    } else {
+      group.review += 1;
+    }
+    byKind.set(proposal.kind, group);
+  }
+  return {
+    total: proposals.length,
+    obvious,
+    review: proposals.length - obvious,
+    groups: [...byKind.values()].sort(
+      (a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind],
+    ),
+  };
 }

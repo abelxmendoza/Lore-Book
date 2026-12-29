@@ -7,6 +7,8 @@ import {
   actionSummary,
   canUndo,
   decisionForKey,
+  groupSweepProposals,
+  summarizeSweep,
   isEditedValueValid,
   kindIconText,
   kindLabel,
@@ -145,5 +147,23 @@ describe('actionSummary', () => {
         proposal({ kind: 'relationship_signal', entityName: 'Ink', action: { type: 'relationship_signal', signal: 'blocked' } }),
       ),
     ).toBe('Mark Ink as blocked.');
+  });
+});
+
+describe('bulk grouping', () => {
+  it('counts structural vs your-call by kind', () => {
+    const proposals = [
+      proposal({ id: '1', kind: 'retype', confidence: 'high' }),
+      proposal({ id: '2', kind: 'retype', confidence: 'review' }),
+      proposal({ id: '3', kind: 'subtitle', confidence: 'review' }),
+    ];
+    expect(summarizeSweep(proposals)).toEqual({
+      total: 3, obvious: 1, review: 2,
+      groups: [
+        { kind: 'retype', total: 2, obvious: 1, review: 1 },
+        { kind: 'subtitle', total: 1, obvious: 0, review: 1 },
+      ],
+    });
+    expect(groupSweepProposals(proposals)[0].review.map((p) => p.id)).toEqual(['2']);
   });
 });

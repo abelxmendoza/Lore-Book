@@ -133,6 +133,14 @@ references. Every card shows why, with evidence. Approve, reject, or edit
 — nothing changes until you tap, every decision is recorded, and undo
 restores the card exactly as it was. Archiving is never deleting.
 
+When Wisp finds a lot, the queue groups them: **structural fixes**
+(mechanical wrong-type, duplicate, and fragment-junk cards) can be
+approved in one tap as a batch, with batch undo. **Truth judgments** —
+relationship/importance, subtitles, employer evidence — are never
+bulk-applied; Wisp doesn't know your life well enough for that. Those
+stay grouped by kind with evidence so you can confirm fast, and your
+decisions are recorded so decided cards don't resurface.
+
 ## Biography outputs
 
 From any compiled lorebook in your library (**Biography versions** on a
