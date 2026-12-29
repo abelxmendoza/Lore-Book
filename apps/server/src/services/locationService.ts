@@ -24,6 +24,7 @@ import {
   hasPlaceParticipation,
 } from './locations/placePresenceSemantics';
 import { ragPacketCacheService } from './ragPacketCacheService';
+import { isArchivedRecord } from './reviewableRecord';
 import { supabaseAdmin } from './supabaseClient';
 import { JOURNAL_COLS } from '../db/journalEntryColumns';
 import {
@@ -636,6 +637,9 @@ class LocationService {
 
     const visible = locations.filter((loc) => {
       const meta = (loc.metadata ?? {}) as Record<string, unknown>;
+      // Sweep-approved archives stamp metadata.archived/lifecycle_status;
+      // without this they stayed in Places after approval.
+      if (isArchivedRecord(meta)) return false;
       const status = String(meta.migration_status ?? '');
       if (['archived', 'moved', 'demoted', 'split'].includes(status)) return false;
       if (meta.place_book_visible === false) return false;

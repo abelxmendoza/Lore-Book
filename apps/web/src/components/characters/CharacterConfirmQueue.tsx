@@ -7,6 +7,12 @@ import {
   canUndo,
   decideSweepBatchObvious,
   decideSweepProposal,
+  fetchSweepHistory,
+  hasRepairableHistory,
+  mergeSweepHistory,
+  removeSweepHistoryEntry,
+  repairSweepReflections,
+  sweepHistoryLabel,
   groupSweepProposals,
   summarizeSweep,
   undoSweepBatch,
@@ -22,6 +28,7 @@ import {
   undoSweepDecision,
   type LastSweepDecision,
   type SweepDecision,
+  type SweepHistoryEntry,
   type SweepProposal,
 } from '../../lib/characterSweep';
 
@@ -46,6 +53,7 @@ export function CharacterConfirmQueue({ onDecided }: { onDecided?: () => void } 
   const [dragX, setDragX] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
   const [lastBatch, setLastBatch] = useState<{ batchId: string; count: number } | null>(null);
+  const [history, setHistory] = useState<SweepHistoryEntry[]>([]);
   const dragStartX = useRef<number | null>(null);
 
   useEffect(() => {
@@ -62,6 +70,15 @@ export function CharacterConfirmQueue({ onDecided }: { onDecided?: () => void } 
       .catch(() => {
         if (!cancelled) setLoadError(true);
       });
+    // History is undo support, not the queue itself — a failed
+    // history read must not blank the confirm cards.
+    fetchSweepHistory()
+      .then((res) => {
+        if (!cancelled && res?.history) {
+          setHistory((current) => mergeSweepHistory(current, res.history));
+        }
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -96,6 +113,7 @@ export function CharacterConfirmQueue({ onDecided }: { onDecided?: () => void } 
     setActionError(null);
     try {
       await undoSweepBatch(lastBatch.batchId);
+      setHistory((entries) => entries.filter((e) => e.batchId !== lastBatch.batchId));
       setLastBatch(null);
       setReloadKey((key) => key + 1);
       onDecided?.();
@@ -117,6 +135,20 @@ export function CharacterConfirmQueue({ onDecided }: { onDecided?: () => void } 
       try {
         await decideSweepProposal(current.id, decision, editedValue);
         setLastDecision({ proposal: current, decision, index, editedValue });
+        setHistory((entries) =>
+          mergeSweepHistory(entries, [
+            {
+              proposalId: current.id,
+              entityId: current.entityId,
+              entityName: current.entityName,
+              table: 'characters',
+              kind: current.kind,
+              decision,
+              decidedAt: new Date().toISOString(),
+              ...(editedValue ? { editedValue } : {}),
+            },
+          ]),
+        );
         setIndex(nextIndexAfterDecision(index, total));
         setEditing(false);
         setDragX(0);
@@ -137,6 +169,9 @@ export function CharacterConfirmQueue({ onDecided }: { onDecided?: () => void } 
     setActionError(null);
     try {
       await undoSweepDecision(lastDecision.proposal.id);
+      setHistory((entries) =>
+        removeSweepHistoryEntry(entries, lastDecision.proposal.id),
+      );
       setIndex(lastDecision.index);
       setLastDecision(null);
       setEditing(false);
@@ -147,6 +182,43 @@ export function CharacterConfirmQueue({ onDecided }: { onDecided?: () => void } 
       setBusy(false);
     }
   }, [busy, lastDecision, onDecided]);
+
+  const undoHistoryEntry = useCallback(
+    async (entry: SweepHistoryEntry) => {
+      if (busy) return;
+      setBusy(true);
+      setActionError(null);
+      try {
+        await undoSweepDecision(entry.proposalId);
+        setHistory((entries) => removeSweepHistoryEntry(entries, entry.proposalId));
+        setLastDecision((last) =>
+          last?.proposal.id === entry.proposalId ? null : last,
+        );
+        setReloadKey((key) => key + 1);
+        onDecided?.();
+      } catch {
+        setActionError('Undo did not go through — that decision still stands.');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, onDecided],
+  );
+
+  const repairReflections = useCallback(async () => {
+    if (busy) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      await repairSweepReflections();
+      setReloadKey((key) => key + 1);
+      onDecided?.();
+    } catch {
+      setActionError('List repair did not go through — your approvals still stand.');
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, onDecided]);
 
   const startEditing = (proposal: SweepProposal) => {
     setEditValue(proposal.editable?.value ?? '');
@@ -214,6 +286,48 @@ export function CharacterConfirmQueue({ onDecided }: { onDecided?: () => void } 
     </button>
   );
 
+  const historySection = history.length > 0 && (
+    <div className="mt-3 border-t border-border/30 pt-3" data-testid="sweep-decision-history">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-white/50">
+        Decision history 👻 — undo any of these, not just the last
+      </p>
+      <ul className="mt-1.5 space-y-1">
+        {history.slice(0, 20).map((entry) => (
+          <li
+            key={entry.proposalId}
+            className="flex items-center justify-between gap-2 text-xs text-white/60"
+          >
+            <span className="min-w-0 truncate">{sweepHistoryLabel(entry)}</span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void undoHistoryEntry(entry)}
+              className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md border border-border/40 px-2.5 text-xs text-white/70 hover:text-white disabled:opacity-40"
+            >
+              <Undo2 className="h-3.5 w-3.5" /> Undo
+            </button>
+          </li>
+        ))}
+      </ul>
+      {history.length > 20 && (
+        <p className="mt-1 text-[11px] text-white/40">
+          Showing the newest 20 of {history.length} decisions.
+        </p>
+      )}
+      {hasRepairableHistory(history) && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void repairReflections()}
+          className="mt-2 inline-flex min-h-9 items-center gap-1 rounded-md border border-border/40 px-2.5 text-xs text-white/70 hover:text-white disabled:opacity-40"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Make People / Groups / Places match my approvals
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <section
       data-testid="character-confirm-queue"
@@ -268,6 +382,7 @@ export function CharacterConfirmQueue({ onDecided }: { onDecided?: () => void } 
             </div>
           )}
           {undoButton && <div className="mt-3">{undoButton}</div>}
+          {historySection}
         </div>
       ) : (
         <>
@@ -472,6 +587,7 @@ export function CharacterConfirmQueue({ onDecided }: { onDecided?: () => void } 
             </p>
             {undoButton}
           </div>
+          {historySection}
         </>
       )}
     </section>

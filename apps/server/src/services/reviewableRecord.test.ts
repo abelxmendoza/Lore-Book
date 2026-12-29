@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { isExplicitlyUserConfirmed, isReviewPending } from './reviewableRecord';
+import {
+  isArchivedRecord,
+  isExplicitlyUserConfirmed,
+  isReviewPending,
+  isSoftArchived,
+} from './reviewableRecord';
 
 describe('reviewableRecord', () => {
   it('recognizes pending imported metadata', () => {
@@ -18,5 +23,15 @@ describe('reviewableRecord', () => {
 
     expect(isExplicitlyUserConfirmed(metadata)).toBe(true);
     expect(isReviewPending(metadata)).toBe(false);
+  });
+
+  it('recognizes sweep soft-archive flags on any table', () => {
+    expect(isSoftArchived({ archived: true })).toBe(true);
+    expect(isSoftArchived({ lifecycle_status: 'archived' })).toBe(true);
+    expect(isSoftArchived({ lifecycle_status: 'active' })).toBe(false);
+    expect(isArchivedRecord({}, 'archived')).toBe(true);
+    expect(isArchivedRecord({ archived: true }, 'active')).toBe(true);
+    expect(isArchivedRecord({}, 'active')).toBe(false);
+    expect(isArchivedRecord(null, null)).toBe(false);
   });
 });

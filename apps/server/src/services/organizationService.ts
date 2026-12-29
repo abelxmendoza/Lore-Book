@@ -21,6 +21,7 @@ import {
 
 import { groupAnalyticsService, type GroupAnalytics } from './groupAnalyticsService';
 import { BOOK_QUERY_SOURCE_ROW_CAP } from './query/bookQuerySourceCaps';
+import { isArchivedRecord } from './reviewableRecord';
 import { supabaseAdmin } from './supabaseClient';
 import { stitchedTimelineService } from './chronologyV2/stitchedTimelineService';
 
@@ -553,7 +554,14 @@ export class OrganizationService {
 
       if (error) throw error;
 
-      const organizationRows = ((orgs || []) as unknown) as Organization[];
+      // Sweep-approved archives stamp metadata.archived/lifecycle_status
+      // (organizations.status has no 'archived' value). Filtering only
+      // here — before the member fan-out and the list cache — is what
+      // keeps archived groups out of Groups and member tags, including
+      // approvals recorded before this filter existed.
+      const organizationRows = (((orgs || []) as unknown) as Organization[]).filter(
+        (org) => !isArchivedRecord(org.metadata, org.status),
+      );
       if (organizationRows.length === 0) {
         setOrgListCache(userId, []);
         return [];
@@ -2271,7 +2279,9 @@ export class OrganizationService {
 
       // getOrganizationsChunked → getOrganization also auto-links name-only rows.
       const orgs = await this.getOrganizationsChunked(userId, [...orgIds]);
-      return orgs.filter((o): o is Organization => o !== null);
+      return orgs.filter(
+        (o): o is Organization => o !== null && !isArchivedRecord(o.metadata, o.status),
+      );
     } catch (error) {
       logger.error({ error, userId, characterId, characterName }, 'Failed to get organizations by character');
       return [];
@@ -2335,7 +2345,12 @@ export class OrganizationService {
       const orgIds = [...new Set(rows.map(r => r.organization_id as string))];
       const orgs = await this.getOrganizationsChunked(userId, orgIds);
       const orgById = new Map(
-        orgs.filter((o): o is Organization => o !== null).map(o => [o.id, o])
+        orgs
+          .filter(
+            (o): o is Organization =>
+              o !== null && !isArchivedRecord(o.metadata, o.status),
+          )
+          .map(o => [o.id, o])
       );
 
       const result: Record<string, Array<{ id: string; name: string; group_type?: string }>> = {};
@@ -2386,23 +2401,26 @@ export class OrganizationService {
       const orgIds = [...new Set(memberships.map((m) => m.organization_id as string).filter(Boolean))];
       const { data: orgs, error: orgErr } = await supabaseAdmin
         .from('organizations')
-        .select('id, name, type, group_type, usage_count, status')
+        .select('id, name, type, group_type, usage_count, status, metadata')
         .eq('user_id', userId)
         .in('id', orgIds);
       if (orgErr) throw orgErr;
 
       const orgById = new Map(
-        (orgs ?? []).map((o) => [
-          o.id as string,
-          {
-            id: o.id as string,
-            name: String(o.name ?? ''),
-            type: String(o.type ?? ''),
-            group_type: String(o.group_type ?? o.type ?? ''),
-            usage_count: Number(o.usage_count ?? 0),
-            status: String(o.status ?? 'active'),
-          },
-        ]),
+        (orgs ?? [])
+          // Archived groups must not tag people cards (member tags).
+          .filter((o) => !isArchivedRecord(o.metadata, o.status as string | null))
+          .map((o) => [
+            o.id as string,
+            {
+              id: o.id as string,
+              name: String(o.name ?? ''),
+              type: String(o.type ?? ''),
+              group_type: String(o.group_type ?? o.type ?? ''),
+              usage_count: Number(o.usage_count ?? 0),
+              status: String(o.status ?? 'active'),
+            },
+          ]),
       );
 
       const score = (

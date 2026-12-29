@@ -311,3 +311,83 @@ export function undoSweepDecision(proposalId: string): Promise<SweepUndoResponse
     body: JSON.stringify({ proposalId }),
   });
 }
+
+// ---------------------------------------------------------------------------
+// Decision history — undo any past decision, not just the last one
+// ---------------------------------------------------------------------------
+
+export interface SweepHistoryEntry {
+  proposalId: string;
+  entityId: string;
+  entityName: string;
+  table: string;
+  kind: string;
+  decision: SweepDecision;
+  decidedAt: string;
+  batchId?: string;
+  editedValue?: string;
+}
+
+export interface SweepHistoryResponse {
+  success: boolean;
+  history: SweepHistoryEntry[];
+  count: number;
+}
+
+/** Newest first, one entry per proposal (server copy wins on ties). */
+export function mergeSweepHistory(
+  current: SweepHistoryEntry[],
+  incoming: SweepHistoryEntry[],
+): SweepHistoryEntry[] {
+  const byId = new Map<string, SweepHistoryEntry>();
+  for (const entry of current) byId.set(entry.proposalId, entry);
+  for (const entry of incoming) byId.set(entry.proposalId, entry);
+  return [...byId.values()].sort(
+    (a, b) =>
+      b.decidedAt.localeCompare(a.decidedAt) || a.proposalId.localeCompare(b.proposalId),
+  );
+}
+
+export function removeSweepHistoryEntry(
+  history: SweepHistoryEntry[],
+  proposalId: string,
+): SweepHistoryEntry[] {
+  return history.filter((entry) => entry.proposalId !== proposalId);
+}
+
+/** "Approved · Wrong type · Northwind Signal" for a history row. */
+export function sweepHistoryLabel(entry: SweepHistoryEntry): string {
+  const verb =
+    entry.decision === 'approve'
+      ? 'Approved'
+      : entry.decision === 'reject'
+        ? 'Rejected'
+        : 'Edited';
+  return `${verb} · ${kindLabel(entry.kind)} · ${entry.entityName}`;
+}
+
+/** True when history holds an approval whose list reflection can be repaired. */
+export function hasRepairableHistory(history: SweepHistoryEntry[]): boolean {
+  return history.some(
+    (entry) =>
+      entry.decision !== 'reject' &&
+      ['archive_junk', 'merge_duplicate', 'retype'].includes(entry.kind),
+  );
+}
+
+export function fetchSweepHistory(): Promise<SweepHistoryResponse> {
+  return fetchJson<SweepHistoryResponse>('/api/entities/sweep/history', undefined, {
+    cache: false,
+  });
+}
+
+export function repairSweepReflections(): Promise<{
+  success: boolean;
+  checked: number;
+  repaired: string[];
+}> {
+  return fetchJson('/api/entities/sweep/repair-reflections', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}

@@ -21,6 +21,7 @@ import {
   loadRosterCharacterEvidence,
 } from './characterEvidenceLoader';
 import { filterValidAliases } from './aliasConstraintService';
+import { effectiveCharacterStatus } from './characterLifecycle';
 import { supabaseAdmin } from '../supabaseClient';
 import { logger } from '../../logger';
 
@@ -602,7 +603,9 @@ export async function loadCharacterIdentity(
     species: character.species,
     archetype: character.archetype,
     role: character.role,
-    status: character.status || 'active',
+    // Effective, not raw: a sweep-approved archive/retype recorded only
+    // in metadata must not present as an active person in detail either.
+    status: effectiveCharacterStatus(character.status, metadata),
     first_appearance: character.first_appearance,
     summary: character.summary,
     witty_tagline: wittyTagline,

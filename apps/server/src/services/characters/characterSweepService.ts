@@ -14,11 +14,25 @@
  * in metadata.sweep_decisions[proposalId] so undoSweepDecision can
  * restore them exactly. Archiving is the strongest action taken here —
  * nothing is ever deleted.
+ *
+ * Reflection contract: an approval must change what the lists read, not
+ * just stamp sweep metadata. Retype creates/finds the organization row
+ * and marks the character `reclassified` (the canonical reclassify
+ * reflection); archive writes the soft-archive flags every list loader
+ * filters on (plus Places' migration/visibility flags for locations)
+ * and busts the organization list cache. Approvals recorded before
+ * this contract are reflected by the list loaders' metadata filters
+ * and by repairSweepReflections, which replays approved archive/retype
+ * decisions chronologically. Decision history is read back from the
+ * recorded decisions, so any past decision — not just the last — can
+ * be undone.
  */
 import { logger } from '../../logger';
 import { supabaseAdmin } from '../supabaseClient';
+import { isArchivedRecord } from '../reviewableRecord';
 import {
   buildSweepProposals,
+  normalizeSweepName,
   summarizeSweepProposals,
   type SweepSummary,
   MAX_SUBTITLE_LENGTH,
@@ -371,6 +385,12 @@ const SNAPSHOT_METADATA_KEYS = [
   'archived_reason',
   'relationship_signals',
   'relationship_depth',
+  'reclassified_from',
+  'reclassified_to',
+  'reclassified_at',
+  'reclassified_target_id',
+  'place_book_visible',
+  'migration_status',
   'character_blurb',
   'witty_tagline',
   'aliases',
@@ -398,6 +418,13 @@ interface DecisionRecord {
   entity_id: string;
   edited_value?: string;
   snapshot: { primary: RowSnapshot; keeper?: RowSnapshot };
+  /**
+   * Retype target organization. `created` = this decision (or its
+   * reflection repair) created the org row, so undo archives it
+   * (never deletes); a pre-existing org is left alone unless this
+   * decision un-archived it, in which case `snapshot` restores it.
+   */
+  target?: { entityId: string; created: boolean; snapshot?: RowSnapshot };
 }
 
 function snapshotRow(row: SweepRow): RowSnapshot {
@@ -449,6 +476,7 @@ async function updateRow(
 function archivedMetadata(
   metadata: Record<string, unknown>,
   reason: string,
+  table?: SweepTable,
 ): Record<string, unknown> {
   return {
     ...metadata,
@@ -456,7 +484,28 @@ function archivedMetadata(
     lifecycle_status: 'archived',
     archived_at: new Date().toISOString(),
     archived_reason: reason,
+    // Places list filters migration_status / place_book_visible, not
+    // the soft-archive flags alone — write its canonical hide too.
+    ...(table === 'locations'
+      ? { migration_status: 'archived', place_book_visible: false }
+      : {}),
   };
+}
+
+/**
+ * The Groups list is cached per user (30s TTL) and only the
+ * organization service's own mutations bust it. Sweep writes go
+ * straight to the tables, so bust it explicitly or an approved
+ * archive/retype keeps showing until the TTL expires. Best-effort:
+ * the list loaders' archived filter is the correctness floor.
+ */
+async function invalidateOrganizationListCache(userId: string): Promise<void> {
+  try {
+    const { organizationService } = await import('../organizationService');
+    organizationService.invalidateOrganizations(userId);
+  } catch (err) {
+    logger.warn({ err, userId }, 'character sweep org cache invalidation skipped');
+  }
 }
 
 function withDecision(
@@ -501,6 +550,72 @@ function validateEditedValue(
     );
   }
   return value;
+}
+
+interface RetypeTarget {
+  entityId: string;
+  created: boolean;
+  snapshot?: RowSnapshot;
+}
+
+/**
+ * Canonical retype reflection: the organization must exist as an
+ * organizations row (Groups reads that table — a metadata.entity_type
+ * stamp on the character row never showed there), through the
+ * organization service so dedupe-by-name and cache invalidation match
+ * every other reclassify path. A pre-existing archived org with this
+ * name is un-archived: the owner just approved it as an organization.
+ * Its prior state is snapshotted so undo can restore it exactly.
+ */
+async function ensureOrganizationForRetype(
+  userId: string,
+  rows: SweepRow[],
+  primary: SweepRow,
+): Promise<RetypeTarget> {
+  const { organizationService } = await import('../organizationService');
+  const org = await organizationService.createOrganization(userId, {
+    name: primary.name,
+    aliases: primary.alias ?? [],
+    description:
+      primary.entity.summary ?? `Retyped from character card: ${primary.name}`,
+    metadata: {
+      reclassified_from: 'character',
+      reclassified_from_character_id: primary.id,
+      reclassified_at: new Date().toISOString(),
+      sweep_retype: true,
+    },
+  });
+  const orgId = String(org.id);
+  const orgMetadata = (org.metadata ?? {}) as Record<string, unknown>;
+  // createOrganization dedupes by name: provenance naming this character
+  // means this retype line created the row; anything else pre-existed.
+  const created = orgMetadata.reclassified_from_character_id === primary.id;
+  const existingRow = rows.find((row) => row.table === 'organizations' && row.id === orgId);
+  let snapshot: RowSnapshot | undefined;
+  if (isArchivedRecord(orgMetadata, org.status)) {
+    const rowForSnapshot: SweepRow =
+      existingRow ??
+      ({
+        table: 'organizations',
+        id: orgId,
+        name: primary.name,
+        alias: null,
+        status: null,
+        relationshipDepth: null,
+        metadata: orgMetadata,
+        entity: primary.entity,
+      } satisfies SweepRow);
+    snapshot = snapshotRow(rowForSnapshot);
+    const unarchived = { ...orgMetadata };
+    delete unarchived.archived;
+    delete unarchived.lifecycle_status;
+    delete unarchived.archived_at;
+    delete unarchived.archived_reason;
+    await updateRow(userId, rowForSnapshot, { metadata: unarchived });
+    if (existingRow) existingRow.metadata = unarchived;
+  }
+  await invalidateOrganizationListCache(userId);
+  return { entityId: orgId, created, ...(snapshot ? { snapshot } : {}) };
 }
 
 /**
@@ -552,15 +667,31 @@ async function applySweepDecision(
   let metadata = { ...primary.metadata };
   const patch: Parameters<typeof updateRow>[2] = { metadata };
   switch (action.type) {
-    case 'retype':
-      metadata = { ...metadata, entity_type: action.toType };
+    case 'retype': {
+      // Create/find the organization FIRST: if that fails nothing has
+      // mutated and no decision is recorded. Then mark the character
+      // reclassified — the status People filters on. (Previously this
+      // only stamped metadata.entity_type, which no list reads, so the
+      // card stayed in People and never reached Groups.)
+      const target = await ensureOrganizationForRetype(userId, rows, primary);
+      record.target = target;
+      metadata = {
+        ...metadata,
+        entity_type: action.toType,
+        reclassified_from: 'character',
+        reclassified_to: action.toType,
+        reclassified_at: new Date().toISOString(),
+        reclassified_target_id: target.entityId,
+      };
+      if (primary.table === 'characters') patch.status = 'reclassified';
       break;
+    }
     case 'archive_junk':
-      metadata = archivedMetadata(metadata, 'character_sweep_junk');
+      metadata = archivedMetadata(metadata, 'character_sweep_junk', primary.table);
       if (primary.table === 'characters') patch.status = 'archived';
       break;
     case 'merge_duplicate':
-      metadata = archivedMetadata(metadata, 'character_sweep_duplicate');
+      metadata = archivedMetadata(metadata, 'character_sweep_duplicate', primary.table);
       if (primary.table === 'characters') patch.status = 'archived';
       break;
     case 'relationship_signal': {
@@ -615,6 +746,13 @@ async function applySweepDecision(
       await updateRow(userId, keeper, { metadata: keeperMetadata });
       keeper.metadata = keeperMetadata;
     }
+  }
+  if (
+    primary.table === 'organizations' ||
+    keeper?.table === 'organizations' ||
+    action.type === 'retype'
+  ) {
+    await invalidateOrganizationListCache(userId);
   }
   return { proposalId, decision, applied: true, proposal };
 }
@@ -763,6 +901,31 @@ export async function undoSweepDecision(
 
   await restoreSnapshot(userId, owner, record.snapshot.primary, dropDecision);
 
+  // Retype target: archive an org this decision created (never delete
+  // it), restore a pre-existing org this decision un-archived, and
+  // leave any other pre-existing org exactly as it was.
+  if (record.target?.entityId) {
+    const targetRow = byId.get(record.target.entityId);
+    if (record.target.snapshot && targetRow) {
+      await restoreSnapshot(userId, targetRow, record.target.snapshot, (m) => m);
+    } else if (record.target.created) {
+      const metadata = archivedMetadata(
+        targetRow?.metadata ?? {},
+        'character_sweep_undo_retype',
+        'organizations',
+      );
+      const { error } = await supabaseAdmin
+        .from('organizations')
+        .update({ metadata })
+        .eq('id', record.target.entityId)
+        .eq('user_id', userId);
+      if (error) throw error;
+    }
+    await invalidateOrganizationListCache(userId);
+  } else if (owner.table === 'organizations') {
+    await invalidateOrganizationListCache(userId);
+  }
+
   const keeperSnapshot = record.snapshot.keeper;
   if (keeperSnapshot) {
     const keeper = byId.get(keeperSnapshot.entityId);
@@ -811,4 +974,270 @@ export async function undoSweepBatch(
     else failed.push(entry.proposalId);
   }
   return { batchId, undone, failed };
+}
+
+// ---------------------------------------------------------------------------
+// Decision history + reflection repair
+// ---------------------------------------------------------------------------
+
+export interface SweepHistoryEntry {
+  proposalId: string;
+  entityId: string;
+  entityName: string;
+  table: SweepTable;
+  kind: string;
+  decision: SweepDecision;
+  decidedAt: string;
+  batchId?: string;
+  editedValue?: string;
+}
+
+export interface SweepHistoryRowLike {
+  id: string;
+  name: string;
+  table: SweepTable;
+  metadata: Record<string, unknown>;
+}
+
+function decisionRecords(
+  rows: SweepHistoryRowLike[],
+): Array<{ row: SweepHistoryRowLike; proposalId: string; record: DecisionRecord }> {
+  const out: Array<{
+    row: SweepHistoryRowLike;
+    proposalId: string;
+    record: DecisionRecord;
+  }> = [];
+  for (const row of rows) {
+    const decisions = row.metadata.sweep_decisions;
+    if (!decisions || typeof decisions !== 'object' || Array.isArray(decisions)) continue;
+    for (const [proposalId, raw] of Object.entries(decisions)) {
+      const record = raw as DecisionRecord;
+      if (!record || typeof record !== 'object' || !record.decision) continue;
+      out.push({ row, proposalId, record });
+    }
+  }
+  return out;
+}
+
+/**
+ * Every recorded decision, newest first — the undo history. Pure over
+ * loaded rows so it is unit-testable; loadSweepDecisionHistory is the
+ * DB read. Undo was previously only the last in-session decision,
+ * which vanished on reload even though the audit record persisted.
+ */
+export function collectSweepDecisionHistory(
+  rows: SweepHistoryRowLike[],
+  limit = 100,
+): SweepHistoryEntry[] {
+  return decisionRecords(rows)
+    .map(({ row, proposalId, record }) => ({
+      proposalId,
+      entityId: record.entity_id ?? row.id,
+      entityName: row.name,
+      table: row.table,
+      kind: record.kind ?? 'unknown',
+      decision: record.decision,
+      decidedAt: record.decided_at ?? '',
+      ...(record.batch_id ? { batchId: record.batch_id } : {}),
+      ...(record.edited_value ? { editedValue: record.edited_value } : {}),
+    }))
+    .sort(
+      (a, b) =>
+        b.decidedAt.localeCompare(a.decidedAt) || a.proposalId.localeCompare(b.proposalId),
+    )
+    .slice(0, Math.max(0, limit));
+}
+
+export async function loadSweepDecisionHistory(
+  userId: string,
+  limit = 100,
+): Promise<SweepHistoryEntry[]> {
+  const rows = await loadSweepRows(userId);
+  return collectSweepDecisionHistory(rows, limit);
+}
+
+export interface SweepReflectionRepair {
+  proposalId: string;
+  kind: string;
+  entityId: string;
+  table: SweepTable;
+  action: 'archive' | 'retype';
+  decidedAt: string;
+}
+
+function archiveReflected(row: SweepHistoryRowLike & { status?: string | null }): boolean {
+  if (!isArchivedRecord(row.metadata, row.status)) return false;
+  if (row.table === 'characters' && row.status !== 'archived') return false;
+  if (
+    row.table === 'locations' &&
+    row.metadata.migration_status !== 'archived' &&
+    row.metadata.place_book_visible !== false
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Plan which past approvals still are not reflected in the lists.
+ * Chronological simulation: decisions replay in decided order, so a
+ * later archive of a retyped organization wins over the retype's
+ * un-archive, and an already-reflected approval plans no write.
+ * Pure — repairSweepReflections executes the plan.
+ */
+export function planSweepReflectionRepairs(
+  rows: Array<SweepHistoryRowLike & { status?: string | null }>,
+): SweepReflectionRepair[] {
+  const orgVisibleByName = new Map<string, boolean>();
+  for (const row of rows) {
+    if (row.table !== 'organizations') continue;
+    orgVisibleByName.set(
+      normalizeSweepName(row.name),
+      !isArchivedRecord(row.metadata, row.status),
+    );
+  }
+  const archivedState = new Map<string, boolean>(
+    rows.map((row) => [row.id, archiveReflected(row)]),
+  );
+  const reclassifiedState = new Map<string, boolean>(
+    rows.map((row) => [
+      row.id,
+      row.status === 'reclassified' ||
+        String(row.metadata.entity_type ?? '').toLowerCase() === 'organization',
+    ]),
+  );
+
+  const relevant = decisionRecords(rows)
+    .filter(
+      ({ record }) =>
+        record.decision !== 'reject' &&
+        ['archive_junk', 'merge_duplicate', 'retype'].includes(record.kind),
+    )
+    .sort(
+      (a, b) =>
+        (a.record.decided_at ?? '').localeCompare(b.record.decided_at ?? '') ||
+        a.proposalId.localeCompare(b.proposalId),
+    );
+
+  const repairs: SweepReflectionRepair[] = [];
+  for (const { row, proposalId, record } of relevant) {
+    const decidedAt = record.decided_at ?? '';
+    if (record.kind === 'retype') {
+      const orgKey = normalizeSweepName(row.name);
+      const orgVisible = orgVisibleByName.get(orgKey) === true;
+      const characterDone =
+        reclassifiedState.get(row.id) === true && row.status === 'reclassified';
+      if (!characterDone || !orgVisible) {
+        repairs.push({
+          proposalId,
+          kind: record.kind,
+          entityId: row.id,
+          table: row.table,
+          action: 'retype',
+          decidedAt,
+        });
+      }
+      reclassifiedState.set(row.id, true);
+      orgVisibleByName.set(orgKey, true);
+      // Un-archiving the target org means a later archive decision on
+      // that org must replay too, even if its flags are present now.
+      for (const orgRow of rows) {
+        if (
+          orgRow.table === 'organizations' &&
+          normalizeSweepName(orgRow.name) === orgKey
+        ) {
+          archivedState.set(orgRow.id, false);
+        }
+      }
+      continue;
+    }
+    // archive_junk / merge_duplicate
+    if (archivedState.get(row.id) !== true) {
+      repairs.push({
+        proposalId,
+        kind: record.kind,
+        entityId: row.id,
+        table: row.table,
+        action: 'archive',
+        decidedAt,
+      });
+    }
+    archivedState.set(row.id, true);
+    if (row.table === 'organizations') {
+      orgVisibleByName.set(normalizeSweepName(row.name), false);
+    }
+  }
+  return repairs;
+}
+
+export interface SweepReflectionRepairResult {
+  checked: number;
+  repaired: string[];
+}
+
+/**
+ * Owner-tapped repair for approvals recorded before the reflection
+ * contract: replay approved archive/retype decisions in order and
+ * write only what the lists still cannot see. Idempotent — a second
+ * run plans no writes. Archive only, never delete; retype creates the
+ * missing organization row and marks the character reclassified.
+ */
+export async function repairSweepReflections(
+  userId: string,
+): Promise<SweepReflectionRepairResult> {
+  const rows = await loadSweepRows(userId);
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const history = collectSweepDecisionHistory(rows, Number.MAX_SAFE_INTEGER);
+  const plan = planSweepReflectionRepairs(rows);
+  const repaired: string[] = [];
+
+  for (const repair of plan) {
+    const row = byId.get(repair.entityId);
+    if (!row) continue;
+    if (repair.action === 'archive') {
+      const metadata = archivedMetadata(
+        row.metadata,
+        'character_sweep_reflection_repair',
+        row.table,
+      );
+      await updateRow(userId, row, {
+        metadata,
+        ...(row.table === 'characters' ? { status: 'archived' } : {}),
+      });
+      row.metadata = metadata;
+      if (row.table === 'characters') row.status = 'archived';
+      repaired.push(repair.proposalId);
+      continue;
+    }
+    const target = await ensureOrganizationForRetype(userId, rows, row);
+    const decisions = {
+      ...((row.metadata.sweep_decisions as Record<string, unknown>) ?? {}),
+    };
+    const existing = decisions[repair.proposalId] as DecisionRecord | undefined;
+    if (existing && !existing.target) {
+      decisions[repair.proposalId] = { ...existing, target };
+    }
+    const metadata: Record<string, unknown> = {
+      ...row.metadata,
+      entity_type: 'organization',
+      reclassified_from: 'character',
+      reclassified_to: 'organization',
+      reclassified_at:
+        typeof row.metadata.reclassified_at === 'string'
+          ? row.metadata.reclassified_at
+          : new Date().toISOString(),
+      reclassified_target_id: target.entityId,
+      sweep_decisions: decisions,
+    };
+    await updateRow(userId, row, {
+      metadata,
+      ...(row.table === 'characters' ? { status: 'reclassified' } : {}),
+    });
+    row.metadata = metadata;
+    if (row.table === 'characters') row.status = 'reclassified';
+    repaired.push(repair.proposalId);
+  }
+
+  if (repaired.length) await invalidateOrganizationListCache(userId);
+  return { checked: history.length, repaired };
 }
