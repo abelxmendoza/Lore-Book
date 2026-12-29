@@ -461,4 +461,79 @@ router.get(
   }),
 );
 
+/**
+ * GET /api/entities/sweep/proposals
+ * Character sweep confirm queue: Wisp 👻 proposes retypes, duplicate
+ * merges, junk archives, relationship signals (blocked / one-night /
+ * ended — known lore, kept out of people-who-matter), and subtitle fixes.
+ * Read-only: nothing mutates until the owner approves a proposal.
+ */
+router.get(
+  '/sweep/proposals',
+  requireAuth,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const { loadSweepProposals } = await import(
+      '../services/characters/characterSweepService'
+    );
+    const proposals = await loadSweepProposals(req.user!.id);
+    res.json({ success: true, proposals, count: proposals.length });
+  }),
+);
+
+/**
+ * POST /api/entities/sweep/decide { proposalId, decision, editedValue? }
+ * The owner's tap is the only mutation path. Proposals are regenerated
+ * server-side and matched by id; client payloads are never trusted beyond
+ * a validated edited value. Decisions record an audit snapshot for undo.
+ */
+router.post(
+  '/sweep/decide',
+  requireAuth,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const proposalId = String(req.body?.proposalId ?? '');
+    const decision = String(req.body?.decision ?? '');
+    if (!proposalId || !['approve', 'reject', 'edit'].includes(decision)) {
+      return res.status(400).json({ error: 'proposalId and decision (approve|reject|edit) required' });
+    }
+    const editedValue =
+      typeof req.body?.editedValue === 'string' ? req.body.editedValue : undefined;
+    const { decideSweepProposal } = await import(
+      '../services/characters/characterSweepService'
+    );
+    const result = await decideSweepProposal(
+      req.user!.id,
+      proposalId,
+      decision as 'approve' | 'reject' | 'edit',
+      editedValue,
+    );
+    if (!result) {
+      return res.status(404).json({ error: 'Proposal not found or already decided' });
+    }
+    res.json({ success: true, ...result });
+  }),
+);
+
+/**
+ * POST /api/entities/sweep/undo { proposalId }
+ * Restores the pre-decision snapshot recorded at decide time.
+ */
+router.post(
+  '/sweep/undo',
+  requireAuth,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const proposalId = String(req.body?.proposalId ?? '');
+    if (!proposalId) {
+      return res.status(400).json({ error: 'proposalId required' });
+    }
+    const { undoSweepDecision } = await import(
+      '../services/characters/characterSweepService'
+    );
+    const result = await undoSweepDecision(req.user!.id, proposalId);
+    if (!result) {
+      return res.status(404).json({ error: 'No decision to undo for this proposal' });
+    }
+    res.json({ success: true, ...result });
+  }),
+);
+
 export default router;
