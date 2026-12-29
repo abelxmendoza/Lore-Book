@@ -11,12 +11,17 @@ import {
   summarizeSweep,
   isEditedValueValid,
   kindIconText,
+  hasRepairableHistory,
   kindLabel,
+  mergeSweepHistory,
   nextIndexAfterDecision,
+  removeSweepHistoryEntry,
+  sweepHistoryLabel,
   queueProgressLabel,
   sweepHeaderLabel,
   swipeDecision,
   type LastSweepDecision,
+  type SweepHistoryEntry,
   type SweepProposal,
 } from './characterSweep';
 
@@ -165,5 +170,51 @@ describe('bulk grouping', () => {
       ],
     });
     expect(groupSweepProposals(proposals)[0].review.map((p) => p.id)).toEqual(['2']);
+  });
+});
+
+describe('decision history — undo beyond the last decision', () => {
+  const entry = (overrides: Partial<SweepHistoryEntry> = {}): SweepHistoryEntry => ({
+    proposalId: 'sweep:retype:e1:organization',
+    entityId: 'e1',
+    entityName: 'Northwind Signal',
+    table: 'characters',
+    kind: 'retype',
+    decision: 'approve',
+    decidedAt: '2026-12-28T10:00:00.000Z',
+    ...overrides,
+  });
+
+  it('merges newest first and dedupes by proposal, server copy winning', () => {
+    const merged = mergeSweepHistory(
+      [entry()],
+      [
+        entry({ entityName: 'Northwind Signal (server)' }),
+        entry({
+          proposalId: 'sweep:archive_junk:e2:archive',
+          entityId: 'e2',
+          entityName: "Grandma's Family",
+          kind: 'archive_junk',
+          decidedAt: '2026-12-28T12:00:00.000Z',
+        }),
+      ],
+    );
+    expect(merged.map((e) => e.proposalId)).toEqual([
+      'sweep:archive_junk:e2:archive',
+      'sweep:retype:e1:organization',
+    ]);
+    expect(merged[1].entityName).toBe('Northwind Signal (server)');
+  });
+
+  it('removes exactly the undone entry', () => {
+    const history = [entry(), entry({ proposalId: 'other' })];
+    expect(removeSweepHistoryEntry(history, 'other')).toEqual([entry()]);
+  });
+
+  it('labels rows and detects repairable approvals', () => {
+    expect(sweepHistoryLabel(entry())).toBe('Approved · Wrong type · Northwind Signal');
+    expect(hasRepairableHistory([entry()])).toBe(true);
+    expect(hasRepairableHistory([entry({ decision: 'reject' })])).toBe(false);
+    expect(hasRepairableHistory([entry({ kind: 'subtitle' })])).toBe(false);
   });
 });

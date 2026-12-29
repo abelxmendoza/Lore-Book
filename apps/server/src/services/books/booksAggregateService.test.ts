@@ -122,3 +122,29 @@ describe('loadCharactersBook round10 card evidence', () => {
     });
   });
 });
+
+describe('isVisibleCharacter — sweep approvals reflect in People', () => {
+  it('hides metadata-only archive and retype approvals', async () => {
+    const { isVisibleCharacter } = await import('./booksAggregateService');
+    expect(
+      isVisibleCharacter({ name: 'Jamie Rivera', status: 'active', metadata: {} }),
+    ).toBe(true);
+    expect(
+      isVisibleCharacter({
+        name: 'In December',
+        status: 'active',
+        metadata: { archived: true, lifecycle_status: 'archived' },
+      }),
+    ).toBe(false);
+    expect(
+      isVisibleCharacter({
+        name: 'Northwind Signal',
+        status: 'active',
+        metadata: { entity_type: 'organization' },
+      }),
+    ).toBe(false);
+    expect(
+      isVisibleCharacter({ name: 'Northwind Signal', status: 'reclassified', metadata: {} }),
+    ).toBe(false);
+  });
+});

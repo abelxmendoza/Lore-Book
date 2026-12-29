@@ -372,7 +372,7 @@ function subtitleProposal(entity: SweepEntity): SweepProposal | null {
   const subtitle = entity.subtitle?.trim() ?? '';
   const mentions = entity.mentionCount ?? 0;
   let reason: string | null = null;
-  const confidence: SweepConfidence = 'review';
+  let confidence: SweepConfidence = 'review';
 
   if (subtitle && PLACEHOLDER_SUBTITLE.test(subtitle)) {
     reason =

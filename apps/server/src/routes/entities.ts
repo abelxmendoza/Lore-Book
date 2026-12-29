@@ -578,4 +578,40 @@ router.post(
   }),
 );
 
+/**
+ * GET /api/entities/sweep/history
+ * Every recorded sweep decision, newest first — undo is not limited to
+ * the last in-session decision. Read-only.
+ */
+router.get(
+  '/sweep/history',
+  requireAuth,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const { loadSweepDecisionHistory } = await import(
+      '../services/characters/characterSweepService'
+    );
+    const history = await loadSweepDecisionHistory(req.user!.id);
+    res.json({ success: true, history, count: history.length });
+  }),
+);
+
+/**
+ * POST /api/entities/sweep/repair-reflections
+ * Owner-tapped, idempotent repair: replay approved archive/retype
+ * decisions so Groups/People/Places match them (approvals recorded
+ * before the reflection contract only stamped sweep metadata).
+ * Archive only, never delete.
+ */
+router.post(
+  '/sweep/repair-reflections',
+  requireAuth,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const { repairSweepReflections } = await import(
+      '../services/characters/characterSweepService'
+    );
+    const result = await repairSweepReflections(req.user!.id);
+    res.json({ success: true, ...result });
+  }),
+);
+
 export default router;

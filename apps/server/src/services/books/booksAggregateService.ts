@@ -6,6 +6,7 @@ import { logger } from '../../logger';
 import { normalizeNameKey } from '../../utils/nameNormalization';
 import { evaluateWrongDomain } from '../characters/audit/wrongDomainCharacterGuard';
 import { loadRosterCharacterEvidence } from '../characters/characterEvidenceLoader';
+import { effectiveCharacterStatus } from '../characters/characterLifecycle';
 import { evidenceMomentTrace } from '../characters/characterEvidenceDerivation';
 import { familyTreeService } from '../familyTreeService';
 import { familyGraphService } from '../kinship/familyGraphService';
@@ -74,7 +75,12 @@ export function isVisibleCharacter(row: {
   // PostgREST `.neq('status', ...)` translates to SQL `<>`, which also drops
   // NULL values. Filtering after the tenant-scoped read preserves those cards
   // while still keeping archived/reclassified records out of the book.
-  if (row.status === 'archived' || row.status === 'reclassified') return false;
+  // Effective status, not just the column: sweep approvals recorded
+  // before the canonical writer only stamped metadata (archived /
+  // entity_type='organization') with status still 'active', and those
+  // cards kept showing in People after approval.
+  const effective = effectiveCharacterStatus(row.status, row.metadata);
+  if (effective === 'archived' || effective === 'reclassified') return false;
   return !evaluateWrongDomain(name, characterProvenanceText(row)).wrongDomain;
 }
 

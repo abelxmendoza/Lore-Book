@@ -1,4 +1,5 @@
 /** Character card lifecycle — archive hides, pending_deletion is the review queue before hard delete. */
+import { isArchivedRecord } from '../reviewableRecord';
 export const CHARACTER_LIFECYCLE_STATUSES = [
   'active',
   'inactive',
@@ -44,4 +45,35 @@ export function assertCharacterStatusTransition(
 
 export function canPermanentlyDeleteCharacter(status: string | null | undefined): boolean {
   return normalizeCharacterStatus(status) === 'pending_deletion';
+}
+
+/**
+ * Status every list/detail surface should present for a character row.
+ *
+ * Sweep approvals approved before the writer learned the canonical
+ * reflection only stamped metadata (`archived` / `entity_type:
+ * 'organization'`) and left `status='active'`, so People kept showing
+ * cards the owner had already archived or retyped. Deriving the
+ * effective status from metadata makes those past approvals reflect in
+ * lists immediately; new approvals also write the status column, so
+ * both signals agree going forward.
+ */
+export function effectiveCharacterStatus(
+  status: string | null | undefined,
+  metadata: unknown,
+): string {
+  const stored = String(status ?? 'active').toLowerCase() || 'active';
+  if (stored === 'archived' || stored === 'reclassified' || stored === 'pending_deletion') {
+    return stored;
+  }
+  if (isArchivedRecord(metadata, stored)) return 'archived';
+  const meta =
+    metadata && typeof metadata === 'object' && !Array.isArray(metadata)
+      ? (metadata as Record<string, unknown>)
+      : {};
+  const entityType = String(meta.entity_type ?? '').toLowerCase();
+  if (entityType === 'organization' || entityType === 'place' || entityType === 'location') {
+    return 'reclassified';
+  }
+  return stored;
 }

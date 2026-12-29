@@ -141,6 +141,13 @@ bulk-applied; Wisp doesn't know your life well enough for that. Those
 stay grouped by kind with evidence so you can confirm fast, and your
 decisions are recorded so decided cards don't resurface.
 
+Approvals change the lists themselves: an approved archive leaves
+People / Groups / Places (and member tags), and an approved retype
+moves the card into Groups as an organization. The queue keeps a
+decision history — every past decision can be undone, not just the
+last one — and "Make People / Groups / Places match my approvals"
+repairs any older approval the lists had not caught up with.
+
 ## Biography outputs
 
 From any compiled lorebook in your library (**Biography versions** on a
