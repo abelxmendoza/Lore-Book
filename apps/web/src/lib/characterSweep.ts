@@ -45,6 +45,9 @@ export type SweepAction =
 
 export interface SweepProposal {
   id: string;
+  /** 'high' = structural/mechanical, bulk-eligible. 'review' = truth judgment, manual only. */
+  confidence?: 'high' | 'review';
+  confidenceReason?: string;
   /** "retype" | "merge_duplicate" | "archive_junk" | "relationship_signal" | "subtitle". */
   kind: string;
   entityId: string;
@@ -59,9 +62,32 @@ export interface SweepProposal {
   editable?: SweepEditable;
 }
 
+export interface SweepGroupSummary {
+  kind: string;
+  total: number;
+  obvious: number;
+  review: number;
+}
+
+export interface SweepSummary {
+  total: number;
+  obvious: number;
+  review: number;
+  groups: SweepGroupSummary[];
+}
+
 export interface SweepProposalsResponse {
   success: boolean;
   proposals: SweepProposal[];
+  summary?: SweepSummary;
+}
+
+export interface SweepBatchResponse {
+  success: boolean;
+  batchId: string;
+  applied: string[];
+  skipped: Array<{ proposalId: string; reason: string }>;
+  remaining: SweepSummary;
 }
 
 export interface SweepDecideResponse {
@@ -236,6 +262,46 @@ export function decideSweepProposal(
       decision,
       ...(decision === 'edit' && editedValue !== undefined ? { editedValue } : {}),
     }),
+  });
+}
+
+/** Group proposals by kind for summary + grouped manual review. */
+export function groupSweepProposals(
+  proposals: SweepProposal[],
+): Array<{ kind: string; obvious: SweepProposal[]; review: SweepProposal[] }> {
+  const groups = new Map<string, { kind: string; obvious: SweepProposal[]; review: SweepProposal[] }>();
+  for (const proposal of proposals) {
+    const group = groups.get(proposal.kind) ?? { kind: proposal.kind, obvious: [], review: [] };
+    (proposal.confidence === 'high' ? group.obvious : group.review).push(proposal);
+    groups.set(proposal.kind, group);
+  }
+  return [...groups.values()];
+}
+
+export function summarizeSweep(proposals: SweepProposal[]): SweepSummary {
+  const groups = groupSweepProposals(proposals).map((g) => ({
+    kind: g.kind,
+    total: g.obvious.length + g.review.length,
+    obvious: g.obvious.length,
+    review: g.review.length,
+  }));
+  const obvious = groups.reduce((sum, g) => sum + g.obvious, 0);
+  return { total: proposals.length, obvious, review: proposals.length - obvious, groups };
+}
+
+export function decideSweepBatchObvious(): Promise<SweepBatchResponse> {
+  return fetchJson<SweepBatchResponse>('/api/entities/sweep/decide-batch', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export function undoSweepBatch(
+  batchId: string,
+): Promise<{ success: boolean; batchId: string; undone: string[]; failed: string[] }> {
+  return fetchJson('/api/entities/sweep/undo-batch', {
+    method: 'POST',
+    body: JSON.stringify({ batchId }),
   });
 }
 

@@ -476,7 +476,15 @@ router.get(
       '../services/characters/characterSweepService'
     );
     const proposals = await loadSweepProposals(req.user!.id);
-    res.json({ success: true, proposals, count: proposals.length });
+    const { summarizeSweepProposals } = await import(
+      '../services/characters/characterSweep'
+    );
+    res.json({
+      success: true,
+      proposals,
+      count: proposals.length,
+      summary: summarizeSweepProposals(proposals),
+    });
   }),
 );
 
@@ -532,6 +540,40 @@ router.post(
     if (!result) {
       return res.status(404).json({ error: 'No decision to undo for this proposal' });
     }
+    res.json({ success: true, ...result });
+  }),
+);
+
+/**
+ * POST /api/entities/sweep/decide-batch
+ * One tap applies STRUCTURAL fixes only (confidence high: mechanical
+ * type/duplicate/fragment). Truth judgments (relationship, subtitle,
+ * employer evidence) are never bulk-applied — they stay manual.
+ * Server regenerates proposals; client sends nothing to trust.
+ */
+router.post(
+  '/sweep/decide-batch',
+  requireAuth,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const { decideSweepBatchObvious } = await import(
+      '../services/characters/characterSweepService'
+    );
+    const result = await decideSweepBatchObvious(req.user!.id);
+    res.json({ success: true, ...result });
+  }),
+);
+
+/** POST /api/entities/sweep/undo-batch { batchId } */
+router.post(
+  '/sweep/undo-batch',
+  requireAuth,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const batchId = String(req.body?.batchId ?? '');
+    if (!batchId) return res.status(400).json({ error: 'batchId required' });
+    const { undoSweepBatch } = await import(
+      '../services/characters/characterSweepService'
+    );
+    const result = await undoSweepBatch(req.user!.id, batchId);
     res.json({ success: true, ...result });
   }),
 );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildSweepProposals, type SweepEntity } from './characterSweep';
+import { buildSweepProposals, summarizeSweepProposals, type SweepEntity } from './characterSweep';
 
 const person = (overrides: Partial<SweepEntity>): SweepEntity => ({
   id: 'p1',
@@ -303,5 +303,34 @@ describe('buildSweepProposals — invariants', () => {
     expect(buildSweepProposals(entities).map((p) => p.id)).toEqual(
       forward.map((p) => p.id),
     );
+  });
+});
+
+describe('bulk confidence — structural only', () => {
+  it('marks mechanical fixes high and truth judgments review', () => {
+    const proposals = buildSweepProposals([
+      person({ id: 'suffix', name: 'Harbor Labs LLC' }),
+      person({ id: 'employer', name: 'Northwind Signal', summary: 'Your employer; you work at Northwind Signal.', subtitle: null }),
+      { id: 'ring-place', name: 'Acme Ring', type: 'place' },
+      { id: 'ring-org', name: 'Acme Ring', type: 'organization', subtitle: 'Team' },
+      person({ id: 'frag', name: 'In December' }),
+      { id: 'poss', name: "Grandma's Costco", type: 'place' },
+      person({ id: 'ink', name: 'Ink', summary: 'Promoter Abel blocked on Instagram.' }),
+      person({ id: 'sub', name: 'Jamie', subtitle: 'Still being written into your lore' }),
+    ]);
+    const byId = new Map(proposals.map((p) => [p.id, p.confidence]));
+    expect(byId.get('sweep:retype:suffix:organization')).toBe('high');
+    expect(byId.get('sweep:retype:employer:organization')).toBe('review');
+    expect(byId.get('sweep:merge_duplicate:ring-place:ring-org')).toBe('high');
+    expect(byId.get('sweep:archive_junk:frag:archive')).toBe('high');
+    expect(byId.get('sweep:archive_junk:poss:archive')).toBe('review');
+    expect(byId.get('sweep:relationship_signal:ink:blocked')).toBe('review');
+    expect(byId.get('sweep:subtitle:sub:subtitle')).toBe('review');
+    const summary = summarizeSweepProposals(proposals);
+    expect(summary.obvious).toBe(3);
+    expect(summary.review).toBe(summary.total - 3);
+    expect(summary.groups.find((g) => g.kind === 'retype')).toEqual({
+      kind: 'retype', total: 2, obvious: 1, review: 1,
+    });
   });
 });

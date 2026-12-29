@@ -5,7 +5,11 @@ import { isDemoRuntimeActive } from '../../lib/demoRuntime';
 import {
   actionSummary,
   canUndo,
+  decideSweepBatchObvious,
   decideSweepProposal,
+  groupSweepProposals,
+  summarizeSweep,
+  undoSweepBatch,
   decisionForKey,
   fetchSweepProposals,
   isEditedValueValid,
@@ -41,6 +45,7 @@ export function CharacterConfirmQueue({ onDecided }: { onDecided?: () => void } 
   const [editValue, setEditValue] = useState('');
   const [dragX, setDragX] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
+  const [lastBatch, setLastBatch] = useState<{ batchId: string; count: number } | null>(null);
   const dragStartX = useRef<number | null>(null);
 
   useEffect(() => {
@@ -63,6 +68,43 @@ export function CharacterConfirmQueue({ onDecided }: { onDecided?: () => void } 
   }, [demo, reloadKey]);
 
   const total = proposals?.length ?? 0;
+  const summary = proposals ? summarizeSweep(proposals) : null;
+  const groups = proposals ? groupSweepProposals(proposals) : [];
+  const remainingProposals = proposals ? proposals.slice(index) : [];
+  const remainingSummary = summarizeSweep(remainingProposals);
+
+  const approveObvious = useCallback(async () => {
+    if (busy) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      const result = await decideSweepBatchObvious();
+      setLastBatch({ batchId: result.batchId, count: result.applied.length });
+      setLastDecision(null);
+      setReloadKey((key) => key + 1);
+      onDecided?.();
+    } catch {
+      setActionError('Bulk approve did not save — nothing was applied. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, onDecided]);
+
+  const undoBatch = useCallback(async () => {
+    if (!lastBatch || busy) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      await undoSweepBatch(lastBatch.batchId);
+      setLastBatch(null);
+      setReloadKey((key) => key + 1);
+      onDecided?.();
+    } catch {
+      setActionError('Batch undo did not go through — the batch still stands.');
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, lastBatch, onDecided]);
   const current: SweepProposal | null =
     proposals && index < proposals.length ? proposals[index] : null;
   const remaining = Math.max(total - index, 0);
@@ -217,10 +259,69 @@ export function CharacterConfirmQueue({ onDecided }: { onDecided?: () => void } 
               : 'Every card decided. Wisp will ask again when new lore needs a check.'}
           </p>
           {actionError && <p className="mt-2 text-xs text-amber-200/80">{actionError}</p>}
+          {lastBatch && (
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <p className="text-xs text-white/60">Applied {lastBatch.count} structural fixes 👻</p>
+              <button type="button" disabled={busy} onClick={() => void undoBatch()} className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border/40 px-2.5 text-xs text-white/70 hover:text-white disabled:opacity-40">
+                <Undo2 className="h-3.5 w-3.5" /> Undo batch
+              </button>
+            </div>
+          )}
           {undoButton && <div className="mt-3">{undoButton}</div>}
         </div>
       ) : (
         <>
+          {summary && remainingSummary.total > 1 && (
+            <div className="mb-3 rounded-lg border border-border/40 bg-black/20 p-3">
+              <p className="text-xs text-white/70">
+                👻 {remainingSummary.total} to confirm ·{' '}
+                {remainingSummary.obvious} structural fix
+                {remainingSummary.obvious === 1 ? '' : 'es'} Wisp can batch ·{' '}
+                {remainingSummary.review} need your judgment
+              </p>
+              <ul className="mt-1.5 space-y-0.5 text-[11px] text-white/50">
+                {groups.map((group) => (
+                  <li key={group.kind}>
+                    {kindIconText(group.kind)} {kindLabel(group.kind)}:{' '}
+                    {group.obvious.length} structural · {group.review.length} your call
+                    {group.review.length > 0 &&
+                      ` (${group.review.slice(0, 4).map((p) => p.entityName).join(', ')}${group.review.length > 4 ? '…' : ''})`}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1.5 text-[11px] text-white/40">
+                Bulk only applies mechanical fixes (wrong type, duplicates, fragment
+                junk). Relationship, importance, subtitles, and employer evidence are
+                your truth to confirm — Wisp groups them with evidence, never auto-applies.
+              </p>
+              {remainingSummary.obvious > 0 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void approveObvious()}
+                  className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-md border border-emerald-300/30 bg-emerald-400/10 px-3 text-sm font-medium text-emerald-100 disabled:opacity-40"
+                >
+                  <Check className="h-4 w-4" />
+                  Approve all {remainingSummary.obvious} structural fixes
+                </button>
+              )}
+            </div>
+          )}
+          {lastBatch && (
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <p className="text-xs text-white/60">
+                Applied {lastBatch.count} structural fix{lastBatch.count === 1 ? '' : 'es'} 👻
+              </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void undoBatch()}
+                className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border/40 px-2.5 text-xs text-white/70 hover:text-white disabled:opacity-40"
+              >
+                <Undo2 className="h-3.5 w-3.5" /> Undo batch
+              </button>
+            </div>
+          )}
           <div
             className="mb-3 h-1 overflow-hidden rounded-full bg-white/10"
             role="progressbar"
@@ -260,6 +361,12 @@ export function CharacterConfirmQueue({ onDecided }: { onDecided?: () => void } 
             <p className="mt-2 text-[11px] text-white/40">
               If you approve: {actionSummary(current)}
             </p>
+            {current.confidenceReason && (
+              <p className="mt-1 text-[11px] text-white/40">
+                {current.confidence === 'high' ? 'Structural · bulk-eligible' : 'Your call'} —{' '}
+                {current.confidenceReason}
+              </p>
+            )}
             {dragX !== 0 && (
               <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-white/60">
                 {swipeDecision(dragX) === 'approve'
