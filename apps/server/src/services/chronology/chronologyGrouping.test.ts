@@ -152,22 +152,22 @@ describe('distinguishSameName', () => {
   const candidates = [
     {
       id: 'uncle',
-      name: 'Tio Juan',
-      aliases: ['Tío Juan'],
+      name: 'Tio Marco',
+      aliases: ['Tío Marco'],
       contextTerms: ['uncle', 'family dinner'],
     },
     {
       id: 'artist',
-      name: 'Juan Ramirez',
-      aliases: ['Oscuridad', 'Vampiro'],
+      name: 'Marco Reyes',
+      aliases: ['Nocturno', 'Sombra'],
       contextTerms: ['show', 'stage'],
       activeFrom: '2024-01-01',
     },
   ];
 
-  it('alias wins: Oscuridad/Vampiro is Juan Ramirez, not the uncle', () => {
+  it('alias wins: Nocturno/Sombra is Marco Reyes, not the uncle', () => {
     const result = distinguishSameName(
-      { text: 'Oscuridad played the late set', occurredAt: '2026-10-31' },
+      { text: 'Nocturno played the late set', occurredAt: '2026-10-31' },
       candidates,
     );
     expect(result.ambiguous).toBe(false);
@@ -176,14 +176,14 @@ describe('distinguishSameName', () => {
 
   it('relation context wins: uncle at family dinner', () => {
     const result = distinguishSameName(
-      { text: 'Tio Juan at the family dinner', occurredAt: '2025-12-25' },
+      { text: 'Tio Marco at the family dinner', occurredAt: '2025-12-25' },
       candidates,
     );
     expect(result.pick?.id).toBe('uncle');
   });
 
   it('bare first name with no context is ambiguous — flagged, never guessed', () => {
-    const result = distinguishSameName({ text: 'Juan called', occurredAt: '2026-01-01' }, candidates);
+    const result = distinguishSameName({ text: 'Marco called', occurredAt: '2026-01-01' }, candidates);
     expect(result.ambiguous).toBe(true);
     expect(result.pick).toBeNull();
     expect(result.flag?.kind).toBe('ambiguous-same-name');
@@ -191,10 +191,10 @@ describe('distinguishSameName', () => {
 
   it('mom vs cousin: relation term distinguishes same first name', () => {
     const result = distinguishSameName(
-      { text: 'Ana Ortiz, my mom, called about the house', occurredAt: '2026-12-01' },
+      { text: 'Maria Santos, my mom, called about the house', occurredAt: '2026-12-01' },
       [
-        { id: 'mom', name: 'Ana Ortiz', aliases: ['Mom'], contextTerms: ['mom', 'mother'] },
-        { id: 'cousin', name: 'Ana', aliases: [], contextTerms: ['cousin'] },
+        { id: 'mom', name: 'Maria Santos', aliases: ['Mom'], contextTerms: ['mom', 'mother'] },
+        { id: 'cousin', name: 'Maria', aliases: [], contextTerms: ['cousin'] },
       ],
     );
     expect(result.pick?.id).toBe('mom');
