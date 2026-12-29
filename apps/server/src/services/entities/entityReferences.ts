@@ -13,7 +13,22 @@
  *    co-mention alone is labeled "co-mentioned", never an invented relation.
  *  - Archived entities are hidden from connected-AI (MCP) references; the
  *    owner still sees them in-app so the card can be restored.
+ *  - Chronology grouping (chronologyGrouping): duplicate rows collapse,
+ *    about-vs-mentioned tiers decide the date range, references group by
+ *    era/year/month/weekend on occurred date only, contradictions flag.
  */
+
+import {
+  aboutTierRange,
+  dedupeReferences,
+  groupReferencesByTime,
+  type ChronologyFlag,
+  type EraRange,
+  type ReferenceTier,
+  type TimeGroup,
+} from '../chronology/chronologyGrouping';
+
+export type { ChronologyFlag, EraRange, ReferenceTier, TimeGroup };
 
 export type ReferenceEntity = {
   id: string;
@@ -64,6 +79,15 @@ export type EntityReference = {
   /** Verbatim provenance, e.g. import:chatgpt. Never rewritten. */
   provenance: string;
   provenanceLabel: string;
+  /** about = story is about this entity; mentioned = incidental anchor;
+   *  linked-only = attached with no name in text. Range uses about only. */
+  tier: ReferenceTier;
+  tierScore: number;
+  /** Duplicate rows collapsed into this reference (0 = unique). */
+  duplicateCount: number;
+  duplicateCitationIds: string[];
+  /** All provenances of the collapsed duplicates, verbatim. */
+  provenances: string[];
 };
 
 export type RelatedEntity = {
@@ -78,7 +102,16 @@ export type RelatedEntity = {
 export type EntityReferencesResult = {
   entity: ReferenceEntity;
   references: EntityReference[];
+  /** Unique references after content dedupe. */
   mentionCount: number;
+  /** Rows before dedupe, so inflation stays visible, never hidden. */
+  rawMentionCount: number;
+  aboutCount: number;
+  mentionedCount: number;
+  /** Occurred-date groups (month granularity), undated last. */
+  groups: Array<TimeGroup<EntityReference>>;
+  /** Chronology contradictions/flags for owner confirm — never auto-fixed. */
+  chronologyFlags: ChronologyFlag[];
   firstMentionedAt: string | null;
   lastMentionedAt: string | null;
   dateRangeLabel: string;
@@ -188,9 +221,12 @@ export function buildEntityReferences(input: {
   relationships?: Array<{ id: string; name: string; type?: string; relation: string }>;
   /** Roster for co-mention detection: exact name/alias matches only. */
   roster?: Array<{ id: string; name: string; aliases?: string[]; type?: string }>;
+  /** Canonical eras for grouping; outside-era refs fall back to year. */
+  eras?: EraRange[];
+  groupBy?: 'era' | 'year' | 'month' | 'weekend';
   limit?: number;
 }): EntityReferencesResult {
-  const byCitation = new Map<string, EntityReference>();
+  const byCitation = new Map<string, Omit<EntityReference, 'tier' | 'tierScore' | 'duplicateCount' | 'duplicateCitationIds' | 'provenances'>>();
 
   for (const row of input.journalRows ?? []) {
     if (!row.id || byCitation.has(row.id)) continue;
@@ -245,22 +281,25 @@ export function buildEntityReferences(input: {
     });
   }
 
-  const references = [...byCitation.values()].sort((a, b) => {
-    if (a.occurredAt && b.occurredAt) return a.occurredAt.localeCompare(b.occurredAt);
-    if (a.occurredAt) return -1;
-    if (b.occurredAt) return 1;
-    return a.title.localeCompare(b.title);
-  });
-
-  const dated = references.filter((r) => r.occurredAt);
-  const firstMentionedAt = dated[0]?.occurredAt ?? null;
-  const lastMentionedAt = dated[dated.length - 1]?.occurredAt ?? null;
-  const dateRangeLabel =
-    firstMentionedAt && lastMentionedAt
-      ? firstMentionedAt.slice(0, 10) === lastMentionedAt.slice(0, 10)
-        ? firstMentionedAt.slice(0, 10)
-        : `${firstMentionedAt.slice(0, 10)} → ${lastMentionedAt.slice(0, 10)}`
-      : 'No dated references yet';
+  // Chronology: collapse duplicate rows, tier about vs mentioned, and
+  // compute the range from the about tier only so tangential mentions
+  // (housing near work, prior role "before X") cannot fake a long span.
+  const rawMentionCount = byCitation.size;
+  const entityNames = [input.entity.name, ...(input.entity.aliases ?? [])];
+  const { references, flags: dedupeFlags } = dedupeReferences(
+    [...byCitation.values()],
+    entityNames,
+  );
+  const range = aboutTierRange(references);
+  const firstMentionedAt = range.firstAt;
+  const lastMentionedAt = range.lastAt;
+  const dateRangeLabel = range.rangeLabel;
+  const chronologyFlags = [...dedupeFlags, ...range.flags];
+  const groups = groupReferencesByTime(
+    references,
+    input.groupBy ?? (input.eras?.length ? 'era' : 'month'),
+    input.eras ?? [],
+  );
 
   // Related: recorded relationships first (label from the record), then
   // exact-name co-mentions in reference text labeled 'co-mentioned'.
@@ -305,6 +344,11 @@ export function buildEntityReferences(input: {
     entity: input.entity,
     references: references.slice(0, limit),
     mentionCount: references.length,
+    rawMentionCount,
+    aboutCount: references.filter((r) => r.tier === 'about').length,
+    mentionedCount: references.filter((r) => r.tier !== 'about').length,
+    groups,
+    chronologyFlags,
     firstMentionedAt,
     lastMentionedAt,
     dateRangeLabel,

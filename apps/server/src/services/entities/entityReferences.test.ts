@@ -170,6 +170,27 @@ describe('buildEntityReferences', () => {
     expect(result.dateRangeLabel).toBe('2000-01-15 → 2012-06-15');
   });
 
+  it('chronology: duplicates collapse, mentioned tier cannot extend employer range, groups by month', () => {
+    const result = buildEntityReferences({
+      entity: { id: 'org1', name: 'Vanguard Robotics', type: 'organization' },
+      journalRows: [
+        { id: 'old', content: 'Career chronology, no employer named', date: '2014-01-01', source: 'chat' },
+        { id: 'prior', content: 'Longest role before Vanguard Robotics', date: '2025-01-01', source: 'chat' },
+        { id: 's1', content: 'Started at Vanguard Robotics', date: '2026-11-16', source: 'chat' },
+        { id: 's2', content: 'Started at Vanguard Robotics', date: '2026-11-16', source: 'chat' },
+        { id: 'housing', content: 'Studio near Vanguard Robotics', date: '2026-12-01', source: 'chat' },
+        { id: 'work', content: 'Vanguard Robotics calibration testing', date: '2026-12-16', source: 'chat' },
+      ],
+    });
+    expect(result.rawMentionCount).toBe(6);
+    expect(result.mentionCount).toBe(5);
+    expect(result.dateRangeLabel).toBe('2026-11-16 → 2026-12-16');
+    expect(result.references.find((r) => r.citationId === 'prior')?.tier).toBe('mentioned');
+    expect(result.references.find((r) => r.citationId === 'old')?.tier).toBe('linked-only');
+    expect(result.groups.map((g) => g.key)).toEqual(['2014-01', '2025-01', '2026-11', '2026-12']);
+    expect(result.chronologyFlags.some((f) => f.kind === 'mentioned-before-about-range')).toBe(true);
+  });
+
   it('archived entities are hidden from connected AIs, visible to owner', () => {
     expect(referencesVisibleToConnectedAi({ ...entity, archived: true })).toBe(false);
     expect(referencesVisibleToConnectedAi(entity)).toBe(true);
