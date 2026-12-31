@@ -7,6 +7,7 @@ import { LandingAtmosphere3D } from '../components/landing/LandingAtmosphere3D';
 import { TiltCard3D } from '../components/landing/TiltCard3D';
 import { CTASection } from '../components/landing/CTASection';
 import { IntegrationsSection } from '../components/landing/IntegrationsSection';
+import { FeatureScene, type FeatureSceneKind } from '../components/landing/FeaturesIllustrations';
 import {
   Brain,
   BookOpen,
@@ -50,6 +51,7 @@ interface FeatureRowProps {
   body: string;
   bullets: string[];
   example?: string;
+  scene: FeatureSceneKind;
   reverse?: boolean;
   accentColor?: string;
 }
@@ -60,6 +62,7 @@ const FeatureRow = ({
   body,
   bullets,
   example,
+  scene,
   reverse = false,
   accentColor = 'from-purple-500/10 to-pink-500/10',
 }: FeatureRowProps) => (
@@ -76,12 +79,13 @@ const FeatureRow = ({
 
     {/* Visual side */}
     <div className="flex-1 w-full">
-      <TiltCard3D maxTilt={3.5} className={`rounded-2xl border border-purple-400/25 bg-gradient-to-br ${accentColor} bg-[#0d0619]/90 backdrop-blur-md p-6 sm:p-8 shadow-[0_24px_60px_rgba(0,0,0,0.5)]`}>
+      <TiltCard3D maxTilt={3.5} className={`rounded-2xl border border-purple-400/25 bg-gradient-to-br ${accentColor} bg-[#0d0619]/90 backdrop-blur-md p-4 sm:p-5 shadow-[0_24px_60px_rgba(0,0,0,0.5)]`}>
+        <FeatureScene kind={scene} />
         {example && (
-          <>
-            <p className="text-xs font-semibold uppercase tracking-widest text-white/30 mb-4">What it looks like</p>
+          <div className="px-2 pb-2 pt-5">
+            <p className="text-xs font-semibold uppercase tracking-widest text-white/30 mb-2">What it looks like</p>
             <p className="text-white/80 text-sm leading-relaxed italic">"{example}"</p>
-          </>
+          </div>
         )}
       </TiltCard3D>
     </div>
@@ -128,6 +132,7 @@ export default function Features() {
                 See how it works →
               </button>
             </div>
+            <FeatureScene kind="hero" tall className="mx-auto mt-4 max-w-3xl text-left" />
           </div>
         </section>
 
@@ -147,21 +152,25 @@ export default function Features() {
               {[
                 {
                   n: '01',
+                  scene: 'talk' as const,
                   title: 'You talk naturally',
                   body: 'Journal, vent, think out loud. Tell it about your day, your relationships, your goals. No structure required.',
                 },
                 {
                   n: '02',
+                  scene: 'extract' as const,
                   title: 'It extracts what matters',
                   body: 'People, places, events, patterns, feelings, decisions — pulled from everything you say and organized automatically.',
                 },
                 {
                   n: '03',
+                  scene: 'carry' as const,
                   title: 'Context carries forward',
                   body: 'Every future conversation is informed by everything that came before. The AI already knows your history.',
                 },
               ].map(item => (
                 <div key={item.n} className="rounded-2xl border border-purple-400/20 bg-gradient-to-b from-[#140a26]/85 to-[#090512]/90 backdrop-blur-md transition-all duration-300 hover:border-purple-400/45 p-6 motion-safe:hover:-translate-y-1">
+                  <FeatureScene kind={item.scene} className="mb-5" />
                   <div className="text-3xl font-bold bg-gradient-to-r from-purple-300 to-cyan-300 bg-clip-text text-transparent mb-3">{item.n}</div>
                   <h3 className="text-white font-semibold text-lg mb-2">{item.title}</h3>
                   <p className="text-white/60 text-sm leading-relaxed">{item.body}</p>
@@ -181,6 +190,7 @@ export default function Features() {
               {[
                 {
                   icon: <Brain className="w-7 h-7 text-purple-400" />,
+                  scene: 'history' as const,
                   bg: 'from-purple-500/10 to-purple-900/20',
                   border: 'border-purple-500/20',
                   title: 'An AI that knows your history',
@@ -188,6 +198,7 @@ export default function Features() {
                 },
                 {
                   icon: <Heart className="w-7 h-7 text-pink-400" />,
+                  scene: 'romance' as const,
                   bg: 'from-pink-500/10 to-pink-900/20',
                   border: 'border-pink-500/20',
                   title: 'Your love life has a home',
@@ -195,6 +206,7 @@ export default function Features() {
                 },
                 {
                   icon: <Calendar className="w-7 h-7 text-blue-400" />,
+                  scene: 'timeline' as const,
                   bg: 'from-blue-500/10 to-blue-900/20',
                   border: 'border-blue-500/20',
                   title: 'A timeline that builds itself',
@@ -202,6 +214,7 @@ export default function Features() {
                 },
               ].map(p => (
                 <div key={p.title} className={`rounded-2xl border ${p.border} bg-gradient-to-br ${p.bg} bg-black/40 backdrop-blur-sm p-6 sm:p-8`}>
+                  <FeatureScene kind={p.scene} className="mb-5" />
                   <div className="mb-4">{p.icon}</div>
                   <h3 className="text-xl font-bold text-white mb-3">{p.title}</h3>
                   <p className="text-white/60 text-sm leading-relaxed">{p.body}</p>
@@ -236,6 +249,7 @@ export default function Features() {
                     </div>
                   </div>
                   <div className="space-y-3">
+                    <FeatureScene kind="knowledge" className="mb-5" />
                     <p className="text-xs font-semibold uppercase tracking-widest text-white/30 mb-5">
                       What a knowledge claim looks like
                     </p>
@@ -283,6 +297,7 @@ export default function Features() {
           <div className="max-w-5xl mx-auto">
             <FeatureRow
               pill="Dating & Romance"
+              scene="dating"
               headline="An advisor who has actually read your journals"
               body="When you talk about your love life, LoreBook doesn't give you generic advice. It knows the history — who this person is, what pattern you're in, what happened last time, whether things are getting closer or drifting. It reasons from evidence."
               bullets={[
@@ -303,6 +318,7 @@ export default function Features() {
           <div className="max-w-5xl mx-auto">
             <FeatureRow
               pill="Temporal Intelligence"
+              scene="eras"
               headline="Your life organized into the structure it actually has"
               body="Life doesn't happen in bullet points. It unfolds in eras, arcs, chapters, and turning points — and LoreBook builds that structure automatically from what you share. The 'College Years.' The 'With Jordan' chapter. The 'Startup Period.' Named, dated, connected."
               bullets={[
@@ -324,6 +340,7 @@ export default function Features() {
           <div className="max-w-5xl mx-auto">
             <FeatureRow
               pill="Importers — Built / Building / Planned"
+              scene="importers"
               headline="Your life already left a trail. Bring it with you."
               body="Importers parse your exports in your browser, preview dated stories first, and file only what you approve — your own content only, provenance on every story, and LoreBook never asks for a password. The full table, with honest status per source, is the user guide linked from the repo README."
               bullets={[
@@ -344,6 +361,7 @@ export default function Features() {
           <div className="max-w-5xl mx-auto">
             <FeatureRow
               pill="Biography Generation"
+              scene="biography"
               headline="Your story, written from your own evidence"
               body="LoreBook generates a real biography from your entries — not a summary of what you wrote, but a narrative constructed from the events, milestones, patterns, and lessons it has extracted. Read it like a book. Edit it. Export it."
               bullets={[
@@ -365,6 +383,7 @@ export default function Features() {
           <div className="max-w-5xl mx-auto">
             <FeatureRow
               pill="Digital Twin — Future Roadmap"
+              scene="twin"
               headline="One day, carry yourself further. Not today."
               body="The long-term vision: collect your lore, weave it into chapters, print your biography, and carry yourself into every AI. A future step could be a consent-first digital twin — built, only if you choose, from photos, videos, face and body scans, and voice recordings you provide. That twin does not exist today. There is no photo-realistic avatar, no voice clone, and no face or body scanning in LoreBook right now, and nothing you upload today is used to train one."
               bullets={[
@@ -392,6 +411,7 @@ export default function Features() {
                 The system adapts to what you need — processing grief, planning a strategy, decoding a situation,
                 or just needing someone who already knows the backstory.
               </p>
+              <FeatureScene kind="companions" className="mx-auto mt-10 max-w-3xl" />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {[
@@ -443,6 +463,7 @@ export default function Features() {
           <div className="max-w-7xl mx-auto">
             <div className="text-center mb-12">
               <h2 className="text-2xl sm:text-3xl font-bold text-white mb-3">Everything else</h2>
+              <FeatureScene kind="characterWeb" className="mx-auto mt-10 max-w-3xl" />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               {[
@@ -499,7 +520,31 @@ export default function Features() {
           </div>
         </section>
 
+        {/* ── WISP CONFIRM QUEUE ── */}
+        <section className="py-16 px-4 sm:px-6 lg:px-8 bg-black/20">
+          <div className="max-w-5xl mx-auto">
+            <FeatureRow
+              pill="Wisp confirm queue 👻 — Built"
+              scene="confirm"
+              headline="Wisp proposes. You decide what becomes canon."
+              body="When extraction is unsure — is this an organization or a person, are these two cards the same friend, is this junk — Wisp lines up confirm cards instead of guessing. Nothing mutates until you approve, every decision is audited with undo, and connected AIs cannot decide for you. A visible Wisp activity effect for connected-AI reads and writes is building next."
+              bullets={[
+                'Retype, dedupe, and junk-archive candidates as tap/swipe cards',
+                'Structural fixes can be approved in bulk; truth and relationships stay your call',
+                'Archive is not delete — rejected and archived lore can come back',
+              ]}
+              example="Wisp found a few things to confirm — approve the obvious, skip the rest, undo anything."
+              accentColor="from-amber-500/10 to-purple-900/20"
+            />
+          </div>
+        </section>
+
         {/* ── ALL CONNECTIONS & INTEGRATIONS ── */}
+        <section className="px-4 pt-16 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-3xl">
+            <FeatureScene kind="integrations" />
+          </div>
+        </section>
         <IntegrationsSection variant="full" />
 
         {/* ── EVENT INTEGRATIONS: BUILT VS BUILDING ── */}
@@ -516,6 +561,7 @@ export default function Features() {
                 no fake native sync.
               </p>
             </div>
+            <FeatureScene kind="events" className="mx-auto mb-10 max-w-3xl" />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="rounded-xl border border-green-500/20 bg-black/40 p-6">
                 <h3 className="text-white font-semibold text-lg mb-3">Built</h3>
@@ -562,6 +608,8 @@ export default function Features() {
                     Everything is private until you decide otherwise.
                   </p>
                 </div>
+                <div className="space-y-5">
+                  <FeatureScene kind="privacy" />
                 <ul className="space-y-4">
                   {[
                     { icon: <Lock className="w-4 h-4 text-green-400 flex-shrink-0" />, text: 'AES-256-GCM encryption in transit and at rest' },
@@ -576,8 +624,16 @@ export default function Features() {
                     </li>
                   ))}
                 </ul>
+                </div>
               </div>
             </div>
+          </div>
+        </section>
+
+        {/* ── CTA scene ── */}
+        <section className="px-4 pt-16 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-3xl">
+            <FeatureScene kind="cta" />
           </div>
         </section>
 
