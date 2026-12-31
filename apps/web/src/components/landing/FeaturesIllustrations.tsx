@@ -364,7 +364,7 @@ function SceneBody({ kind }: { kind: FeatureSceneKind }) {
     case 'confirm':
       return (
         <>
-          <MiniCard title="Wisp asks 👻" lines={['“Is AnySignal an organization?”']} className="absolute left-5 top-7 w-56 -rotate-1" accent="text-amber-300" />
+          <MiniCard title="Wisp asks 👻" lines={['“Is Vanguard Robotics an organization?”']} className="absolute left-5 top-7 w-56 -rotate-1" accent="text-amber-300" />
           <div className="absolute bottom-8 left-6 flex gap-2">
             <Chip tone="green">✓ Approve</Chip><Chip tone="pink">✕ Reject</Chip><Chip tone="cyan">↩ Undo</Chip>
           </div>
