@@ -21,6 +21,12 @@ import { chapterService } from './chapterService';
 import { characterFoundationService } from './characterFoundationService';
 import { correctionService } from './correctionService';
 import { embeddingService } from './embeddingService';
+import {
+  contentDedupeKey,
+  findDuplicateCandidate,
+  isDedupeEligible,
+  mergeProvenanceMetadata,
+} from './ingestion/contentHashDedupe';
 import { peoplePlacesService } from './peoplePlacesService';
 import { skillExtractionService } from './skills/skillExtractionService';
 import { questSuggestionService } from './quests/questSuggestionService';
@@ -92,6 +98,13 @@ export type SaveEntryPayload = {
   derivedFromEntryId?: string | null;
   /** Skip the automatic ER ingestion (used by external syncs that call ingestExternalPost themselves for provenance). */
   skipIngestion?: boolean;
+  /**
+   * File even if an identical fact (same normalized content + occurred
+   * bucket) already exists. Default false: ingest is idempotent and a
+   * re-filing merges provenance into the existing entry instead of
+   * creating a duplicate row/link.
+   */
+  allowDuplicate?: boolean;
   /**
    * Provenance for an explicit `date`. User journal APIs may omit this (treated as user_stated).
    * Importers that pass a date must set document_stated / relative_expression / etc.
@@ -187,6 +200,49 @@ class MemoryService {
     }
 
     metadata = journalWriteMetadata(metadata, write);
+
+    // Content-hash idempotency (2026-12-28 audit): the same fact re-filed
+    // by another chat/import must not create a second journal row (and a
+    // second character_memories link downstream). Same normalized content
+    // + compatible occurred bucket → merge provenance into the keeper and
+    // return it; downstream entity/ER ingestion already ran for it.
+    // Lookup failure never blocks journaling.
+    if (!isEncrypted && !payload.allowDuplicate && isDedupeEligible(payload.content)) {
+      const dedupeKey = contentDedupeKey(payload.content, write.occurredAt, write.dbPrecision);
+      metadata.content_hash = dedupeKey.hash;
+      metadata.occurred_bucket = dedupeKey.bucket;
+      try {
+        const keeper = await this.findContentDuplicate(payload.userId, payload.content, dedupeKey);
+        if (keeper) {
+          const mergedMetadata = mergeProvenanceMetadata(
+            (keeper.metadata ?? {}) as Record<string, unknown>,
+            metadata,
+            { source: payload.source ?? 'manual' },
+          );
+          mergedMetadata.content_hash = dedupeKey.hash;
+          if (typeof mergedMetadata.occurred_bucket !== 'string') {
+            mergedMetadata.occurred_bucket = dedupeKey.bucket;
+          }
+          const mergedTags = [...new Set([...(keeper.tags ?? []), ...(payload.tags ?? [])])];
+          const { error: mergeError } = await supabaseAdmin
+            .from('journal_entries')
+            .update({ metadata: mergedMetadata, tags: mergedTags })
+            .eq('id', keeper.id)
+            .eq('user_id', payload.userId);
+          if (mergeError) {
+            logger.warn({ error: mergeError, entryId: keeper.id }, 'Duplicate filing matched but provenance merge failed');
+          }
+          this.invalidateEntryListCache(payload.userId);
+          logger.info(
+            { userId: payload.userId, entryId: keeper.id, bucket: dedupeKey.bucket },
+            'Idempotent ingest: duplicate filing merged into existing entry',
+          );
+          return { ...keeper, metadata: mergedMetadata, tags: mergedTags } as MemoryEntry;
+        }
+      } catch (error) {
+        logger.warn({ error, userId: payload.userId }, 'Content-hash dedupe lookup failed; filing as new entry');
+      }
+    }
 
     const entry: MemoryEntry = {
       id: uuid(),
@@ -331,6 +387,52 @@ class MemoryService {
     }
 
     return entry;
+  }
+
+  /**
+   * Existing live entry that is the same fact as `key`, if any. Fast path:
+   * rows stamped with metadata.content_hash at ingest. Legacy rows (filed
+   * before stamping) are found by a bounded scan of the occurred period —
+   * or exact content when undated — and compared by computed hash.
+   */
+  private async findContentDuplicate(
+    userId: string,
+    content: string,
+    key: { hash: string; bucket: string },
+  ): Promise<MemoryEntry | null> {
+    const stamped = await supabaseAdmin
+      .from('journal_entries')
+      .select(JOURNAL_COLS)
+      .eq('user_id', userId)
+      .eq('metadata->>content_hash', key.hash)
+      .limit(20);
+    if (!stamped.error && stamped.data?.length) {
+      const hit = findDuplicateCandidate(stamped.data as MemoryEntry[], key);
+      if (hit) return hit;
+    }
+
+    let legacy = supabaseAdmin
+      .from('journal_entries')
+      .select(JOURNAL_COLS)
+      .eq('user_id', userId);
+    if (key.bucket === 'undated') {
+      legacy = legacy.eq('content', content);
+    } else if (key.bucket.length === 10) {
+      legacy = legacy
+        .gte('date', `${key.bucket}T00:00:00.000Z`)
+        .lte('date', `${key.bucket}T23:59:59.999Z`);
+    } else if (key.bucket.length === 7) {
+      const [y, m] = key.bucket.split('-').map(Number);
+      const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+      legacy = legacy.gte('date', `${key.bucket}-01T00:00:00.000Z`).lt('date', `${next}-01T00:00:00.000Z`);
+    } else {
+      legacy = legacy
+        .gte('date', `${key.bucket}-01-01T00:00:00.000Z`)
+        .lt('date', `${Number(key.bucket) + 1}-01-01T00:00:00.000Z`);
+    }
+    const { data, error } = await legacy.limit(200);
+    if (error || !data?.length) return null;
+    return findDuplicateCandidate(data as MemoryEntry[], key);
   }
 
   async upsertSummary(

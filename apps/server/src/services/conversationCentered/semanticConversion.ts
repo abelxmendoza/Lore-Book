@@ -6,7 +6,10 @@
 
 import { logger } from '../../logger';
 import type { ExtractedUnit } from '../../types/conversationCentered';
+import { normalizeJournalContent } from '../ingestion/contentHashDedupe';
 import { memoryService } from '../memoryService';
+
+export { normalizeJournalContent };
 import { perceptionChatService } from '../perceptionChatService';
 import { supabaseAdmin } from '../supabaseClient';
 import type { TemporalPrecision, TemporalSource } from '../temporal/temporalEvidence';
@@ -211,16 +214,6 @@ function groundedDateFromContent(content: string): GroundedExperienceDate | null
   if (hit) return hit;
 
   return null;
-}
-
-/** Normalized text for duplicate detection: case/punctuation/space-insensitive. */
-export function normalizeJournalContent(content: string): string {
-  return (content ?? '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
 }
 
 /**
