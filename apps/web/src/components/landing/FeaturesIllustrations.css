@@ -1,0 +1,36 @@
+/* Decorative motion for /features illustration scenes.
+   Everything here is ornament: scenes read perfectly still, and all
+   animation stops for people who prefer reduced motion. */
+
+/* Uses the standalone `translate` property so it composes with Tailwind
+   transform utilities (centering, rotation) instead of overriding them. */
+@keyframes fi-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -4px;
+  }
+}
+
+@keyframes fi-thread-flow {
+  to {
+    stroke-dashoffset: -80;
+  }
+}
+
+.fi-float {
+  animation: fi-float 5s ease-in-out infinite;
+}
+
+.fi-thread {
+  animation: fi-thread-flow 9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fi-float,
+  .fi-thread {
+    animation: none;
+  }
+}
