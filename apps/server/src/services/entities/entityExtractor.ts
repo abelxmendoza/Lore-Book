@@ -2,6 +2,7 @@ import { logger } from '../../logger';
 
 import type { ExtractedEntity, EntityType } from './types';
 import { classifyEntity } from './entityClassifier';
+import { assessExtractionCandidate } from './extractionGuard';
 
 function toLegacyEntityType(name: string, context: string): EntityType {
   const classification = classifyEntity(name, context);
@@ -52,6 +53,7 @@ export class EntityExtractor {
         /\b([A-Z][a-z]+ [A-Z][a-z]+)\b/g, // Full names
         /\b(mom|dad|mother|father|brother|sister|friend|coach|boss|teacher)\b/gi,
         /\b([A-Z][a-z]+)\b/g, // Capitalized words (potential names)
+        /\b([A-Z][a-z]+[A-Z][a-z]+)\b/g, // CamelCase compounds (AnySignal) — guard types org/unknown, never person by default
       ];
 
       // Place patterns
@@ -82,13 +84,26 @@ export class EntityExtractor {
           for (const match of matches) {
             const name = match[1] || match[0];
             if (name && name.length > 1) {
-              const type = toLegacyEntityType(name.trim(), text);
+              // Extraction guard first: org/company context types 'org'
+              // (never 'person'); phrase fragments go to the confirm
+              // queue as 'unknown' instead of minting a person card.
+              const guard = assessExtractionCandidate(name.trim(), text);
+              const type: EntityType =
+                guard.disposition === 'confirm_queue'
+                  ? 'unknown'
+                  : guard.suggestedType === 'organization'
+                    ? 'org'
+                    : toLegacyEntityType(name.trim(), text);
               out.push({
                 raw: name.trim(),
                 type,
                 memoryId: entry.id,
                 timestamp: entry.date || entry.created_at || entry.timestamp,
                 userId: entry.user_id,
+                disposition: guard.disposition,
+                ...(guard.disposition === 'confirm_queue'
+                  ? { guardReason: `${guard.signal}: ${guard.reason}` }
+                  : {}),
               });
             }
           }
@@ -146,14 +161,18 @@ export class EntityExtractor {
         }
       }
 
-      // Deduplicate within same entry
-      const seen = new Set<string>();
-      const deduplicated = out.filter(e => {
-        const key = `${e.memoryId}:${e.raw}:${e.type}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
+      // Deduplicate within same entry by name (not name+type, which let
+      // the same employer land once as 'person' and once as 'org').
+      // A typed verdict beats 'unknown'/confirm-queue for the same name.
+      const byKey = new Map<string, ExtractedEntity>();
+      const rank = (e: ExtractedEntity) =>
+        e.disposition === 'confirm_queue' ? 0 : e.type === 'unknown' ? 1 : 2;
+      for (const e of out) {
+        const key = `${e.memoryId}:${e.raw.toLowerCase()}`;
+        const existing = byKey.get(key);
+        if (!existing || rank(e) > rank(existing)) byKey.set(key, e);
+      }
+      const deduplicated = [...byKey.values()];
 
       logger.debug({ extracted: deduplicated.length, entries: entries.length }, 'Extracted entities');
 

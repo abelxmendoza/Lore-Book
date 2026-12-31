@@ -41,6 +41,10 @@ import {
 } from '../ontology/classificationDefaults';
 
 import { looksLikeMusicAct } from './musicActDetection';
+import {
+  assessExtractionCandidate,
+  isBrandLikeCompound,
+} from './extractionGuard';
 
 export type { EntityClass, StorageType, LegacyOmegaEntityType, RootType };
 export { toStorageType, toOmegaType, isUnknownEntity, isCharacterEligible, entityClassToRootType };
@@ -151,6 +155,19 @@ export function classifyEntity(name: string, context?: string): Classification {
   const lastWord = lower.split(' ').pop() ?? '';
   const variants = normVariants(raw);
 
+  // Extraction guard: phrase fragments ("Assembly Integration",
+  // "Technician Ego", "Longest Distance", "Me") are never people — they
+  // stay UNKNOWN here and go to the confirm queue upstream. Org/company
+  // context ("joined X", "my employer is X", org suffix) types
+  // ORGANIZATION before any person/locative heuristic can claim it.
+  const guard = assessExtractionCandidate(raw, context);
+  if (guard.disposition === 'confirm_queue') {
+    return result('UNKNOWN', 0.15, guard.signal);
+  }
+  if (guard.suggestedType === 'organization') {
+    return result('ORGANIZATION', 0.92, guard.signal);
+  }
+
   if (context) {
     const escaped = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const toolContext = new RegExp(`(?:chatbot|software|app|application|tool|platform)\\s+(?:called\\s+|named\\s+)?${escaped}\\b|${escaped}\\s+(?:chatbot|software|app|application|tool|platform)\\b`, 'i');
@@ -172,16 +189,8 @@ export function classifyEntity(name: string, context?: string): Classification {
     );
     if (projectContext.test(context)) return result('PRODUCT', 0.9, 'working-on project/product context');
 
-    const organizationContext = new RegExp(`(?:work|worked|working)\\s+(?:at|for)\\s+${escaped}\\b`, 'i');
-    if (organizationContext.test(context)) return result('ORGANIZATION', 0.9, 'employment organization context');
-
-    const interviewOrganizationContext = new RegExp(
-      `(?:interview|phone screen|job application|job offer)[^.!?]{0,80}\\b(?:at|for|with)\\s+${escaped}\\b`,
-      'i',
-    );
-    if (interviewOrganizationContext.test(context)) {
-      return result('ORGANIZATION', 0.92, 'interview/employment organization context');
-    }
+    // Employment/interview org context is handled by the extraction
+    // guard above (wider patterns, same never-person rule).
 
     // Romantic / interpersonal person cues (consensual adult language is ordinary evidence).
     // Checked before release cues so a bare person name is not swallowed by a versioned model label
@@ -254,7 +263,13 @@ export function classifyEntity(name: string, context?: string): Classification {
   if (VENUE_SUFFIX.test(lastWord)) return result('LOCATION', 0.8, 'venue suffix');
   if (context) {
     const n = lower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (new RegExp(`\\b(in|at|from|near|to)\\s+${n}(?!['’]s)\\b`, 'i').test(context.toLowerCase())) {
+    // A brand-like compound ("close to AnySignal") is not a place just
+    // because a locative preposition precedes it — leave it UNKNOWN
+    // rather than mistyping an employer as a location.
+    if (
+      !isBrandLikeCompound(raw) &&
+      new RegExp(`\\b(in|at|from|near|to)\\s+${n}(?!['’]s)\\b`, 'i').test(context.toLowerCase())
+    ) {
       return result('LOCATION', 0.6, 'locative preposition context');
     }
   }
